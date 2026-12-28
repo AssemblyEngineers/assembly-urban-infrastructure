@@ -2486,17 +2486,17 @@ What Earthworks limits, it limits here:
 ## Copy style
 
 The authoring part offers one survey, `copy_style`. It reads a box around something built and
-proposes a kit and a bridge type that draw it again along another line. It never changes the box or
+proposes a kit and a bridge or wall type that draw it again along another line. It never changes the box or
 the world. Nothing is written until the proposal is accepted: then the kit is at
 `data/kits/<name>.aekit` and the type is an element `<name>`, both the site's own to edit. It takes
 two settings.
 
 - `name`, required: the name of the kit and of the type. A name that an element or a kit of the site
   already has stops the survey.
-- `kind`: `bridge`, `wall` or `tunnel`, where the guess is wrong. Only bridges are copied so far, and
-  a box that holds a wall or a tunnel stops and says so. Studio asks only for the name and the area,
-  so there the way past a wrong guess is to draw the box around the bridge alone, with its deck and
-  its supports. A caller that starts the survey itself, from the command line through `ae serve`, can
+- `kind`: `bridge`, `wall` or `tunnel`, where the guess is wrong. The survey copies bridges and walls.
+  A box that holds a tunnel stops and says so. Where a box holds a wall and a bridge, the survey
+  takes the one with more blocks and names the other. Studio asks only for the name and the area,
+  so there the way past a wrong guess is to draw the box around the structure alone. A caller that starts the survey itself, from the command line through `ae serve`, can
   pass `kind`.
 
 A box need not reach the ground. Where something joined to the deck goes on through the floor of a
@@ -2511,7 +2511,19 @@ reads a box wider or higher. It stops short where the site's bounds or the snaps
 the boxes would hold more than the 8 million blocks that are read. Where it then sees that what is
 built goes on below, it says that the floor of the box cuts it.
 
-The survey reads the blocks in a fixed order.
+For a wall, include its top and the ground on both sides. The survey follows the wall down to
+its foot. It reads the front of the top as the line, with the higher ground on the left. It takes
+the thickness under the coping and the steps of each face down to the footing. Where the steps
+are uneven, the copy takes the nearest batter. Bands of another block become courses counted
+from the top or the foot. A wall beside higher water on one side gets `holds = water`.
+
+The summary gives the path to draw. The top follows the crest when one rise above it fits every
+station. Otherwise it follows that path. Where a wall bends or slants, the survey names the
+straight stretch it reads, at least 12 blocks along x or z. It tries the type on that line and
+checks the wall before offering it. The summary counts blocks left out, added or drawn in
+another state.
+
+The survey reads the blocks of a bridge in a fixed order.
 
 1. The natural ground and what grows on it are removed, by Earthworks' natural tables and the
    site's `extra_natural`, with water and bedrock.
@@ -2520,7 +2532,7 @@ The survey reads the blocks in a fixed order.
    takes two points. Where the grade changes, the summary gives the path to write. The proposed
    type can also be used on a level path. If the deck needs more than 16 points or a point at nearly
    every station, the survey stops and names where it becomes uneven. Draw the box around a stretch
-   that is level or climbs evenly. Copy style reads bridges along x or z so far. Where the deck leaves such a line,
+   that is level or climbs evenly. Copy style reads bridges along x or z. Where the deck leaves such a line,
    on a slant or a bend, only a straight stretch of at least 12 blocks is read and the summary names
    it, and a deck with no such stretch stops.
 3. What stands at most stations across the deck is its section, with a parapet where its edge
@@ -2996,7 +3008,7 @@ The Studio module adds one toolbar group, and each item is also an action in the
 | Tunnel | Draws the path of a [tunnel](#tunnels), or picks a road for it to carry and the stations it covers |
 | Fixtures | Draws a line for [fixtures](#fixtures), or picks a bridge or a road to put them on, and the stations they span |
 | Kit | Opens the kit of the selected structure or fixtures. With none selected, it runs Studio's New kit |
-| Copy style | Surveys a built bridge into a kit and a type of the site, as [Copy style](#copy-style) says |
+| Copy style | Surveys a built bridge or wall into a kit and a type of the site, as [Copy style](#copy-style) says |
 | Section | Adds a section to the kit of the selected structure or fixtures. With none selected, to the open kit |
 | Solve | Solves the selected structure or fixtures |
 | Solve stale | Runs Studio's solve of everything out of date |
@@ -3011,7 +3023,7 @@ drawn, and otherwise the box is drawn. Studio learns where a structure is from i
 is drawn unless you say otherwise while a selected structure has no solved file. Studio runs the
 survey, with its progress and Cancel, and opens the proposal for review: the kit opens read-only in
 the kit editor, the type shows as text and the survey's notes are under Details. The survey guesses
-the kind of structure, and only bridges are read so far. The type goes into the design file of the
+the kind of structure and reads bridges and walls. The type goes into the design file of the
 selected element, or else the site's first design file, or `styles.ae` on a site with none. Copy
 style can be chosen again once the proposal is accepted or rejected. Once it is accepted, a bridge
 that was the one bridge selected when Copy style began is offered the new type and kit, as a change

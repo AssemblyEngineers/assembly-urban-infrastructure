@@ -495,6 +495,33 @@ def humped_bridge(ae, site):
 # Boxes that propose nothing, and the same box twice.
 
 
+def copied_wall(ae, site):
+    """Plan a retaining wall, survey the placed blocks and plan the proposal on the same ground."""
+    from fixture_walls import Cased, shaped, wall
+
+    capture, box = shaped((3, 3), lambda x, z: 10 if z < 15 else 0)
+    case = Cased(ae, site, capture, box)
+    path = [(8, 10, 16), (38, 10, 16)]
+    case.write("walls.ae", wall("original", path, "type = std_retaining"), ("original",))
+    case.solve()
+    placed = case.planned()
+    survey = ((8, -8, 8), (38, 15, 24))
+    inputs = with_hand_built(site, case.inputs, placed)
+    result = copy_style(ae, site, inputs, survey, "copied")
+    assert result["outcome"] == "done", result
+    kit, design = proposed(result, "copied")
+    assert "wall_type copied" in design, design
+    assert "batter = 1/8" in design, design
+    assert proposed(copy_style(ae, site, inputs, survey, "copied"), "copied") == (kit, design)
+    accept(result)
+    case.write("walls.ae", wall("original", path, "type = copied",
+                                'kit = "kits/copied.aekit"'), ("original",))
+    case.solve()
+    copied = case.planned()
+    assert copied == placed, (design, result["report"]["summary"], sorted(placed.keys() ^ copied.keys())[:10])
+    return placed, copied
+
+
 def nothing_built(ae, site):
     """An empty box and a box with only ground stop with a reason, and so do a box read as a kind
     that is not copied yet and a name in use."""
@@ -503,7 +530,7 @@ def nothing_built(ae, site):
     stopped(copy_style(ae, site, inputs, empty, "air"), "Nothing built stands in the box")
     ground = ((0, -8, 0), (20, 0, proof.BUILT_Z - 8))
     stopped(copy_style(ae, site, inputs, ground, "ground"), "Nothing built stands in the box")
-    stopped(copy_style(ae, site, inputs, BUILT, "walled", kind="wall"), "only bridges so far")
+    stopped(copy_style(ae, site, inputs, BUILT, "walled", kind="wall"), "looks like a wall")
     accept(copy_style(ae, site, inputs, BUILT, "kept"))
     stopped(copy_style(ae, site, inputs, BUILT, "kept"), "The name kept is taken")
 
@@ -587,6 +614,7 @@ COPY_STYLE_CHECKS = tuple(
     map(
         on_private_site,
         (
+            copied_wall,
             built_bents,
             humped_bridge,
             shipped_types_copy,

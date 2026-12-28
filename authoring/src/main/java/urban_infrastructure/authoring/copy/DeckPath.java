@@ -18,6 +18,12 @@ final class DeckPath {
   /// because every later grade starts at the same station and height.
   static List<Integer> of(DeckReader.Reading reading, Runnable watch) {
     Grid grid = reading.grid();
+    return of(grid, watch, station -> uneven(reading, station));
+  }
+
+  /// The same grade search for a wall, with the caller's reason for a path that cannot be drawn.
+  static List<Integer> of(
+      Grid grid, Runnable watch, java.util.function.IntFunction<Unreadable> failure) {
     int last = grid.length();
     var counts = new int[last + 1];
     var levelEnds = new int[last + 1];
@@ -46,7 +52,7 @@ final class DeckPath {
       while (counts[station] <= MOST_POINTS) {
         station++;
       }
-      throw uneven(reading, station);
+      throw failure.apply(station);
     }
 
     var points = new ArrayList<Integer>();
@@ -55,7 +61,7 @@ final class DeckPath {
     }
     points.addFirst(0);
     if (points.size() > 3 && 2 * points.size() > last + 1) {
-      throw uneven(reading, points.get(1));
+      throw failure.apply(points.get(1));
     }
     return List.copyOf(points);
   }

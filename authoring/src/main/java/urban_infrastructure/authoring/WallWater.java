@@ -49,9 +49,9 @@ final class WallWater {
           new Position(0, 0, -1),
           new Position(0, 0, 1));
 
-  private final WallDesign design;
+  private final WallSite design;
   private final Lowered lowered;
-  private final NaturalGround ground;
+  private final java.util.function.Function<BlockState, NaturalGround.Kind> ground;
 
   /// The cells of the wall that were open before it.
   private final Set<Position> gaps = new HashSet<>();
@@ -63,10 +63,10 @@ final class WallWater {
   /// at height 0.
   private final Map<Position, Set<Position>> square = new HashMap<>();
 
-  private WallWater(WallDesign design, List<Position> returns, Lowered lowered) {
+  private WallWater(WallSite design, List<Position> returns, Lowered lowered) {
     this.design = design;
     this.lowered = lowered;
-    this.ground = NaturalGround.read(design.problem());
+    this.ground = design.natural();
     lowered
         .cells()
         .forEach((at, cell) -> {
@@ -86,8 +86,7 @@ final class WallWater {
   /// @param across the most blocks of the wall that the water may cross, which is as wide as the
   ///   wall is
   /// @throws Refusal with the water and the cell it would run to
-  static void requireNoDam(
-      WallDesign design, List<Position> returns, Lowered lowered, long across) {
+  static void requireNoDam(WallSite design, List<Position> returns, Lowered lowered, long across) {
     var water = new WallWater(design, returns, lowered);
     for (Position start : water.wall.stream().sorted(ORDER).toList()) {
       for (Position way : WAYS) {
@@ -221,7 +220,7 @@ final class WallWater {
   private boolean open(BlockState state) {
     return SupportBlocks.holdsWater(state)
         || SupportBlocks.AIR.contains(state.block())
-        || ground.kindOf(state) == NaturalGround.Kind.VEGETATION && !SupportBlocks.tree(state);
+        || ground.apply(state) == NaturalGround.Kind.VEGETATION && !SupportBlocks.tree(state);
   }
 
   /// Whether a cell is one that water runs into and that no water reaches now: open, with no water
@@ -243,7 +242,7 @@ final class WallWater {
   private Refusal stop(Position water, Position dry) {
     String reason =
         "The wall "
-            + design.problem().element().name().text()
+            + design.name().text()
             + " would hold the water at "
             + StructureBlocks.told(water)
             + " back from "

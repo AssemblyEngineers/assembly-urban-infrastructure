@@ -21,6 +21,10 @@ final class ProposedType {
       Map.ofEntries(
           Map.entry("side", List.of("center", "left", "right", "both")),
           Map.entry("base", List.of("deck", "soffit")),
+          Map.entry("from", List.of("top", "foot")),
+          Map.entry("top", List.of("crest", "line")),
+          Map.entry("faces", List.of("none", "back")),
+          Map.entry("holds", List.of("nothing", "water")),
           Map.entry("bearing", List.of("rock", "ground", "none")),
           Map.entry("to_side", List.of("same", "opposite")),
           Map.entry("spacing", List.of("even", "fixed")),

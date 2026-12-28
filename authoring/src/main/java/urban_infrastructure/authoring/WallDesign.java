@@ -146,7 +146,7 @@ record WallDesign(
 
   /// The line with the heights of its stations placed so that the top of the wall climbs in steps
   /// of at most `most` blocks where one can be had, as beside a bend.
-  private static StructureLine stepped(
+  static StructureLine stepped(
       StructureLine line, TypeSpec.Wall wall, long most, Supports.Walked walked) {
     return line.stepped(1 - wall.thick(), 0, most, walked, tried -> top(tried, wall, walked));
   }

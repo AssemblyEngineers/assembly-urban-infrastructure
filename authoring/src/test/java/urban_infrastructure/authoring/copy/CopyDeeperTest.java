@@ -238,13 +238,13 @@ class CopyDeeperTest {
   }
 
   @Test
-  void aWallDrawnFromAboveTheGroundIsStillAWallAndTheStopSaysHowDeepItWasRead() {
+  void aWallDrawnFromAboveTheGroundIsStillAWallAndTheSummarySaysHowDeepItWasRead() {
     var site = new SurveySite().fill(box(0, -9, -8, 40, 0, 8), "stone");
     site.fill(box(0, 1, -2, 40, 9, 2), "stone_bricks");
 
-    String stop = stop(site.surveyed(box(0, 4, -8, 40, 16, 8)));
+    String stop = proposal(site.surveyed(box(0, 4, -8, 40, 16, 8))).summary();
 
-    assertTrue(stop.contains("looks like a wall"), stop);
+    assertTrue(stop.contains("wall type"), stop);
     assertTrue(stop.contains("read 3 blocks deeper, down to y = 1."), stop);
   }
 

@@ -1,0 +1,241 @@
+package urban_infrastructure.authoring.copy;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import org.assemblyengine.extension.api.space.Position;
+
+/// A straight run of the wall's highest blocks. A line can run either way along an axis, since the
+/// higher ground must be on the left. On level ground the lower coordinate comes first.
+record WallLine(
+    boolean alongX,
+    int direction,
+    long first,
+    long front,
+    int thick,
+    List<Integer> tops,
+    boolean faces,
+    boolean holds,
+    boolean curved) {
+  /// A column of uninterrupted built blocks, highest first.
+  record Column(long low, long high) {}
+
+  /// The strip of highest blocks that continues along a single offset.
+  private record Strip(long first, long last, long across, long high) {
+    long length() {
+      return last - first + 1;
+    }
+  }
+
+  /// The two edges of a row of the top, in world coordinates.
+  private record Edges(long low, long high) implements Comparable<Edges> {
+    @Override
+    public int compareTo(Edges other) {
+      int order = Long.compare(low, other.low);
+      return order == 0 ? Long.compare(high, other.high) : order;
+    }
+  }
+
+  /// Find the longest uninterrupted run along either axis. Use the most frequent edges of its rows,
+  /// so that a return or a buttress at a few stations cannot widen the wall.
+  static WallLine find(BoxReader.Read read, Runnable watch) {
+    var columns = columns(read.scene());
+    WallLine x = along(read, columns, true, watch);
+    WallLine z = along(read, columns, false, watch);
+    if (x == null || z != null && z.length() > x.length()) {
+      return z;
+    }
+    return x;
+  }
+
+  /// A coping overhang can be a single block with air under it. Keep it alongside the columns that
+  /// stand on the ground, but never use it alone to establish a run.
+  private static Map<Position, Column> columns(Scene scene) {
+    var columns = Scene.<Column>byPosition();
+    scene
+        .built()
+        .forEach((at, state) -> {
+          var flat = new Position(at.x(), 0, at.z());
+          Column old = columns.get(flat);
+          long low = old != null && old.high + 1 == at.y() ? old.low : at.y();
+          columns.put(flat, new Column(low, at.y()));
+        });
+    return columns;
+  }
+
+  private static WallLine along(
+      BoxReader.Read read, Map<Position, Column> columns, boolean x, Runnable watch) {
+    var rows = new TreeMap<Long, TreeMap<Long, Column>>();
+    columns.forEach((at, column) ->
+        rows.computeIfAbsent(x ? at.x() : at.z(), key -> new TreeMap<>())
+            .put(x ? at.z() : at.x(), column));
+    Strip strip = longest(rows, watch);
+    if (strip == null || strip.length() < Straight.LEAST_STRETCH) {
+      return null;
+    }
+
+    var edges = new ArrayList<Edges>();
+    var heights = new ArrayList<Integer>();
+    int standing = 0;
+    for (long u = strip.first; u <= strip.last; u++) {
+      var row = rows.get(u);
+      long top = row.get(strip.across).high;
+      heights.add(Math.toIntExact(top));
+      long low = strip.across;
+      long high = low;
+      while (row.containsKey(low - 1) && row.get(low - 1).high == top) {
+        low--;
+      }
+      while (row.containsKey(high + 1) && row.get(high + 1).high == top) {
+        high++;
+      }
+      edges.add(new Edges(low, high));
+      if (row.subMap(low, true, high, true).values().stream()
+          .anyMatch(col -> col.high - col.low >= 2)) {
+        standing++;
+      }
+    }
+    Edges common = Tally.most(edges);
+    if (standing * 2 <= heights.size() || common.high - common.low >= 49) {
+      return null;
+    }
+    return oriented(read, rows, strip, common, heights, x);
+  }
+
+  /// Follow one column at a time through neighboring rows, where the top can step one block.
+  private static Strip longest(TreeMap<Long, TreeMap<Long, Column>> rows, Runnable watch) {
+    var runs = new TreeMap<Long, Strip>();
+    Strip best = null;
+    for (var row : rows.entrySet()) {
+      watch.run();
+      long u = row.getKey();
+      for (var cell : row.getValue().entrySet()) {
+        long v = cell.getKey();
+        long top = cell.getValue().high;
+        Strip previous = runs.get(v);
+        long first =
+            previous != null && previous.last + 1 == u && Math.abs(previous.high - top) <= 1
+                ? previous.first
+                : u;
+        var run = new Strip(first, u, v, top);
+        runs.put(v, run);
+        if (best == null
+            || run.length() > best.length()
+            || run.length() == best.length() && run.high > best.high) {
+          best = run;
+        }
+      }
+    }
+    return best;
+  }
+
+  /// The same top is used to measure the overhang on both sides. The front is the edge of the body,
+  /// so the overhang is taken off before we place the line.
+  private static WallLine oriented(
+      BoxReader.Read read,
+      TreeMap<Long, TreeMap<Long, Column>> rows,
+      Strip strip,
+      Edges edges,
+      List<Integer> heights,
+      boolean x) {
+    int out = overhang(rows, strip, edges, heights);
+    long low = edges.low + out;
+    long high = edges.high - out;
+    int thick = Math.toIntExact(high - low + 1);
+    if (thick < 1 || thick > 33) {
+      return null;
+    }
+
+    int highGround = 0;
+    int highWater = 0;
+    for (long u = strip.first; u <= strip.last; u++) {
+      int top = heights.get(Math.toIntExact(u - strip.first));
+      highGround +=
+          Long.compare(
+              surface(read, at(x, u, high + 1, top), false),
+              surface(read, at(x, u, low - 1, top), false));
+      highWater +=
+          Long.compare(
+              surface(read, at(x, u, rows.get(u).lastKey() + 1, top), true),
+              surface(read, at(x, u, rows.get(u).firstKey() - 1, top), true));
+    }
+    int side = -Integer.signum(highGround != 0 ? highGround : highWater);
+    int direction = side == 0 ? 1 : x ? side : -side;
+    long front = (x ? direction : -direction) > 0 ? high : low;
+    boolean curved = strip.length() < rows.size();
+    return new WallLine(
+        x,
+        direction,
+        direction > 0 ? strip.first : strip.last,
+        front,
+        thick,
+        direction > 0 ? List.copyOf(heights) : List.copyOf(heights.reversed()),
+        Math.abs(highGround) * 2 > heights.size(),
+        Math.abs(highWater) * 2 > heights.size(),
+        curved);
+  }
+
+  /// Measure the width of the highest row that has no body beneath it.
+  private static int overhang(
+      TreeMap<Long, TreeMap<Long, Column>> rows, Strip strip, Edges edges, List<Integer> heights) {
+    var overhang = new ArrayList<Integer>();
+    for (long u = strip.first; u <= strip.last; u++) {
+      var row = rows.get(u);
+      long top = heights.get(Math.toIntExact(u - strip.first));
+      int out = 0;
+      while (edges.low + out < edges.high - out
+          && out < 8
+          && hanging(row.get(edges.low + out), top)
+          && hanging(row.get(edges.high - out), top)) {
+        out++;
+      }
+      overhang.add(out);
+    }
+    return Tally.most(overhang);
+  }
+
+  private static boolean hanging(Column column, long top) {
+    return column != null && column.low == top && column.high == top;
+  }
+
+  private static Position at(boolean x, long u, long v, long y) {
+    return x ? new Position(u, y, v) : new Position(v, y, u);
+  }
+
+  /// The highest ground or water in a column next to the wall. A dry column has no water level.
+  static long surface(BoxReader.Read read, Position at, boolean water) {
+    for (long y = 383; y >= -64; y--) {
+      var spot = new Position(at.x(), y, at.z());
+      if (water) {
+        if (read.world().apply(spot).equals("minecraft:water")) {
+          return y;
+        }
+      } else {
+        Ground ground = read.scene().world().apply(spot);
+        if (ground == Ground.ROCK || ground == Ground.SOIL) {
+          return y;
+        }
+      }
+    }
+    return -65;
+  }
+
+  int length() {
+    return tops.size();
+  }
+
+  /// The inverse of [#local], including the two directions along each axis.
+  Position world(Position local) {
+    long u = first + direction * local.x();
+    long v = front + (alongX ? direction : -direction) * local.z();
+    return at(alongX, u, v, local.y());
+  }
+
+  Position local(Position world) {
+    long u = alongX ? world.x() : world.z();
+    long v = alongX ? world.z() : world.x();
+    return new Position(
+        direction * (u - first), world.y(), (alongX ? direction : -direction) * (v - front));
+  }
+}

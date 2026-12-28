@@ -117,14 +117,15 @@ final class WallStructure extends StructureDesign {
   @Override
   protected void require(TypeLayout layout, Lowered lowered) {
     if (design.holds()) {
-      seal = Optional.of(WallSeal.of(design, layout, lowered, () -> dryStands(lowered)));
+      seal =
+          Optional.of(WallSeal.of(WallSite.of(design), layout, lowered, () -> dryStands(lowered)));
     }
   }
 
   /// Whether this wall, laid as it is, would stand under the rule for one that holds nothing.
   private boolean dryStands(Lowered lowered) {
     try {
-      WallWater.requireNoDam(design, returns, lowered, across);
+      WallWater.requireNoDam(WallSite.of(design), returns, lowered, across);
       return true;
     } catch (Refusal _) {
       return false;
@@ -134,7 +135,7 @@ final class WallStructure extends StructureDesign {
   @Override
   void requireWater(Lowered lowered, Set<Position> filled) {
     if (!design.holds()) {
-      WallWater.requireNoDam(design, returns, lowered, across);
+      WallWater.requireNoDam(WallSite.of(design), returns, lowered, across);
     }
   }
 

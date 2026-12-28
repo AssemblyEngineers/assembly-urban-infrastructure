@@ -959,6 +959,11 @@ deck and clear space stay out.
 
 ## Wall types
 
+[Copy style](../README.md#copy-style) can write a wall type and its kit from a built wall. Take
+the path from the summary. Its heights give the top of the body, under the coping. Where the top
+follows the crest, the path sets the line and the ground sets the heights. If the ground has
+changed, check the bearing and the height of the top before building.
+
 ```text
 wall_type battered_retaining {
   part = wall

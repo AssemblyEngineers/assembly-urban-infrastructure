@@ -72,30 +72,38 @@ public final class CopyStyle {
 
   private static SurveyOutcome proposal(SurveyProblem problem, Job job, String name) {
     BoxReader.Read read = BoxReader.read(problem, job);
-    Scene scene = read.scene();
-    if (scene.built().isEmpty()) {
+    if (read.scene().built().isEmpty()) {
       return stopped(
-          "Nothing built stands in the box: it holds only air, water, ground and what grows.",
+          "Nothing built stands in the box: it holds only air, water, ground and what grows. Look for a bridge, wall or tunnel.",
           problem);
     }
-    KindFinder.Kind kind = kind(problem, scene);
-    if (kind != KindFinder.Kind.BRIDGE) {
-      String word = kind == KindFinder.Kind.WALL ? "wall" : "tunnel";
+    Runnable watch = watch(job, problem.boxes().getFirst());
+    var selected = Kinds.of(read, kind(problem), watch);
+    read = selected.read();
+    Scene scene = read.scene();
+    var kind = selected.kind();
+    if (kind == KindFinder.Kind.WALL) {
+      return WallProposal.of(problem, read, name, watch, selected.other());
+    }
+    if (kind == KindFinder.Kind.TUNNEL) {
+      String word = "tunnel";
       return stopped(
           "The box holds what looks like a "
               + word
-              + ". Copy style copies only bridges so far. If you meant a bridge, draw the box around"
+              + ". Copy style copies bridges and walls so far. If you meant a bridge, draw the box around"
               + " it alone, with its deck and its supports."
               + read.depthHint(),
           problem);
     }
-    Runnable watch = watch(job, problem.boxes().getFirst());
     Shape shape;
     BridgeProposal.Text text;
     try {
       shape = Shape.of(scene, watch);
       text = BridgeProposal.write(shape, name, scene.usual());
     } catch (Unreadable unreadable) {
+      if (!problem.settings().has(KIND) && unreadable.getMessage().contains("lies on the ground")) {
+        return WallProposal.of(problem, read, name, watch, selected.other());
+      }
       // What was left out of the reading may be why.
       throw new Unreadable(unreadable.getMessage() + read.hints(), unreadable.box());
     }
@@ -116,6 +124,9 @@ public final class CopyStyle {
       compared = BridgeComparison.of(shape, name, text, read);
     }
     var notes = new ArrayList<>(read.notes());
+    if (!selected.other().isEmpty()) {
+      notes.add(selected.other());
+    }
     notes.addAll(text.notes());
     notes.addAll(
         Siting.of(
@@ -126,15 +137,19 @@ public final class CopyStyle {
             clearance(problem, "clear_over_road")));
     Summary.Written summary = Summary.of(shape, name, text, notes, compared, read);
 
+    return offered(name, "bridge_type", text.type(), text.kit(), summary);
+  }
+
+  /// Use the same proposal format for each kind.
+  static SurveyProposal offered(
+      String name, String kind, Map<String, String> fields, String kit, Summary.Written summary) {
     var members = new ArrayList<Edit>();
-    text.type().forEach((member, value) -> members.add(new Edit(new Name(member), value)));
+    fields.forEach((member, value) -> members.add(new Edit(new Name(member), value)));
     var file =
         new DataFile(
-            "kits/" + name + ".aekit",
-            ByteBuffer.wrap(text.kit().getBytes(StandardCharsets.UTF_8)));
+            "kits/" + name + ".aekit", ByteBuffer.wrap(kit.getBytes(StandardCharsets.UTF_8)));
     var type =
-        new DesignEdit.NewElement(
-            "urban_infrastructure", new Name("bridge_type"), new Name(name), members);
+        new DesignEdit.NewElement("urban_infrastructure", new Name(kind), new Name(name), members);
     return new SurveyProposal(List.of(file), List.of(type), summary.text(), summary.stops());
   }
 
@@ -142,7 +157,7 @@ public final class CopyStyle {
   /// hold, or empty when it can hold them all. The Engine refuses a proposed kit that has one.
   ///
   /// @param blocks each block with the states the kit writes of it, which is what it is judged by
-  private static Optional<SurveyOutcome> unheld(
+  static Optional<SurveyOutcome> unheld(
       SurveyProblem problem, List<BlockState> blocks, Scene scene, String depthHint) {
     var names = new TreeSet<String>();
     blocks.stream()
@@ -181,10 +196,10 @@ public final class CopyStyle {
     };
   }
 
-  private static KindFinder.Kind kind(SurveyProblem problem, Scene scene) {
+  private static KindFinder.Kind kind(SurveyProblem problem) {
     if (problem.settings().has(KIND)) {
       return KindFinder.Kind.values()[problem.settings().choice(KIND)];
     }
-    return KindFinder.find(scene);
+    return null;
   }
 }

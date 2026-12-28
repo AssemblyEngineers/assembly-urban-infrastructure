@@ -48,7 +48,17 @@ final class KindFinder {
     if (tunnel(scene, grounded, layer)) {
       return Kind.TUNNEL;
     }
-    return wall(scene, grounded, layer) ? Kind.WALL : Kind.BRIDGE;
+    if (wall(read, layer)) {
+      return Kind.WALL;
+    }
+    // A wide footing can be the lowest walkable layer of a wall. In that case the crown,
+    // rather than the footing, gives the line to test.
+    var upper = Scene.positions();
+    read.built().keySet().stream()
+        .filter(read.drawn())
+        .filter(at -> !read.built().containsKey(higher(at, 1)))
+        .forEach(upper::add);
+    return wall(read, upper) ? Kind.WALL : Kind.BRIDGE;
   }
 
   /// Whether much of the walkable layer is in a bore: a floor on the ground with something built
@@ -105,17 +115,17 @@ final class KindFinder {
 
   /// Whether nearly every column of the built blocks stands on the ground, up to a height a person
   /// cannot step over, so that nothing is spanned.
-  private static boolean wall(
-      Scene scene, NavigableSet<Position> grounded, NavigableSet<Position> layer) {
+  private static boolean wall(Scene scene, NavigableSet<Position> layer) {
     int standing = 0;
     for (Position at : layer) {
       int height = 0;
       var down = at;
-      while (grounded.contains(down)) {
+      while (scene.built().containsKey(down)) {
         height++;
         down = new Position(down.x(), down.y() - 1, down.z());
       }
-      standing += height >= LOWEST_WALL && !scene.built().containsKey(down) ? 1 : 0;
+      Ground below = scene.world().apply(down);
+      standing += height >= LOWEST_WALL && (below == Ground.ROCK || below == Ground.SOIL) ? 1 : 0;
     }
     int open = 0;
     for (Position at : layer) {
@@ -124,6 +134,25 @@ final class KindFinder {
           !scene.built().containsKey(under) && scene.world().apply(under) == Ground.OPEN ? 1 : 0;
     }
     boolean spans = open >= Math.max(LEAST_OPEN, layer.size() / OPEN_SHARE);
-    return !spans && standing * 100 >= layer.size() * STANDING_PERCENT;
+    return !spans && standing * 100 >= layer.size() * STANDING_PERCENT
+        || standing * 2 >= layer.size() && !spansAlongLine(scene, layer);
+  }
+
+  /// A coping can project beyond the body, leaving open air at both edges of every station. A
+  /// bridge instead has whole stations with no column reaching the ground.
+  private static boolean spansAlongLine(Scene scene, NavigableSet<Position> layer) {
+    var xs = layer.stream().mapToLong(Position::x).summaryStatistics();
+    var zs = layer.stream().mapToLong(Position::z).summaryStatistics();
+    boolean x = xs.getMax() - xs.getMin() >= zs.getMax() - zs.getMin();
+    var stations = new java.util.TreeSet<Long>();
+    var solid = new java.util.TreeSet<Long>();
+    for (var at : layer) {
+      long station = x ? at.x() : at.z();
+      stations.add(station);
+      if (scene.built().containsKey(higher(at, -1))) {
+        solid.add(station);
+      }
+    }
+    return !solid.containsAll(stations);
   }
 }

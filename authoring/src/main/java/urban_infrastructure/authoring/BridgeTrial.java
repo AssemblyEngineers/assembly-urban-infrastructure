@@ -242,7 +242,11 @@ public final class BridgeTrial {
 
   /// Lay all the grades on one line so every part counts stations from the same end.
   private static StructureLine line(Proposal proposal) {
-    var corners = proposal.corners();
+    return line(proposal.name(), proposal.corners());
+  }
+
+  /// The straight line of a trial, with its points in the coordinates of the trial.
+  static StructureLine line(Name name, List<Position> corners) {
     List<Long> radii = java.util.Collections.nCopies(corners.size(), 0L);
     LaidLine laid = LaidLine.of(corners, radii);
     return new StructureLine(
@@ -252,7 +256,7 @@ public final class BridgeTrial {
         laid.stations(),
         0,
         laid.stations().size() - 1,
-        new StopSubject(proposal.name(), new Name("path")));
+        new StopSubject(name, new Name("path")));
   }
 
   /// What the supports of a bridge are asked for, on a line with nothing to cross.

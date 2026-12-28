@@ -15,7 +15,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// block of firm ground, or with no bearing asked the first natural ground, whatever it is.
 final class WallTerrain implements Ground {
   private final SupportWorld world;
-  private final NaturalGround natural;
+  private final java.util.function.Function<BlockState, NaturalGround.Kind> natural;
   private final Box site;
 
   /// How far the top stands over the ground it follows, so that ground this much under it has not
@@ -37,6 +37,18 @@ final class WallTerrain implements Ground {
   WallTerrain(
       SupportWorld world,
       NaturalGround natural,
+      Box site,
+      long above,
+      boolean holds,
+      boolean facesBack,
+      Map<Position, Long> written) {
+    this(world, natural::kindOf, site, above, holds, facesBack, written);
+  }
+
+  /// A survey uses the same ground tables with the site's additions read from its settings.
+  WallTerrain(
+      SupportWorld world,
+      java.util.function.Function<BlockState, NaturalGround.Kind> natural,
       Box site,
       long above,
       boolean holds,
@@ -131,7 +143,7 @@ final class WallTerrain implements Ground {
     if (SupportBlocks.BEDROCK.equals(state.block())) {
       return true;
     }
-    NaturalGround.Kind kind = natural.kindOf(state);
+    NaturalGround.Kind kind = natural.apply(state);
     return kind == NaturalGround.Kind.ROCK || kind == NaturalGround.Kind.SOIL;
   }
 

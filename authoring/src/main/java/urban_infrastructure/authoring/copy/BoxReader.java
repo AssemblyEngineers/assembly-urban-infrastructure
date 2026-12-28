@@ -92,7 +92,13 @@ final class BoxReader {
       List<Position> floor,
       Function<Position, String> world,
       Predicate<String> rock,
+      Predicate<String> natural,
       String deeper) {
+    /// Read one structure from a box with other kinds in it.
+    Read with(Scene piece) {
+      return new Read(piece, notes, growth, data, resting, floor, world, rock, natural, deeper);
+    }
+
     /// What a stop of the survey adds of a box that was read deeper, or nothing.
     String depthHint() {
       return deeper.isEmpty() ? "" : " " + deeper;
@@ -407,6 +413,7 @@ final class BoxReader {
         floor,
         at -> seen(at).orElse("minecraft:air"),
         this::rock,
+        natural,
         deeper().orElse(""));
   }
 

@@ -131,10 +131,11 @@ class CopyStyleTest {
   }
 
   @Test
-  void aWallStopsAndSaysThatOnlyBridgesAreCopied() {
+  void aWallGivesAWallType() {
     var site = ground().fill(box(0, 1, 0, 30, 6, 1), "stone_bricks");
 
-    assertTrue(reason(site).contains("looks like a wall"), reason(site));
+    var proposal = (SurveyProposal) site.survey();
+    assertTrue(proposal.summary().contains("wall type"), proposal.summary());
   }
 
   @Test

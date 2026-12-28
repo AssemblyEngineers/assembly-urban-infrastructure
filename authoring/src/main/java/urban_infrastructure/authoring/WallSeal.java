@@ -40,7 +40,7 @@ final class WallSeal {
           .thenComparingLong(Position::x)
           .thenComparingLong(Position::z);
 
-  private final WallDesign design;
+  private final WallSite design;
   private final Lowered lowered;
   private final long level;
 
@@ -65,15 +65,14 @@ final class WallSeal {
   /// end would otherwise be open.
   private final Set<Position> followed = new TreeSet<>(ORDER);
 
-  private final NaturalGround natural;
+  private final java.util.function.Function<BlockState, NaturalGround.Kind> natural;
 
-  private WallSeal(
-      WallDesign design, TypeLayout layout, Lowered lowered, BooleanSupplier dryStands) {
+  private WallSeal(WallSite design, TypeLayout layout, Lowered lowered, BooleanSupplier dryStands) {
     this.design = design;
     this.dryStands = dryStands;
     this.lowered = lowered;
     this.level = level(design, layout.wallTops());
-    this.natural = NaturalGround.read(design.problem());
+    this.natural = design.natural();
     this.tight = new Tight(WallSealBlocks::seals, this::loose, WallSeal::bears);
     lowered
         .cells()
@@ -83,7 +82,8 @@ final class WallSeal {
           }
         });
     StructureLine line = design.line();
-    Supports.Walked walk = Supports.walked(line, design.problem()::lower, design.request().roles());
+    Supports.Walked walk =
+        Supports.walked(line, design.request().lower(), design.request().roles());
     long left = 1 - design.type().spec().wall().thick();
     for (int station = line.first(); station <= line.last(); station++) {
       for (long across = left; across <= 0; across++) {
@@ -101,7 +101,7 @@ final class WallSeal {
   ///   only for what a stop offers
   /// @throws Refusal where the wall cannot hold water to its level
   static WallSeal of(
-      WallDesign design, TypeLayout layout, Lowered lowered, BooleanSupplier dryStands) {
+      WallSite design, TypeLayout layout, Lowered lowered, BooleanSupplier dryStands) {
     var seal = new WallSeal(design, layout, lowered, dryStands);
     seal.requireSealed();
     seal.requireTightUnder();
@@ -164,7 +164,7 @@ final class WallSeal {
         laid.wall().map(wall -> wall.sealed(seal)));
   }
 
-  private static long level(WallDesign design, List<Long> tops) {
+  private static long level(WallSite design, List<Long> tops) {
     int lowest =
         IntStream.range(0, tops.size())
             .boxed()
@@ -174,21 +174,22 @@ final class WallSeal {
     OptionalLong written = design.waterLevel();
     if (written.isPresent() && written.getAsLong() > most) {
       boolean coping = design.type().spec().wall().coping().isPresent();
-      throw design.refuse(
-          Wall.WATER_LEVEL,
-          "The water_level of "
-              + name(design)
-              + " is "
-              + written.getAsLong()
-              + ", and the wall can hold water up to Y "
-              + most
-              + " at the most, "
-              + (coping ? "the block under its coping" : "its highest block")
-              + " at station "
-              + (design.line().first() + lowest)
-              + ". Write "
-              + most
-              + " or less, or raise the wall.");
+      throw new Refusal(
+              "The water_level of "
+                  + name(design)
+                  + " is "
+                  + written.getAsLong()
+                  + ", and the wall can hold water up to Y "
+                  + most
+                  + " at the most, "
+                  + (coping ? "the block under its coping" : "its highest block")
+                  + " at station "
+                  + (design.line().first() + lowest)
+                  + ". Write "
+                  + most
+                  + " or less, or raise the wall.",
+              StructureBlocks.around(design.line().stations()))
+          .at(new StopSubject(design.name(), Wall.WATER_LEVEL.name()));
     }
     return written.orElse(most);
   }
@@ -294,14 +295,7 @@ final class WallSeal {
       return;
     }
     // Asked only where an end would be open, since a solve records what it asks about.
-    design
-        .problem()
-        .builders(open)
-        .forEach((at, builder) -> {
-          if (builder.followsTarget()) {
-            followed.add(at);
-          }
-        });
+    followed.addAll(design.followed().apply(open));
     requireTied("start", ends.getFirst());
     requireTied("end", ends.getLast());
   }
@@ -387,7 +381,7 @@ final class WallSeal {
   }
 
   private boolean loose(BlockState state) {
-    NaturalGround.Kind kind = natural.kindOf(state);
+    NaturalGround.Kind kind = natural.apply(state);
     return WallSealBlocks.falls(state)
         && (kind == NaturalGround.Kind.SOIL || kind == NaturalGround.Kind.ROCK);
   }
@@ -489,7 +483,7 @@ final class WallSeal {
     return design.type().name();
   }
 
-  private static String name(WallDesign design) {
-    return design.problem().element().name().text();
+  private static String name(WallSite design) {
+    return design.name().text();
   }
 }
