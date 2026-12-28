@@ -120,8 +120,8 @@ final class StructureRecord {
   /// says.
   private final boolean waterway;
 
-  /// The water at each cell of the element's own where it took the place of a block, which the
-  /// history is shown the first block of.
+  /// The water that took the place of a block, or the air in an opening where a block stood. The
+  /// history sees the first block there, but the plan checks what the capture actually shows.
   private final Map<Position, BlockState> filled = new HashMap<>();
 
   /// The blocks that the history is shown in place of the captured ones. The history reads this as
@@ -199,6 +199,12 @@ final class StructureRecord {
       clearedNotch.removeIf(at -> givenUp(read, at));
       showAirWhereWaterRuns(clearedNotch);
       for (Position at : clearedNotch) {
+        // A dry spillway can have taken ground or lake water out before the dam ever wrote there.
+        if (!SupportBlocks.AIR.contains(originals.get(at).block())) {
+          now(at)
+              .filter(state -> SupportBlocks.AIR.contains(state.block()))
+              .ifPresent(air -> filled.put(at, air));
+        }
         if (filled.containsKey(at)) {
           shown.put(at, originals.get(at));
         }
@@ -667,7 +673,8 @@ final class StructureRecord {
   private void followFilled(Position at, BlockState bare) {
     if (givesWay(history.originalBlock(at)) && !(takesOut && flows(bare))) {
       boolean source =
-          bare.property("level", "0").equals("0") || waterway && WATER.equals(originals.get(at));
+          bare.property("level", "0").equals("0")
+              || (waterway || clearedNotch.contains(at)) && WATER.equals(originals.get(at));
       followed.put(at, source ? WATER : AIR);
     }
   }
@@ -1111,10 +1118,7 @@ final class StructureRecord {
       for (long y = claim.fromY(); y <= claim.toY(); y++) {
         var at = new Position(claim.x(), y, claim.z());
         originals.put(at, claim.original());
-        if (dam
-            && claim.cleared()
-            && !claim.original().block().equals(WATER.block())
-            && !byItself(claim.original().block())) {
+        if (dam && claim.cleared() && !byItself(claim.original().block())) {
           clearedNotch.add(at);
         }
         // A passage already empty before the build gives no evidence of an unfinished plan.
