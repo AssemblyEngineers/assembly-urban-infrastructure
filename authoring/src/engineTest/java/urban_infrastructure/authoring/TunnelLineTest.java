@@ -356,6 +356,8 @@ final class TunnelLineTest {
     assertEquals("test:two", cells.get(at(96, 100, 410)).content().block());
     assertEquals("test:two", cells.get(at(96, 100, 411)).content().block());
     assertEquals("test:two", cells.get(at(35, 100, 392)).content().block());
+    assertEquals("test:two", cells.get(at(33, 100, 398)).content().block());
+    assertEquals("test:two", cells.get(at(33, 101, 398)).content().block());
     assertFalse(cells.containsKey(at(35, 109, 389)));
     assertEquals("test:two", cells.get(at(36, 109, 389)).content().block());
     for (long y : List.of(100L, 108L, 109L, 110L)) {

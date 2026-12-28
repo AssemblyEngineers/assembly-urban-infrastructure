@@ -117,6 +117,20 @@ final class Closing {
     open.forEach((at, side) -> add(at, tunnel.closing(side, HostLine.nearest(at, stations))));
   }
 
+  /// Give a saved lining block at the foot of a jamb the portal material. Leave the sweep alone.
+  void finishJambs(Map<Position, Part> jambs) {
+    if (jambs.isEmpty()) {
+      return;
+    }
+    cells.replaceAll(cell -> {
+      Part portal = jambs.get(cell.at());
+      if (portal != null && cell.part().tag().equals(PartClasses.tag(PartClasses.LINING))) {
+        return new SolvedCell(cell.at(), cell.expected(), portal);
+      }
+      return cell;
+    });
+  }
+
   /// Fills a missed column of a portal without taking the clear space, the way in or the road.
   void fillGap(Position at, Part part) {
     if (!frame.reserved.contains(at) && !built(at)) {

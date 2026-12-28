@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,9 @@ final class TunnelLayout {
 
   /// The front of each opening, before the clear space and the way in give its floor height.
   private final List<Sill> sills = new ArrayList<>();
+
+  /// Lining that can show at the feet of the jambs, without changing the sweep.
+  private final Map<Position, Part> jambs = new LinkedHashMap<>();
 
   private record Sill(Position column, int station, boolean over, Part part, Position inward) {}
 
@@ -663,11 +667,20 @@ final class TunnelLayout {
     for (Sill sill : sills) {
       Position column = sill.column();
       long y = frame.world(frame.line(sill.station()));
+      var at = new Position(column.x(), y, column.z());
       var above = new Position(column.x(), y + 1, column.z());
       if (!sill.over() && !clear.contains(above) && !frame.reserved.contains(above)) {
+        // Only the jamb beside the opening can show lining at its foot.
+        Position step = sill.inward();
+        var left = new Position(above.x() + step.z(), above.y(), above.z() - step.x());
+        var right = new Position(above.x() - step.z(), above.y(), above.z() + step.x());
+        if (!clear.contains(at)
+            && !frame.reserved.contains(at)
+            && (clear.contains(left) || clear.contains(right))) {
+          jambs.put(at, sill.part());
+        }
         continue;
       }
-      var at = new Position(column.x(), y, column.z());
       while (clear.contains(at) || frame.reserved.contains(at)) {
         at = new Position(at.x(), at.y() - 1, at.z());
       }
@@ -678,6 +691,7 @@ final class TunnelLayout {
 
   /// The cells between offsets are single blocks, since no section of the sweep reaches them.
   void closeFace(Closing closing) {
+    closing.finishJambs(jambs);
     if (!gaps.isEmpty()) {
       closeGaps(closing);
     }
