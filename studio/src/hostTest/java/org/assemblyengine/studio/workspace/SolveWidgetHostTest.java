@@ -112,6 +112,25 @@ class SolveWidgetHostTest {
           }
           """);
 
+  /// A culvert on the floor of the gorge, in a channel that the design digs with it.
+  private static final Structure CULVERT =
+      new Structure(
+          "culvert",
+          "culvert_1",
+          """
+          water_body stream {
+            shape = channel
+            width = 3
+            points = [[4, 0, 16], [26, 0, 16]]
+            level = -58
+            depth = 1
+          }
+          culvert culvert_1 {
+            path = [[11, 0, 16], [18, 0, 16]]
+            channel = stream
+          }
+          """);
+
   /// A tunnel that runs above the level ground, where nothing covers it.
   static final Structure BARE_TUNNEL =
       new Structure(
@@ -129,7 +148,7 @@ class SolveWidgetHostTest {
 
   /// One for each kind that the module draws, which a kind added to the toolbar has to join.
   static Stream<Structure> kinds() {
-    return Stream.of(BRIDGE, WALL, TUNNEL, FIXTURES, LOCK);
+    return Stream.of(BRIDGE, WALL, TUNNEL, FIXTURES, LOCK, CULVERT);
   }
 
   @Test

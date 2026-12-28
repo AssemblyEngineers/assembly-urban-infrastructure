@@ -36,6 +36,7 @@ class UrbanInfrastructureHostTest {
           new Item("tunnel", "Tunnel"),
           new Item("fixtures", "Fixtures"),
           new Item("lock", "Lock"),
+          new Item("culvert", "Culvert"),
           new Item("new-kit", "Kit"),
           new Item("copy-style", "Copy style"),
           new Item("new-section", "Section"),
