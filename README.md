@@ -1777,8 +1777,8 @@ structure finds the other from the road that both carry.
 
 * On a slant or a curve, a `std_arch` or `std_truss` bridge that meets another structure mostly
   stops, and a `std_beam` or `std_piers` bridge sometimes does: a support, brace or slot loses the
-  blocks that stand in the other's columns, and the bridge's check refuses what is left. Use
-  `std_bents` for a bridge that ends at a joint there. Along x or z the joint takes no blocks from
+  blocks that stand in the other's columns, and the bridge's check refuses what is left. Of the
+  built-in types `std_bents` stops least often there. Along x or z the joint takes no blocks from
   any type.
 * Only the 48 stations on each side of the joint, and the columns within 32 blocks of it, are shared
   out. A [lock](#locks) takes no part.
