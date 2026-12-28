@@ -566,11 +566,17 @@ class RunTest(unittest.TestCase):
         for key in ("worn", "left_behind", "changed_unlike", "restored"):
             self.assertEqual(0, result[key]["count"], key)
 
-    def age_over_water(self, fresh):
+    def age_over_water(self, fresh, placed_later=()):
         """A run in which water runs into two cells after the first apply, and drains with the
-        rollback."""
+        rollback. `placed_later` stands in the world once the game has had its time."""
         self.run_.waiting = {BESIDE: FLOWING, FAR: FLOWING}
-        rollback = self.run_.rollback
+        rollback, wait = self.run_.rollback, self.run_.wait_ticks
+
+        def later(count):
+            answer = wait(count)
+            if "still" in self.run_.calls:
+                self.run_.physics.update(placed_later)
+            return answer
 
         def drained(receipt):
             self.run_.waiting = {}
@@ -578,7 +584,7 @@ class RunTest(unittest.TestCase):
                 self.run_.physics.pop(at, None)
             return rollback(receipt)
 
-        self.run_.rollback = drained
+        self.run_.rollback, self.run_.wait_ticks = drained, later
         return self.age(fresh=fresh, taken_out=(), expect=FLOWS)
 
     def test_a_site_with_running_water_ages_and_the_water_may_stay_where_it_ran(self):
@@ -591,6 +597,11 @@ class RunTest(unittest.TestCase):
         self.assert_failed(
             self.age_over_water([written(BESIDE, SAND)]), "1 cells are not as the changed designs"
         )
+
+    def test_a_site_that_ages_fails_over_a_block_where_water_ran(self):
+        result = self.age_over_water([written(BESIDE, AIR)], {FAR: STONE})
+
+        self.assert_failed(result, "1 cells are neither")
 
     def test_a_site_that_ages_fails_over_water_that_comes_after_a_later_change(self):
         self.run_.after_move = {FAR: FLOWING}
