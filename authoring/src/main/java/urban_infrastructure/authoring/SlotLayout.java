@@ -372,12 +372,23 @@ final class SlotLayout {
     return spots;
   }
 
+  /// Whether nothing of a column is left at a station because it went to a structure that this one
+  /// meets.
+  private boolean gone(long column, int station) {
+    return frame.columns.at(column, station).isEmpty()
+        && frame.walk.stretch(column, station).stream().anyMatch(frame.joined::theirs);
+  }
+
   /// One Engine slot has one distance from the section it follows. So the columns it is placed from
   /// are as far across from what it follows at all its stations where some are built so, and the
   /// cell of each that is named is the same distance from the guide in height.
   ///
   /// @param move how far right of what it follows its places are
-  private List<Placed> place(TypeSpec.Row row, long move, List<Spot> spots) {
+  private List<Placed> place(TypeSpec.Row row, long move, List<Spot> all) {
+    // A place in a column that went to a structure that this one meets is not asked for, since it
+    // would be placed from another column than every other.
+    List<Spot> spots =
+        all.stream().filter(spot -> !gone(spot.column() + move, spot.station())).toList();
     List<Integer> stations = spots.stream().map(Spot::station).toList();
     List<Long> targets = spots.stream().map(spot -> spot.column() + move).toList();
     Optional<List<Long>> whole = frame.columns.placingEach(targets, stations);

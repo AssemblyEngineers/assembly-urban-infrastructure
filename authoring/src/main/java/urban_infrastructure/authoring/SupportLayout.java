@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -34,6 +35,9 @@ final class SupportLayout {
   /// of, so that nothing is set there.
   private final List<Position> grounded = new ArrayList<>();
 
+  /// The supports that fell away, all of whose columns go to a structure that this one meets.
+  private final Set<Placement> fallen = new HashSet<>();
+
   SupportLayout(Frame frame, SupportPlaces places, List<GuideRun> guides, IntToLongFunction under) {
     this.frame = frame;
     this.places = places;
@@ -48,6 +52,16 @@ final class SupportLayout {
   /// Where each support was placed or left out, in the structure's stations.
   List<Placement> placements() {
     return places.all();
+  }
+
+  /// The placements that did not fall away at a joint.
+  List<Placement> standing() {
+    return places.all().stream().filter(place -> !fallen.contains(place)).toList();
+  }
+
+  /// Whether some support fell away at a joint.
+  boolean fell() {
+    return !fallen.isEmpty();
   }
 
   /// Every leg as the check is told of it, those that set no block among them.
@@ -75,9 +89,48 @@ final class SupportLayout {
           tell(place, sign, Set.of(), Set.of(), List.of(), OptionalLong.empty(), Optional.empty());
         }
       } else {
-        build(place, support, shapes.get(place));
+        keep(place, support, shapes.get(place));
       }
     }
+  }
+
+  /// Builds what a joint leaves of a support. It needs half of its columns to stand, and one with
+  /// none left falls away.
+  private void keep(Placement place, TypeSpec.Support support, List<LegShapes.Shape> legs) {
+    List<LegShapes.Shape> own = frame.joined.cut(legs);
+    int all = stems(legs);
+    int kept = stems(own);
+    if (kept == 0 && all > 0) {
+      fallen.add(place);
+      for (int sign : Frame.signs(support.side())) {
+        skip(place, sign, "joint");
+      }
+    } else if (2 * kept < all) {
+      throw frame.stop(
+          "supports",
+          place.entry(),
+          "part",
+          "at station "
+              + (frame.first + place.planned())
+              + " only "
+              + kept
+              + " of its "
+              + all
+              + " columns stand clear of the structure that it meets");
+    } else {
+      build(place, support, own);
+    }
+  }
+
+  private static int stems(List<LegShapes.Shape> legs) {
+    return (int)
+        legs.stream()
+            .flatMap(leg -> leg.pieces().stream())
+            .filter(LegShapes.Piece::stem)
+            .flatMap(piece -> piece.columns().stream())
+            .map(at -> new Position(at.x(), 0, at.z()))
+            .distinct()
+            .count();
   }
 
   private void skip(Placement place, int sign, String reason) {
@@ -187,6 +240,10 @@ final class SupportLayout {
     List<Integer> signs = Frame.signs(support.side());
     for (int i = 0; i < signs.size(); i++) {
       int sign = signs.get(i);
+      if (shapes.get(i).pieces().stream().noneMatch(LegShapes.Piece::stem)) {
+        skip(place, sign, "joint");
+        continue;
+      }
       OptionalLong top = top(frame, support, sign, places.middleOf(place), under, guides);
       if (top.isEmpty()) {
         requireGuide(place, support);

@@ -16,8 +16,11 @@ LINES = {
     "slant2": (((8, 10), (54, 33)), (), 34, (2, 1, 83)),
     "bend": (((6, 36), (30, 36), (30, 6)), (14,), 26, (0, -1, -31)),
 }
-TYPES = {"bridge": "  type = std_bents\n", "tunnel": "  type = std_covered\n", "wall": ""}
-NAMES = ("first", "second")
+TYPES = {"bridge": "  type = std_bents\n", "tunnel": "  type = std_covered\n", "wall": "",
+         "arch": "  type = std_arch\n", "truss": "  type = std_truss\n"}
+# The bridges that are named by their type above.
+BRIDGES = ("arch", "truss")
+NAMES = ("first", "second", "third")
 # What the plan finds where no structure carries part of the road.
 GAP = (("AE4173", "road"),)
 
@@ -35,7 +38,8 @@ def structure(line, kinds, which, gap=0):
     joint to neither."""
     kind, split = kinds.split("-")[which], LINES[line][2]
     stretch = f"  to = {split - gap}\n" if which == 0 else f"  from = {split + 1 + gap}\n"
-    return f"{kind} {NAMES[which]} {{\n  carries = road\n{TYPES[kind]}{stretch}}}\n"
+    written = "bridge" if kind in BRIDGES else kind
+    return f"{written} {NAMES[which]} {{\n  carries = road\n{TYPES[kind]}{stretch}}}\n"
 
 
 def site_of(runtime, site, line, kinds):
@@ -68,6 +72,53 @@ def whole(line, kinds, runtime, target, gaps=(0, 0)):
             ground.write(structure(line, kinds, which, gaps[which]), NAMES[which] + ".ae")
         settle(ground, GAP if any(gaps) else ())
         return ground.now()
+
+
+def end_to_end(kinds, splits, runtime, target, width=5, climb=0, mound=0):
+    """Structures one after the other on a slant, each but the last ending at a station of `splits`,
+    built at once. `mound` raises the ground over the first joint to that many blocks above the
+    deck. A road can't climb on a slant, so one that climbs a block in `climb` runs along x."""
+    (x, z), (far_x, far_z) = LINES["axis" if climb else "shallow"][0]
+    pair = kinds.split("-")
+
+    def deck(station):
+        return DECK + (station // climb if climb else 0)
+
+    def top(column, _):
+        station = max(0, min(far_x - x, column - x))
+        if mound and abs(station - splits[0]) <= 8:
+            return DECK + mound
+        kind = pair[sum(station > split for split in splits)]
+        return deck(station) - (1 if kind == "tunnel" else 9)
+
+    with private_site(target) as site:
+        ground = Ground(runtime, site, lambda land: land.ground(top), uses=ROADS)
+        if width != 5:
+            kit = site / "data/kits/road.aekit"
+            kit.write_text(f"{kit.read_text()}\nsection deck_{width} {{\n  bay = 1\n"
+                           f'  at = [{width // 2}, 0]\n  rows = ["c{"d" * (width - 2)}c"]\n}}\n')
+        ground.write(f"road road {{\n  line = [[{x}, {DECK}, {z}], [{far_x}, {deck(far_x - x)}, {far_z}]]\n"
+                     f'  width = {width}\n  fill = 0\n  kit = "kits/road.aekit"\n}}\n', "road.ae")
+        ends = (-1, *splits, far_x - x)
+        for which, kind in enumerate(pair):
+            stretch = "".join((f"  from = {ends[which] + 1}\n" if which else "",
+                               f"  to = {ends[which + 1]}\n" if which < len(splits) else ""))
+            ground.write(f"{kind} {NAMES[which]} {{\n  carries = road\n{TYPES[kind]}{stretch}}}\n",
+                         NAMES[which] + ".ae")
+        settle(ground)
+        if mound:
+            in_the_way = road_blocked(ground.now(), splits[0], (far_x - x, far_z - z))
+            assert not in_the_way, in_the_way[:8]
+    print("built end to end:", kinds, splits, f"width {width}, climb {climb}, mound {mound}")
+
+
+def road_blocked(now, split, run):
+    """The blocks that stand over the road of the shallow line, 8 stations to both sides of one."""
+    (x, z), (dx, dz) = LINES["shallow"][0][0], run
+    reach = 2 * (dx * dx + dz * dz) ** 0.5
+    return sorted((px, y, pz) for px, y, pz in now
+                  if abs(px - x - split) <= 8 and DECK + 2 <= y <= DECK + 6
+                  and abs((px - x) * dz - (pz - z) * dx) <= reach)
 
 
 def both_at_once(line, kinds, runtime, target):
@@ -147,6 +198,25 @@ def taken_out(line, kinds, runtime, target):
     print("taken out and built again:", line, kinds)
 
 
+def refused(line, kinds, runtime, target):
+    """Where a bridge cannot stand at a joint, the reason names the other structure and what
+    helps."""
+    with private_site(target) as site:
+        ground = site_of(runtime, site, line, kinds)
+        for which in (0, 1):
+            ground.write(structure(line, kinds, which), NAMES[which] + ".ae")
+        try:
+            ground.accept()
+        except AssertionError as failure:
+            for part in ("columns stand clear of the structure that it meets",
+                         "The bridge first meets tunnel second between stations",
+                         "Meet on a straight piece along x or z"):
+                assert part in str(failure), str(failure)
+        else:
+            raise AssertionError("solved")
+    print("refused:", line, kinds)
+
+
 JOIN_CHECKS = (
     *(functools.partial(both_at_once, "shallow", kinds)
       for kinds in ("tunnel-bridge", "bridge-tunnel", "tunnel-tunnel", "bridge-bridge")),
@@ -155,8 +225,19 @@ JOIN_CHECKS = (
     functools.partial(both_at_once, "slant8", "tunnel-wall"),
     functools.partial(both_at_once, "slant8", "wall-bridge"),
     functools.partial(both_at_once, "slant2", "tunnel-wall"),
+    # A guide of an arch or a truss ends where the other's columns start.
+    functools.partial(both_at_once, "slant8", "tunnel-truss"),
+    functools.partial(both_at_once, "slant2", "arch-tunnel"),
+    functools.partial(refused, "slant2", "truss-tunnel"),
     functools.partial(one_after_the_other, "axis", "tunnel-tunnel"),
     functools.partial(moved_away, "axis", "tunnel-bridge", 0),
     functools.partial(moved_away, "axis", "tunnel-bridge", 1),
     functools.partial(taken_out, "slant8", "tunnel-bridge"),
+    functools.partial(end_to_end, "tunnel-bridge", (28,), climb=6),
+    functools.partial(end_to_end, "bridge-tunnel", (28,), climb=10),
+    functools.partial(end_to_end, "tunnel-bridge", (28,), width=7),
+    functools.partial(end_to_end, "bridge-tunnel", (28,), width=9),
+    functools.partial(end_to_end, "tunnel-bridge-tunnel", (22, 30)),
+    functools.partial(end_to_end, "bridge-tunnel-bridge", (22, 30)),
+    functools.partial(end_to_end, "tunnel-tunnel", (28,), mound=7),
 )

@@ -26,6 +26,7 @@ public final class ReasonWords {
           "a support finds no place that lasts as the guide above it moves with the other supports";
       case "on_ground" -> onGround(false);
       case "no_guide" -> "the guide that it holds up does not run there";
+      case "joint" -> "its columns go to the structure that this one meets there";
       case "loose_cap" -> "part of a cap would be held by nothing";
       // Also a natural block that the tables do not know, such as ice.
       case "unnamed" -> "a block there is neither known natural ground nor named in crosses";

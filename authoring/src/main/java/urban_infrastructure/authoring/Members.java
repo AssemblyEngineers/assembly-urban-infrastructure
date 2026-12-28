@@ -77,11 +77,32 @@ final class Members {
     return drawn.entrySet().stream()
         .map(run ->
             new CheckMembers.Guide(
-                run.getValue().cells(),
-                meets.get(run.getKey()),
-                partners.get(run.getKey()),
+                own(run.getValue().cells()),
+                reached(meets.get(run.getKey())),
+                partners.get(run.getKey()).stream().map(this::own).toList(),
                 run.getKey().everBeside(),
-                run.getValue().crossings()))
+                crossings(run.getValue())))
+        .toList();
+  }
+
+  /// The blocks that are not in the columns of a structure that this one meets, where a guide ends.
+  private Set<Position> own(Set<Position> blocks) {
+    if (frame.joined.isEmpty()) {
+      return blocks;
+    }
+    var own = new LinkedHashSet<>(blocks);
+    own.removeIf(frame.joined::theirs);
+    return own;
+  }
+
+  /// What a guide still has to reach, its own blocks of each thing.
+  private List<Set<Position>> reached(List<Set<Position>> things) {
+    return things.stream().map(this::own).filter(thing -> !thing.isEmpty()).toList();
+  }
+
+  private List<CheckMembers.Crossing> crossings(GuideLayout.Built built) {
+    return built.crossings().stream()
+        .map(crossing -> new CheckMembers.Crossing(crossing.stands(), own(crossing.cells())))
         .toList();
   }
 

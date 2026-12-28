@@ -65,6 +65,17 @@ public abstract class StructureDesign {
   /// @throws earthworks.authoring.Refusal when it cannot be built as it is written
   protected abstract TypeLayout lay();
 
+  /// Makes [#lay] drop the joints with the structures that this one meets, and says whether there
+  /// are any. A solve that stops is made again without them, which tells whether they are why.
+  boolean setApart() {
+    return false;
+  }
+
+  /// The stop of a solve that only the joints brought about, with where they are and what helps.
+  Stopped atJoint(Stopped stopped) {
+    return stopped;
+  }
+
   /// What the kind says of a solve that passed, for review. The solve adds after it the stations
   /// that ends given as positions resolved to, and then what [#checked] gives.
   ///

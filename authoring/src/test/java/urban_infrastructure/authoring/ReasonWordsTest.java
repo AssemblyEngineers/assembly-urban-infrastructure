@@ -12,7 +12,7 @@ import urban_infrastructure.words.ReasonWords;
 final class ReasonWordsTest {
   /// The reasons of a support that no list of the judge holds.
   private static final List<String> OTHER_REASONS =
-      List.of("unnamed", "spacing", "max_span", "no_guide", "long", "uncaptured");
+      List.of("unnamed", "spacing", "max_span", "no_guide", "long", "uncaptured", "joint");
 
   @Test
   void hasWordsForEveryReasonOfASupport() {

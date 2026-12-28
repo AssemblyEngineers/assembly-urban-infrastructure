@@ -1770,16 +1770,25 @@ of the two structures: the one whose station lies nearest, and the one with the 
 both are as near. Neither sets, clears or takes up a block in a column of the other, and its supports
 do not count what the other built there. Along x or z the joint is straight across the line.
 
+A bridge at a joint is judged by the columns that it keeps. A support needs half of its columns to
+stand, and the solve stops where it has fewer. One with none left falls away, where the neighbor
+holds the deck so that no span is longer than `max_span`. A guide ends where the other's columns
+start. A brace or a place of a slot that would put a block or a joint there is left out whole, on
+both sides of the bridge alike.
+
 A tunnel beside a bridge or a wall keeps its end face whole. The columns that its cross section
 reaches at its end station are the tunnel's, so on a slant the bridge or wall starts a little
 further on along one side of the road. Nothing is written in the design for any of this: each
 structure finds the other from the road that both carry.
 
-* On a slant or a curve, a `std_arch` or `std_truss` bridge that meets another structure mostly
-  stops, and a `std_beam` or `std_piers` bridge sometimes does: a support, brace or slot loses the
-  blocks that stand in the other's columns, and the bridge's check refuses what is left. Of the
-  built-in types `std_bents` stops least often there. Along x or z the joint takes no blocks from
-  any type.
+* On a slant or a curve a joint takes blocks from a bridge's supports and braces. Of the built-in
+  types `std_truss` stops most often there, because one of its supports keeps less than half of its
+  columns, and `std_arch` now and then. The message names the structure that the bridge meets and
+  the stations. Meet on a straight piece along x or z, or take another type.
+* Now and then a check of the finished structure stops the solve at such a joint instead: the
+  supports of a `std_arch`, or the portal walls of a tunnel beside `std_bents`.
+* A `std_arch` bridge that solves there can still show gaps under its deck near the joint, where a
+  post or a part of an abutment had an end in the other's columns.
 * Only the 48 stations on each side of the joint, and the columns within 32 blocks of it, are shared
   out. A [lock](#locks) takes no part.
 * A structure cannot take over blocks that another has built. A structure added beside one that

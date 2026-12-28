@@ -65,6 +65,10 @@ final class BraceLayout {
 
   private int names;
 
+  /// The pairs of stations between which a line of the record being laid lost an end to a structure
+  /// that this one meets.
+  private final Set<List<Integer>> lost = new HashSet<>();
+
   /// How far an end is moved off a host's deck.
   static final int MOST_MOVED = 2;
 
@@ -186,6 +190,7 @@ final class BraceLayout {
               .ifPresent(line -> kept.putIfAbsent(line, on));
         }
       }
+      cut(kept);
       group(kept);
     }
     emit();
@@ -195,6 +200,29 @@ final class BraceLayout {
         .flatMap(line -> line.jointBlocks().stream())
         .filter(at -> !frame.hostDeck.contains(at))
         .forEach(joints::add);
+  }
+
+  /// Leaves out each line of a record with a block or a joint in the columns of a structure that
+  /// this one meets, and the lines between the same two stations on the other sides, so that no
+  /// half of a pair hangs in the air.
+  private void cut(Map<Line, Ties> record) {
+    var met =
+        record.entrySet().stream()
+            .filter(line -> reaches(line.getKey().laid()))
+            .map(line -> between(line.getValue()))
+            .collect(Collectors.toSet());
+    met.addAll(lost);
+    record.values().removeIf(on -> met.contains(between(on)));
+    lost.clear();
+  }
+
+  private boolean reaches(BraceLine line) {
+    return Stream.concat(line.blocks().stream(), line.jointBlocks().stream())
+        .anyMatch(frame.joined::theirs);
+  }
+
+  private static List<Integer> between(Ties on) {
+    return List.of(on.first().station(), on.last().station());
   }
 
   /// Saves block by block every line that has a joint where the sweep must lay none: in a block of
@@ -703,6 +731,10 @@ final class BraceLayout {
   private Optional<List<Column>> columns(int row, Point from, Point to) {
     Optional<Column> first = column(from);
     Optional<Column> second = column(to);
+    if (given(from, first) || given(to, second)) {
+      lost.add(List.of(from.station(), to.station()));
+      return Optional.empty();
+    }
     if (first.isPresent() && second.isPresent()) {
       return Optional.of(List.of(first.get(), second.get()));
     }
@@ -715,6 +747,14 @@ final class BraceLayout {
         row,
         "from",
         "a line has no built section at station " + station + " to be placed from");
+  }
+
+  /// Whether the column of an end went to a structure that this one meets, so that the end has no
+  /// place of its own and would be placed from another column.
+  private boolean given(Point point, Optional<Column> placed) {
+    return placed.map(column -> column.across() != point.across()).orElse(true)
+        && frame.walk.stretch(point.across(), frame.first + point.station()).stream()
+            .anyMatch(frame.joined::theirs);
   }
 
   /// The column an end is placed from: the built one, or, when a host's deck took every one that it

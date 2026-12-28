@@ -178,7 +178,14 @@ public final class StructureSolver implements Solver {
       met.problem = problem;
       met.replaces = design.replaces();
       met.ground = design.takesFromFollowers() ? context.ground() : null;
-      return solve(context, record, followers, met);
+      Outcome outcome = laid(context, record, followers, met);
+      if (outcome instanceof Stopped stopped
+          && design.setApart()
+          && !(laid(context, record(problem, design), followers, new Followers.Met())
+              instanceof Stopped)) {
+        return design.atJoint(stopped);
+      }
+      return outcome;
     } catch (Refusal refused) {
       return refused.stopped();
     } catch (SolvedWriter.TooLarge | SolvedWriter.Unlayable unwritable) {
@@ -228,6 +235,16 @@ public final class StructureSolver implements Solver {
   /// What a kind's design answered. A null deeper in would not say which method gave it.
   private static <T> T given(T answer, String asked) {
     return Objects.requireNonNull(answer, () -> asked + " gave null");
+  }
+
+  /// [#solve], with a refusal as the stop that it is.
+  private static Outcome laid(
+      StructureContext context, StructureRecord record, Followers followers, Followers.Met met) {
+    try {
+      return solve(context, record, followers, met);
+    } catch (Refusal refused) {
+      return refused.stopped();
+    }
   }
 
   /// Lays the design out and holds what the Engine lowers it to, then finishes it.

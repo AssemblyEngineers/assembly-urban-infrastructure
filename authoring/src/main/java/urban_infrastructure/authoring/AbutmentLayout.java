@@ -21,7 +21,7 @@ final class AbutmentLayout {
   }
 
   /// Builds the abutments and refuses a span that is longer than the type allows.
-  void lay(List<Placement> supports) {
+  void lay(List<Placement> supports, boolean fell) {
     var held = new ArrayList<long[]>();
     TypeSpec.Ends ends = frame.spec.abutments();
     if (ends != TypeSpec.Ends.NONE) {
@@ -44,7 +44,7 @@ final class AbutmentLayout {
         held.add(new long[] {support.from(), support.to()});
       }
     }
-    requireSpans(held);
+    requireSpans(held, fell);
   }
 
   /// The structure stations of one abutment.
@@ -94,19 +94,29 @@ final class AbutmentLayout {
     return bears;
   }
 
-  private void requireSpans(List<long[]> held) {
+  /// Refuses a span longer than max_span between two things that hold the deck. Where a support
+  /// fell away at a joint, the structure that this one meets counts as one of them.
+  private void requireSpans(List<long[]> held, boolean fell) {
     if (frame.spec.maxSpan().isEmpty()) {
       return;
     }
     long most = frame.spec.maxSpan().getAsLong();
+    // A station is one bit up, so that one before the first station has a bit too.
     var holds = new BitSet();
-    held.forEach(stations -> holds.set((int) stations[0], (int) stations[1] + 1));
+    held.forEach(stations -> holds.set((int) stations[0] + 1, (int) stations[1] + 2));
     for (int k = 0; k <= frame.length; k++) {
       if (frame.request.ground().liesUnder(frame.first + k)) {
-        holds.set(k);
+        holds.set(k + 1);
       }
     }
-    for (long[] gap : Places.unheld(holds)) {
+    if (fell && frame.joined.meets(false)) {
+      holds.set(0);
+    }
+    if (fell && frame.joined.meets(true)) {
+      holds.set(Math.toIntExact(frame.length) + 2);
+    }
+    for (long[] shifted : Places.unheld(holds)) {
+      long[] gap = {shifted[0] - 1, shifted[1] - 1};
       long span = gap[1] - gap[0] + 1;
       if (span > most) {
         throw frame.stop(

@@ -407,7 +407,7 @@ public final class TypeLayout {
     new SectionLayout(frame, guides, null, Set.of()).lay();
     var supports = new SupportLayout(frame, places, guides, deck::soffit);
     supports.lay();
-    new AbutmentLayout(frame, deck::soffit).lay(places.all());
+    new AbutmentLayout(frame, deck::soffit).lay(supports.standing(), supports.fell());
     return finish(frame, guides, supports.legs(), supports, null, null, List.of(), layout.drawn());
   }
 
@@ -512,6 +512,7 @@ public final class TypeLayout {
     }
     frame.reserved.addAll(clear);
     frame.joined.takeUp(frame);
+    frame.joined.strand(drawn.values().stream().map(GuideLayout.Built::cells));
     Form.Sweep whole = beforeGivingUp(frame);
     var spare = new Spare(frame);
     release(frame, spare);

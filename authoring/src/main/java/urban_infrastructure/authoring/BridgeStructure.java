@@ -16,6 +16,7 @@ import java.util.stream.LongStream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -45,6 +46,9 @@ final class BridgeStructure extends StructureDesign {
   private final SupportPlacement.Underground underground;
 
   private final SupportRounds.Outcome placed;
+
+  /// Whether the type is laid as if the bridge met no other structure.
+  private boolean apart;
 
   BridgeStructure(BridgeDesign design) {
     this.design = design;
@@ -137,7 +141,25 @@ final class BridgeStructure extends StructureDesign {
   @Override
   protected TypeLayout lay() {
     Ground ground = Supports.ground(placed.question(), (Supports.Answer.Placed) placed.answer());
-    return TypeLayout.lay(design.type(), design.over(ground));
+    TypeRequest over = design.over(ground);
+    return TypeLayout.lay(design.type(), apart ? over.beside(List.of()) : over);
+  }
+
+  @Override
+  boolean setApart() {
+    apart = true;
+    return !design.request().joints().isEmpty();
+  }
+
+  @Override
+  Stopped atJoint(Stopped stopped) {
+    String note =
+        JoinedEnds.note(design.request(), "bridge " + design.problem().element().name().text());
+    return new Stopped(
+        stopped.summary() + note,
+        stopped.stops().stream()
+            .map(stop -> new Stop(stop.reason() + note, stop.box(), stop.subject()))
+            .toList());
   }
 
   @Override

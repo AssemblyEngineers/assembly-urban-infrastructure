@@ -1,12 +1,14 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
@@ -44,6 +46,10 @@ final class JoinedEnds {
   private static final int ABREAST = 4;
 
   private final List<TypeRequest.Joint> joints;
+
+  /// Blocks of its own that the structure gives up because nothing would hold them.
+  private final Set<Position> stranded = new HashSet<>();
+
   private final TypeRequest request;
   private final List<Position> stations;
 
@@ -79,7 +85,14 @@ final class JoinedEnds {
       for (Element other : problem.peers(kind)) {
         if (other.has(carries) && other.element(carries).equals(road) && !TakeOut.removed(other)) {
           StretchEnds.asked(other, line.stations())
-              .ifPresent(stretch -> add(joints, line, stretch, kind.equals(Tunnel.KIND), bored));
+              .ifPresent(stretch ->
+                  add(
+                      joints,
+                      line,
+                      stretch,
+                      kind.equals(Tunnel.KIND),
+                      bored,
+                      kind.text() + " " + other.name().text()));
         }
       }
     }
@@ -91,17 +104,18 @@ final class JoinedEnds {
       StructureLine line,
       StretchEnds.Stations other,
       boolean tunnel,
-      boolean bored) {
+      boolean bored,
+      String named) {
     if (other.first() == line.last() + 1) {
       int low = line.last();
       int from = Math.max(line.first(), low - COMPARED + 1);
       int to = Math.min(other.last(), low + COMPARED);
-      joints.add(new TypeRequest.Joint(from, low, to, true, tunnel, bored));
+      joints.add(new TypeRequest.Joint(from, low, to, true, tunnel, bored, named));
     } else if (other.last() == line.first() - 1) {
       int low = other.last();
       int from = Math.max(other.first(), low - COMPARED + 1);
       int to = Math.min(line.last(), low + COMPARED);
-      joints.add(new TypeRequest.Joint(from, low, to, false, tunnel, bored));
+      joints.add(new TypeRequest.Joint(from, low, to, false, tunnel, bored, named));
     }
   }
 
@@ -109,8 +123,48 @@ final class JoinedEnds {
     return joints.isEmpty();
   }
 
+  /// What the reason of a stop that only its joints bring about adds: which structures it meets and
+  /// where, and what helps.
+  ///
+  /// @param structure the solved structure, as a reason names it
+  static String note(TypeRequest request, String structure) {
+    var note = new StringBuilder();
+    boolean askew = false;
+    for (TypeRequest.Joint joint : request.joints()) {
+      boolean straight = straight(request.line().stations(), joint.low());
+      askew |= !straight;
+      note.append(" The ")
+          .append(structure)
+          .append(" meets ")
+          .append(joint.other())
+          .append(" between stations ")
+          .append(joint.low())
+          .append(" and ")
+          .append(joint.low() + 1)
+          .append(straight ? "." : ", where the line is slanted or bent.");
+    }
+    note.append(" It stops because of the columns that it gives up there.");
+    return note.append(
+            askew
+                ? " Meet on a straight piece along x or z, or take another type."
+                : " Take another type, or meet elsewhere.")
+        .toString();
+  }
+
+  /// Whether the line runs along x or along z for eight stations to either side of a joint.
+  private static boolean straight(List<Position> stations, int low) {
+    Position at = stations.get(low);
+    List<Position> about =
+        stations.subList(Math.max(0, low - 8), Math.min(stations.size(), low + 10));
+    return about.stream().allMatch(near -> near.x() == at.x())
+        || about.stream().allMatch(near -> near.z() == at.z());
+  }
+
   /// Whether the column of a block goes to a structure that meets this one.
   boolean theirs(Position block) {
+    if (stranded.contains(block)) {
+      return true;
+    }
     for (int i = 0; i < joints.size(); i++) {
       if (theirs(i, block)) {
         return true;
@@ -119,7 +173,73 @@ final class JoinedEnds {
     return false;
   }
 
-  /// Whether a solved cell is one that this structure leaves to another.
+  /// Whether this structure meets another past its last station, or else before its first.
+  boolean meets(boolean last) {
+    return joints.stream().anyMatch(joint -> joint.lower() == last);
+  }
+
+  /// The legs of one support without the columns that go to a structure that this one meets. A
+  /// rectangle that loses a column is no longer held to its size.
+  List<LegShapes.Shape> cut(List<LegShapes.Shape> legs) {
+    return joints.isEmpty() ? legs : legs.stream().map(this::cut).toList();
+  }
+
+  private LegShapes.Shape cut(LegShapes.Shape leg) {
+    var pieces = new ArrayList<LegShapes.Piece>();
+    boolean whole = true;
+    for (LegShapes.Piece piece : leg.pieces()) {
+      List<Position> own = piece.columns().stream().filter(at -> !theirs(at)).toList();
+      whole &= own.size() == piece.columns().size();
+      if (!own.isEmpty()) {
+        pieces.add(new LegShapes.Piece(piece.across(), piece.station(), own, piece.stem()));
+      }
+    }
+    return whole ? leg : new LegShapes.Shape(leg.offsets(), leg.move(), leg.turn(), false, pieces);
+  }
+
+  /// Whether a solved cell is one that this structure leaves to another. Gives up the pieces of a
+  /// guide that its lost columns cut off, all but the largest. They would hang in the air, so from
+  /// here on they count as the neighbor's.
+  ///
+  /// @param guides the blocks of each built guide
+  void strand(Stream<Set<Position>> guides) {
+    if (joints.isEmpty()) {
+      return;
+    }
+    guides
+        .toList()
+        .forEach(guide -> {
+          var own = new LinkedHashSet<>(guide);
+          own.removeIf(this::theirs);
+          if (own.size() < guide.size()) {
+            pieces(own).stream().skip(1).forEach(stranded::addAll);
+          }
+        });
+  }
+
+  /// The face connected pieces of some blocks, the largest first.
+  private static List<List<Position>> pieces(Set<Position> blocks) {
+    var pieces = new ArrayList<List<Position>>();
+    var left = new LinkedHashSet<>(blocks);
+    while (!left.isEmpty()) {
+      var piece = new ArrayList<Position>(List.of(left.getFirst()));
+      left.removeFirst();
+      for (int i = 0; i < piece.size(); i++) {
+        Position at = piece.get(i);
+        Stream.concat(
+                beside(at),
+                Stream.of(
+                    new Position(at.x(), at.y() - 1, at.z()),
+                    new Position(at.x(), at.y() + 1, at.z())))
+            .filter(left::remove)
+            .forEach(piece::add);
+      }
+      pieces.add(piece);
+    }
+    pieces.sort(Comparator.<List<Position>>comparingInt(List::size).reversed());
+    return pieces;
+  }
+
   boolean leaves(SolvedCell cell) {
     return theirs(cell.at());
   }
@@ -247,10 +367,15 @@ final class JoinedEnds {
   /// Sets, block by block, what an end has at its last station in the columns that the lines of its
   /// offsets reach only past it.
   void takeUp(Frame frame) {
+    boolean tunnel = frame.spec.kind() == StructureType.Kind.TUNNEL;
     for (int joint = 0; joint < joints.size(); joint++) {
       int end = joints.get(joint).lower() ? frame.last() : frame.first;
+      Set<Position> attached = tunnel ? attached(frame, joint) : Set.of();
       for (long across : frame.columns.offsets()) {
         for (Position at : past(frame, joint, across)) {
+          if (tunnel && !attached.contains(new Position(at.x(), 0, at.z()))) {
+            continue;
+          }
           for (Columns.Span span : frame.columns.at(across, end)) {
             var held = new Spare.Held(span.rank(), across, span.part());
             for (int height = span.bottom(); height <= span.top(); height++) {
@@ -261,6 +386,48 @@ final class JoinedEnds {
         }
       }
     }
+  }
+
+  /// Which of the columns past a joined end touch one that the structure keeps, by themselves or
+  /// over others past it, at height zero. A tunnel takes up only these: the portal would set any
+  /// other to stand by itself in the air, where its neighbor went to the structure that it meets.
+  private Set<Position> attached(Frame frame, int joint) {
+    int end = joints.get(joint).lower() ? frame.last() : frame.first;
+    var kept = new HashSet<Position>();
+    var open = new LinkedHashSet<Position>();
+    for (long across : frame.columns.offsets()) {
+      int to = (int) Math.min(frame.last(), end + NEAR);
+      for (int station = (int) Math.max(frame.first, end - NEAR); station <= to; station++) {
+        if (!frame.columns.at(across, station).isEmpty()) {
+          frame.walk.stretch(across, station).stream()
+              .filter(at -> !theirs(at))
+              .forEach(at -> kept.add(new Position(at.x(), 0, at.z())));
+        }
+      }
+      past(frame, joint, across).forEach(at -> open.add(new Position(at.x(), 0, at.z())));
+    }
+    var attached = new HashSet<Position>();
+    boolean grew = true;
+    while (grew) {
+      grew = false;
+      for (Position at : open) {
+        if (!attached.contains(at)
+            && beside(at).anyMatch(next -> kept.contains(next) || attached.contains(next))) {
+          attached.add(at);
+          grew = true;
+        }
+      }
+    }
+    return attached;
+  }
+
+  private static Stream<Position> beside(Position at) {
+    return Stream.of(
+        at,
+        new Position(at.x() - 1, at.y(), at.z()),
+        new Position(at.x() + 1, at.y(), at.z()),
+        new Position(at.x(), at.y(), at.z() - 1),
+        new Position(at.x(), at.y(), at.z() + 1));
   }
 
   /// A tunnel's clear space with the columns that it takes up. It leaves to a tunnel that it meets
