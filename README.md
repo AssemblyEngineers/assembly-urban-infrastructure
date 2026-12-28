@@ -2090,9 +2090,10 @@ place takes the cells that the lock's gate or water has there, since its role is
 Declare the part in the lock's design file, below the lock. From another file the plan stops with
 AE3004 at the lock and at the part, and leaves both out: in either gate of a solid lock, and in an
 open one where the part meets the water that the lock writes. Where such a part is added after a
-solid lock is built, `ae solve --stale` is refused with the same finding. Above a solid lock in its
-file there is no finding, yet the lock keeps its gates and the part gets no block. In each of these
-cases, move the part into the lock's file, below the lock.
+solid lock is built, `ae solve --stale` is refused with the same finding. Above the lock in its file
+the plan does not stop, yet the part gets none of the cells that the lock writes: the gates of a
+solid lock and the water of an open one. At most AE5007 notes that the part wrote nothing. In each of
+these cases, move the part into the lock's file, below the lock.
 
 With `gates = none` the lock leaves its own gates out, so that an extension, for a mod such as
 Create, can bind working ones to the slots. With nothing bound, both openings are open: the upper
