@@ -2,18 +2,17 @@ package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
-import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
-/// The world as a culvert reads it. Water that is there is read as it is. Any other block that
-/// another element of the design built is read as what stood there before the design's first write,
-/// so that a road's embankment over the channel hides neither the water nor the ground.
+/// The world as a culvert reads it. Water that is there is read as it is. Any other block that an
+/// element of the design built is read as what stood there before the design's first write, so that
+/// a road's embankment over the channel hides neither the water nor the ground. That holds for the
+/// culvert's own cells too: one that it took from an earthwork reads the same before and after.
 final class CulvertWorld implements SnapshotWorld {
   private final Problem problem;
   private final SnapshotWorld world;
@@ -53,7 +52,7 @@ final class CulvertWorld implements SnapshotWorld {
     return world.biome(x, y, z);
   }
 
-  /// What stood first in the cells of a column that another element built.
+  /// What stood first in the cells of a column that the design built.
   private Map<Position, BlockState> column(int x, int z) {
     return columns.computeIfAbsent(new Position(x, 0, z), this::read);
   }
@@ -69,12 +68,6 @@ final class CulvertWorld implements SnapshotWorld {
         cells.add(new Position(column.x(), y, column.z()));
       }
     }
-    Name own = problem.element().name();
-    List<Position> others =
-        problem.builders(cells).entrySet().stream()
-            .filter(built -> !built.getValue().element().equals(own))
-            .map(Map.Entry::getKey)
-            .toList();
-    return others.isEmpty() ? Map.of() : problem.firstBlocks(others);
+    return cells.isEmpty() ? Map.of() : problem.firstBlocks(cells);
   }
 }

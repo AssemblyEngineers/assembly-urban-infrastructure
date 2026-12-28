@@ -2170,6 +2170,8 @@ The check reads `clear_space_open`, `invert_level`, `water_runs`, `water_off_fil
 `water_unchanged`. Ground that another structure of the design puts in the barrel is named by the
 solve. To remove a built culvert, [take it out](#taking-a-structure-out) before deleting it, which
 gives back the ground and the water it displaced.
+Plants that somebody set in a channel which an earthwork dug don't come back with it: there the
+earthwork's own water does.
 
 ## Tunnels
 

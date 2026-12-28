@@ -17,7 +17,7 @@ from fixture_capture import planned_cells
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
 from fixture_wall_gate import answers, solve_by_name
-from fixture_wall_water import CUTS, WATER, Wet, assert_holds, grade, water_of
+from fixture_wall_water import CUTS, WATER, Wet, applied, assert_holds, grade, water_of
 from fixture_walls import shaped
 from gate_capture import DIRT
 from gate_cases import CASES
@@ -509,6 +509,37 @@ def a_culvert_on_a_slanted_water_body(runtime, target):
         assert_holds(case.now())
 
 
+def a_culvert_made_shorter_on_a_slanted_water_body(runtime, target):
+    """The new headwalls stand where the earthwork had filled against the first ones. The culvert
+    reads that ground as it was before both, also once the cells are its own, so it settles, and it
+    stands as one that was built short."""
+    flat = shaped((4, 3), lambda x, z: 0)
+    stream = STREAM.replace("[31, 0, 43]", "[27, 0, 43]").replace("width = 3", "width = 4")
+    short = ((30, 0, 16), (28, 0, 30))
+    ends = []
+    for paths in ((((30, 0, 13), (28, 0, 33)), short), (short,)):
+        with private_site(target) as site:
+            case = site_of(runtime, site, flat)
+            case.write("grade.ae", banked(GRADED, ("stream",)) + stream, ("grade",), "solved")
+            case.solve()
+            applied(case, CUTS)
+            case.write("grade.ae", banked(GRADED, ("pipe", "stream")) + stream, ("grade",), "solved")
+            for path in paths:
+                case.write("pipe.ae", culvert(path, "channel = stream"), ("pipe",))
+                case.solve()
+                # With receipts, which tell the culvert what stood there first.
+                applied(case, CUTS)
+                case.solve()
+                again = case.plan(CUTS)
+                assert not again, sorted(again.items())[:8]
+            ends.append(case.now())
+    moved, fresh = ends
+    lining = {at for at, content in fresh.items() if "andesite" in content["block"]}
+    assert lining, "no lining"
+    wrong = sorted(at for at in lining if moved[at] != fresh[at])
+    assert not wrong, [(at, moved[at], fresh[at]) for at in wrong[:8]]
+
+
 def a_culvert_that_cannot_be_built_stops(runtime, target):
     """No water on the path, a barrel narrower than the channel, and a road too low for it."""
     for words, members, path, deck in (
@@ -617,6 +648,31 @@ def a_culvert_over_water_plants(runtime, target):
         assert not changed, (len(changed), sorted(changed.items())[:8])
 
 
+def a_culvert_gives_back_the_dripleaf_at_its_mouths(runtime, target):
+    """A dripleaf grows on the bed that a headwall's footing takes, outside the barrel."""
+    leaves = {
+        (x, y, z): plant("small_dripleaf", half=half, waterlogged="true", facing="north")
+        for x in (30, 32)
+        for z in (13, 14, 34, 35)
+        for y, half in ((-2, "lower"), (-1, "upper"))
+    }
+
+    def grown(land):
+        for (x, y, z), content in leaves.items():
+            land.column(x, z, y, y, content)
+
+    with private_site(target) as site:
+        case = site_of(runtime, site, channel_with(grown))
+        start = case.now()
+        path = ((31, 0, 14), (31, 0, 34))
+        for members in ((path,), (path, "remove = yes")):
+            case.write("pipe.ae", culvert(*members), ("pipe",))
+            case.build()
+        now = case.now()
+        changed = {at: (start[at], now[at]) for at in start if start[at] != now[at]}
+        assert not changed, (len(changed), sorted(changed.items())[:8])
+
+
 CULVERT_CHECKS = (
     a_road_a_culvert_and_an_earthwork_solve_in_one_run,
     a_road_level_with_the_ground_over_a_deep_channel,
@@ -628,7 +684,9 @@ CULVERT_CHECKS = (
     functools.partial(on_a_water_body, False),
     functools.partial(on_a_water_body, True),
     a_culvert_on_a_slanted_water_body,
+    a_culvert_made_shorter_on_a_slanted_water_body,
     a_culvert_that_cannot_be_built_stops,
     a_culvert_over_water_plants,
+    a_culvert_gives_back_the_dripleaf_at_its_mouths,
     the_gate_case_of_a_culvert,
 )
