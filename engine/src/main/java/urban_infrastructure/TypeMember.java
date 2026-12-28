@@ -20,6 +20,7 @@ final class TypeMember {
   private static final Name ROLE = new Name("role");
   private static final Name BRACE = new Name("brace");
   private static final Name SECTION = new Name("section");
+  private static final Name PART = new Name("part");
 
   private TypeMember() {}
 
@@ -76,6 +77,11 @@ final class TypeMember {
   /// The name of a section of the kit.
   static Declaration kitSection(String name, MemberPresentation.Builder facts) {
     return open(name, SECTION, facts);
+  }
+
+  /// A member that names a part of the kit.
+  static Declaration kitPart(String name, MemberPresentation.Builder facts) {
+    return open(name, PART, facts);
   }
 
   /// A list of records.

@@ -37,13 +37,15 @@ WORDS = {
         "crown": "floor", "floor": "crown",
     },
     "to_side": {"opposite": "same", "same": "opposite"},
-    "where": {"above": "below", "below": "above", "roof": "walls", "floor": "walls"},
+    "where": {"above": "below", "below": "above", "roof": "walls", "floor": "walls", "walls": "roof"},
     "method": {"bored": "covered", "covered": "bored"},
     "faces": {"back": "none", "none": "back"},
     "holds": {"water": "nothing", "nothing": "water"},
     "top": {"line": "crest", "crest": "line"},
     "brace": {"hanger": "post", "post": "hanger", "web": "crossbeam", "crossbeam": "web"},
     "joint": {"crossbeam_joint": "web_joint", "web_joint": "crossbeam_joint"},
+    "section": {"conduit": "culvert"},
+    "ladder": {"rungs": "bollard"},
 }
 ROLES = ("part", "footing", "cap", "coping", "abutment", "rib", "portal")
 SPARE_ROLE = "gate"

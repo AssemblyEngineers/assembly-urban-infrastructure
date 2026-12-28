@@ -21,6 +21,7 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.Conduit;
 import urban_infrastructure.Lock;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedInputs;
@@ -237,12 +238,12 @@ final class TakeOut extends StructureDesign {
 
   @Override
   List<String> alsoNatural() {
-    return is(Tunnel.KIND) ? TunnelStructure.ALSO_NATURAL : List.of();
+    return is(Tunnel.KIND) || is(Conduit.KIND) ? TunnelStructure.ALSO_NATURAL : List.of();
   }
 
   @Override
   List<String> replaces() {
-    return is(Tunnel.KIND) || is(Lock.KIND)
+    return is(Tunnel.KIND) || is(Lock.KIND) || is(Conduit.KIND)
         ? Stream.concat(alsoNatural().stream(), VanillaTraits.foliage().stream().sorted()).toList()
         : List.of();
   }

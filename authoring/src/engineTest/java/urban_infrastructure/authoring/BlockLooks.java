@@ -27,7 +27,9 @@ final class BlockLooks {
     IRON_BLOCK(0xc9d3e0),
     SEA_LANTERN(0xa9e0d4),
     ANDESITE(0x808594),
-    SMOOTH_QUARTZ(0xefe6d8);
+    SMOOTH_QUARTZ(0xefe6d8),
+    BIRCH(0xc9b77f),
+    LADDER(0x9a7640);
 
     private final int color;
 
@@ -50,7 +52,9 @@ final class BlockLooks {
     BARS,
     FENCE,
     CHAIN,
-    LANTERN
+    LANTERN,
+    TRAPDOOR,
+    LADDER
   }
 
   /// The material and shape of one block.
@@ -72,6 +76,9 @@ final class BlockLooks {
 
   private static Map<String, Look> looks() {
     var looks = new TreeMap<String, Look>();
+    put(looks, Material.SPRUCE, Shape.TRAPDOOR, "spruce_trapdoor");
+    put(looks, Material.BIRCH, Shape.TRAPDOOR, "birch_trapdoor");
+    put(looks, Material.LADDER, Shape.LADDER, "ladder");
     put(looks, Material.STONE_BRICKS, Shape.CUBE, "stone_bricks");
     put(looks, Material.STONE_BRICKS, Shape.SLAB, "stone_brick_slab");
     put(looks, Material.STONE_BRICKS, Shape.STAIRS, "stone_brick_stairs");

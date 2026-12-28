@@ -56,6 +56,20 @@ final class Emitter {
       sections.add(inside ? checked(frame, columns.sections(station)) : List.of());
     }
 
+    List<Key> keys = keys(sections, to);
+
+    StructureLine line = frame.request.line();
+    var path = new ArrayList<Anchor>();
+    for (Position corner : line.corners()) {
+      path.add(new Anchor.At(new Position(corner.x(), frame.base, corner.z())));
+    }
+    return new Form.Sweep(path, line.radii(), Path.Laying.WALKED, List.of(), slots, keys, braces);
+  }
+
+  /// The keys of a sweep whose stations hold these sections, `last` being the structure's last
+  /// station.
+  static List<Key> keys(List<List<Section>> sections, int last) {
+    int stations = sections.size();
     var keyed = new boolean[stations];
     keyed[0] = true;
     for (int station = 1; station < stations; station++) {
@@ -64,8 +78,8 @@ final class Emitter {
         keyed[station - 1] = true;
       }
     }
-    if (to < stations - 1) {
-      keyed[to + 1] = true;
+    if (last < stations - 1) {
+      keyed[last + 1] = true;
     }
 
     var keys = new ArrayList<Key>();
@@ -74,13 +88,7 @@ final class Emitter {
         keys.add(new Key(new Place.Station(station), told(sections.get(station), station)));
       }
     }
-
-    StructureLine line = frame.request.line();
-    var path = new ArrayList<Anchor>();
-    for (Position corner : line.corners()) {
-      path.add(new Anchor.At(new Position(corner.x(), frame.base, corner.z())));
-    }
-    return new Form.Sweep(path, line.radii(), Path.Laying.WALKED, List.of(), slots, keys, braces);
+    return keys;
   }
 
   private static List<Section> checked(Frame frame, List<Section> sections) {

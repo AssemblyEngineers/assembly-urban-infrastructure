@@ -25,6 +25,8 @@ A site writes `"urban_infrastructure:kits/modern_concrete.aekit"`.
 | ![iron_bars](kits/colors/iron_bars.svg) | `iron_bars` | `cable`, `lamp_post` |
 | ![smooth_stone](kits/colors/smooth_stone.svg) | `smooth_stone` | `plinth`, `portal`, `sill` |
 | ![sea_lantern](kits/colors/sea_lantern.svg) | `sea_lantern` | `lamp_light`, `lamp_head` |
+| ![birch_trapdoor](kits/colors/birch_trapdoor.svg) | `birch_trapdoor` | `hatch` |
+| ![ladder](kits/colors/ladder.svg) | `ladder` | `rung` |
 | ![chain](kits/colors/chain.svg) | `chain` | brace `hanger`, brace `hanger_joint` |
 | ![andesite_slab](kits/colors/andesite_slab.svg) | `andesite_slab` | brace `post`, brace `web` |
 | ![andesite_stairs](kits/colors/andesite_stairs.svg) | `andesite_stairs` | brace `post`, brace `web`, brace `web_joint` |
@@ -71,7 +73,7 @@ A site writes `"urban_infrastructure:kits/modern_concrete.aekit"`.
 
 #### `conduit`
 
-5 wide and 5 high, with a bay of 1. A buried passage 3 wide and 3 high, its lowest clear cell on the line.
+5 wide and 5 high, with a bay of 1. A buried passage 3 wide and 3 high, its floor on the line, for a conduit.
 
 ![conduit of modern_concrete](kits/modern_concrete/conduit.svg)
 
@@ -153,6 +155,18 @@ Closes the sloped lines of the web, under each step.
 
 ![bollard of modern_concrete](kits/modern_concrete/part_bollard.svg)
 
+#### `shaft_cover`
+
+1 wide, 1 high and 1 long. Closes the top of a conduit's shaft, level with the ground, and opens by hand.
+
+![shaft_cover of modern_concrete](kits/modern_concrete/part_shaft_cover.svg)
+
+#### `rungs`
+
+2 wide, 1 high and 1 long. The ladder of a conduit's shaft, with the block of the wall it hangs on. The shaft's lining is that wall, so only the ladder is placed.
+
+![rungs of modern_concrete](kits/modern_concrete/part_rungs.svg)
+
 ## Plain stone
 
 A site writes `"urban_infrastructure:kits/plain_stone.aekit"`.
@@ -172,6 +186,8 @@ A site writes `"urban_infrastructure:kits/plain_stone.aekit"`.
 | ![glowstone](kits/colors/glowstone.svg) | `glowstone` | `lamp_light` |
 | ![dark_oak_fence](kits/colors/dark_oak_fence.svg) | `dark_oak_fence` | `lamp_post` |
 | ![lantern](kits/colors/lantern.svg) | `lantern` | `lamp_head` |
+| ![spruce_trapdoor](kits/colors/spruce_trapdoor.svg) | `spruce_trapdoor` | `hatch` |
+| ![ladder](kits/colors/ladder.svg) | `ladder` | `rung` |
 | ![stone_brick_slab](kits/colors/stone_brick_slab.svg) | `stone_brick_slab` | brace `post` |
 | ![stone_brick_stairs](kits/colors/stone_brick_stairs.svg) | `stone_brick_stairs` | brace `post` |
 | ![polished_andesite_stairs](kits/colors/polished_andesite_stairs.svg) | `polished_andesite_stairs` | brace `crossbeam`, brace `crossbeam_joint` |
@@ -220,7 +236,7 @@ A site writes `"urban_infrastructure:kits/plain_stone.aekit"`.
 
 #### `conduit`
 
-5 wide and 5 high, with a bay of 1. A buried passage 3 wide and 3 high, its lowest clear cell on the line.
+5 wide and 5 high, with a bay of 1. A buried passage 3 wide and 3 high, its floor on the line, for a conduit.
 
 ![conduit of plain_stone](kits/plain_stone/conduit.svg)
 
@@ -301,3 +317,15 @@ Closes the sloped lines of the web, under each step. No stair: a web can pass ov
 1 wide, 1 high and 1 long. A short post that keeps vehicles off a footway.
 
 ![bollard of plain_stone](kits/plain_stone/part_bollard.svg)
+
+#### `shaft_cover`
+
+1 wide, 1 high and 1 long. Closes the top of a conduit's shaft, level with the ground, and opens by hand.
+
+![shaft_cover of plain_stone](kits/plain_stone/part_shaft_cover.svg)
+
+#### `rungs`
+
+2 wide, 1 high and 1 long. The ladder of a conduit's shaft, with the block of the wall it hangs on. The shaft's lining is that wall, so only the ladder is placed.
+
+![rungs of plain_stone](kits/plain_stone/part_rungs.svg)

@@ -36,7 +36,10 @@ SECTIONS = {
     "lock": (5, 24),
     "weir": (5, 28),
 }
-PARTS = {"lamp_single": (9, 1), "lamp_double": (9, 5), "bollard": (9, 9)}
+PARTS = {
+    "lamp_single": (9, 1), "lamp_double": (9, 5), "bollard": (9, 9), "shaft_cover": (9, 13),
+    "rungs": (9, 16),
+}
 LENGTH = 3
 # The lowest cell of what is laid, on the dirt.
 FLOOR = -60

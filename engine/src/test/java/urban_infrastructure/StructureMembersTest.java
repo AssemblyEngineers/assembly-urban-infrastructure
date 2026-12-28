@@ -121,6 +121,7 @@ final class StructureMembersTest {
     assertEquals("std_piers", StructureMembers.BRIDGE_TYPE.toString());
     assertEquals("std_retaining", StructureMembers.WALL_TYPE.toString());
     assertEquals("std_bored", StructureMembers.TUNNEL_TYPE.toString());
+    assertEquals("std_sewer", StructureMembers.CONDUIT_TYPE.toString());
 
     assertLibraryHas("bridges.ae", "bridge_type std_piers");
     assertLibraryHas("walls.ae", "wall_type std_retaining");
@@ -128,6 +129,7 @@ final class StructureMembersTest {
     assertLibraryHas("locks.ae", "lock_type " + Lock.LOCK_TYPE);
     assertLibraryHas("culverts.ae", "culvert_type " + Culvert.CULVERT_TYPE);
     assertLibraryHas("weirs.ae", "weir_type " + Weir.WEIR_TYPE);
+    assertLibraryHas("conduits.ae", "tunnel_type std_sewer");
   }
 
   private static void assertLibraryHas(String file, String heading) throws IOException {

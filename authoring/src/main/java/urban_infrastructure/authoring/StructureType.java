@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.Refusal;
 import java.util.OptionalLong;
 import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import urban_infrastructure.StructureMembers;
 
@@ -46,6 +47,11 @@ public final class StructureType {
   ///   address that is already given
   public static StructureType read(Problem problem, Name name, Kind kind) {
     return new StructureType(TypeReader.read(problem, name, kind));
+  }
+
+  /// [#read] of a type element that the caller found.
+  static StructureType of(Problem problem, Element element, Name name, Kind kind) {
+    return new StructureType(TypeReader.read(problem, element, name, kind));
   }
 
   /// The type element's name.

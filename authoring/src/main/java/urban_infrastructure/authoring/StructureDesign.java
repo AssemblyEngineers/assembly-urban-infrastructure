@@ -1,8 +1,10 @@
 package urban_infrastructure.authoring;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.function.Supplier;
 import org.assemblyengine.authoring.api.DesignEdit;
 import org.assemblyengine.authoring.api.Lowered;
@@ -12,6 +14,7 @@ import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
@@ -20,6 +23,7 @@ import urban_infrastructure.StructureForms;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.authoring.check.CheckBore;
 import urban_infrastructure.authoring.check.CheckClearance;
+import urban_infrastructure.authoring.check.CheckConduit;
 import urban_infrastructure.authoring.check.CheckKind;
 import urban_infrastructure.authoring.check.CheckMembers;
 import urban_infrastructure.authoring.check.CheckReport;
@@ -150,6 +154,25 @@ public abstract class StructureDesign {
 
   /// The roadways that the structure passes over, each with the height that stays clear over it.
   List<CheckClearance> roads() {
+    return List.of();
+  }
+
+  /// What tells the first block that each claim of the formation names, from those that the record
+  /// would name, for a kind that knows better at some cells. A claim says what an earthwork puts
+  /// back.
+  Optional<UnaryOperator<Map<Position, BlockState>>> firstBlocks() {
+    return Optional.empty();
+  }
+
+  /// The blocks of other elements of the site that the structure may write over as its own, such as
+  /// those of a conduit that it joins.
+  Set<Position> shared() {
+    return Set.of();
+  }
+
+  /// Cells that the plan takes beside what the record knows of: blocks of another element that the
+  /// structure clears, with no ground to give back there later.
+  List<SolvedCell> taken(StructureContext context) {
     return List.of();
   }
 
@@ -308,6 +331,11 @@ public abstract class StructureDesign {
 
   /// What a tunnel asks of its clear space, for a check of its kind.
   Optional<CheckBore> bore() {
+    return Optional.empty();
+  }
+
+  /// What the structure asks of its cells beside its clear space, which only a conduit does.
+  Optional<CheckConduit> conduit() {
     return Optional.empty();
   }
 

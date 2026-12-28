@@ -1,0 +1,39 @@
+# The built-in types for a conduit, in the contract of docs/types.md. A site names one in `type`,
+# and a conduit that names none is a std_sewer.
+#
+# The std_ prefix is there because library elements share the site's names. To change a type, copy
+# it into a design file of the site, give it another name and edit the copy.
+#
+# The lining is one block on every side. The clear space is given here and may be given again by a
+# conduit. The path of a conduit is the floor that is walked on. At least 2 blocks of ground lie
+# over the lining.
+#
+# The default: a sewer 3 wide and 3 high inside. Its blocks are those of the kit's conduit section,
+# which is drawn for this size, so a conduit that gives its own clear_width takes the blocks of the
+# layers instead. Its shafts are one block, with a ladder and a hatch.
+tunnel_type std_sewer {
+  method = bored
+  clear_width = 3
+  clear_height = 3
+  min_cover = 2
+  lining = [
+    { part = invert where = floor },
+    { part = lining where = walls },
+    { part = lining where = roof }
+  ]
+  section = conduit
+  ladder = rungs
+}
+
+# A small drain, one block wide and high enough to walk. It has no ladder in its shafts.
+tunnel_type std_drain {
+  method = bored
+  clear_width = 1
+  clear_height = 2
+  min_cover = 2
+  lining = [
+    { part = invert where = floor },
+    { part = lining where = walls },
+    { part = lining where = roof }
+  ]
+}

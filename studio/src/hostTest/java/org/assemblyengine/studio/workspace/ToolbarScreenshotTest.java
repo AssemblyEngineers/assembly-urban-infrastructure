@@ -38,6 +38,7 @@ class ToolbarScreenshotTest {
         new String[] {
           "wall",
           "tunnel",
+          "conduit",
           "fixtures",
           "lock",
           "culvert",

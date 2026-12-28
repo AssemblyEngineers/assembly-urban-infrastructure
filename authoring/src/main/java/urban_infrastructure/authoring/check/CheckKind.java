@@ -24,7 +24,9 @@ public enum CheckKind {
   /// name.
   LOCK(List.of(), LockRows.ROWS),
   /// A weir, whose own rows stand in place of that one too.
-  WEIR(List.of(), WeirRows.ROWS);
+  WEIR(List.of(), WeirRows.ROWS),
+  /// Small lined passages under the ground, which meet each other.
+  CONDUIT(List.of(), ConduitRows.ROWS);
 
   private final List<CheckRow> rows;
 
@@ -49,13 +51,13 @@ public enum CheckKind {
 
   /// Whether a request of this kind has to give what a tunnel asks of its clear space.
   boolean needsBore() {
-    return this == TUNNEL;
+    return this == TUNNEL || this == CONDUIT;
   }
 
   /// Whether the structure's own blocks and clear space may take the place of water, as a tunnel
   /// through a flooded cave does.
   boolean displacesWater() {
-    return this == TUNNEL;
+    return this == TUNNEL || this == CONDUIT;
   }
 
   /// Whether a request of this kind has to give the columns of a deck.

@@ -1,7 +1,8 @@
 # Structure types
 
-A structure type says what a bridge, a wall, a tunnel or a lock is made like. It is an ordinary
-element of one of four kinds, `bridge_type`, `wall_type`, `tunnel_type` and `lock_type`. Each kind is data-only: a type
+A structure type says what a bridge, a wall, a tunnel, a [conduit](#conduit-types) or a lock is made
+like. It is an ordinary element of one of four kinds, `bridge_type`, `wall_type`, `tunnel_type` and
+`lock_type`. Each kind is data-only: a type
 sets no cells of its own. A structure names one in its `type` member, and a change to the type makes
 the structure's saved solution stale.
 
@@ -1416,14 +1417,136 @@ The [`weir`](../README.md#weirs) kind builds from any weir type, and from `std_w
 none. A weir that is the [spillway of a dam](../README.md#a-dams-spillway) takes its crest from the
 dam, so `crest` and `bearing` do nothing there.
 
+## Conduit types
+
+A conduit is a small lined passage under the ground: a sewer, a service tunnel, a drain. Its type is
+a `tunnel_type`, of which a conduit reads a part and no more. A conduit without a `type` is a
+`std_sewer`.
+
+| Member | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `clear_width` | Integer, 1 to 65 | None | The width that stays clear. A conduit can give it itself, and its own value wins. One of the two has to |
+| `clear_height` | Integer, 2 to 64 | 7 | The height that stays clear |
+| `method`, `min_cover`, `max_void` | As for a tunnel | | As for a tunnel |
+| `lining`, `rib`, `rib_every`, `rib_long` | As for a tunnel | | As for a tunnel |
+| `section` | Section, kit | None | The section of the kit that supplies the blocks of the lining, for a conduit that writes neither `section` nor `clear_width` |
+| `shaft_size` | Integer, 1 to 5 | 1 | The width of the clear space of a shaft, both along X and along Z |
+| `shaft_cover` | Part, kit | `shaft_cover` | What closes the top of a shaft |
+| `ladder` | Part, kit | None | What a shaft holds to climb by. A shaft of a type without one is empty |
+
+A tunnel does not read `section`, `shaft_size`, `shaft_cover` or `ladder`. A conduit does not read
+`portal`, `portal_form`, `portal_up`, `portal_out`, `portal_section` or `portal_long`, since it
+builds no portals. A type with `guides`, `points`, `sections`, `braces` or `slots` stops a conduit
+and names the member, since the conduit would not match its design.
+
+### The cells of a conduit
+
+The path is the floor that is walked on, as for a tunnel: the clear space starts one block over it.
+The layers of `lining` go round the clear space as a [tunnel's](#lining) do, and each rib takes the
+place of the first layer. Beside a bend or a slant, every block that shares a face with a clear block
+and is neither clear nor lining is lining too.
+
+Each end is closed with a cap: the cross-section of the clear space and the lining, repeated past the
+end for as many blocks as the walls are thick. An end faces along X or along Z, whichever the leg at
+that end runs further along, and along X where it runs as far along both. An end stays open where the
+blocks just past it, as wide and as high as the clear space, are air or plants, with no ground over
+any of them, and no other conduit reaches them or the cap.
+
+The ground thins toward an open end, so from there the conduit needs no `min_cover` for as long as
+the ground over it is less, and for at most 16 stations. The columns of the shafts, its own and the
+others', are left out of the count. Somewhere along it a conduit with an open end has to have its
+cover: one that has it nowhere stops, since it is not under the ground.
+
+A conduit can be walked. Where its floor climbs one block, the column on the lower side of the step
+is clear three blocks high, so that a passage two blocks high has headroom to climb it.
+
+A conduit's `section`, its own or its type's, supplies blocks and nothing else. Which cells the
+lining takes comes from `lining` alone. The section has to fill exactly the cells of the layers and
+leave the clear space empty. A cell that it fills outside the layers, or leaves out of them, stops
+the solve and names the row and the column.
+
+A shaft goes up from the clear space at each station that the conduit's `shafts` names. Its clear
+space is a square `shaft_size` blocks wide. Under a type without a `ladder`, one no wider than the
+conduit stands against the right wall and a wider one is centered. Under a type with a `ladder` it
+stands against a wall on which the ladder reaches from the floor to the top, one side of the square
+in line with that wall. The walls are tried in this order, seen along the line: the right one, the
+left one, the one ahead and the one behind. Where none of them is lined all the way, as beside a
+passage that runs out from under the shaft, the solve stops and names the nearest station where one
+is. Its walls are one block of the innermost layer that covers the walls. Where the shaft reaches past its passage, the blocks under it there that nothing else lines or keeps clear are of that layer too. The top is the highest natural
+rock or soil of the column that the ladder stands in, so the cover lies level with the ground as it
+was before the conduit: the blocks of the cover take that height, and the two blocks over each are
+left free. The block at the origin of the part `ladder` stands against the ladder's wall in each
+block from the floor to the top. It is turned to have that wall on its right, so on the right wall it
+faces along the line, and the cover is turned the same way.
+
+### Where conduits meet
+
+Nobody owns a junction. Each conduit reads the path, the size, the shaft stations and the type of
+every other conduit of the site, works out the cells of each as it works out its own, and applies one
+rule to all of them. The rule depends on the designs alone: not on the ground, not on what has been
+solved or built, and not on which conduit asks. So all of them come to the same answer. A conduit
+that `carries` an element has no path of its own and takes no part. Nor does one that cannot be laid,
+as one whose width takes it out of the site: it stops at its own solve.
+
+Two words. The clear space of a conduit is the blocks that it keeps empty, and its lining the blocks
+that it sets around them. The floor of a clear block is the lowest of the unbroken run of clear
+blocks of the same conduit that holds it, in its column.
+
+Two conduits meet in either of two ways.
+
+* **Touching.** A clear block of one is a clear block of the other, or shares a face with one. The
+  touches whose blocks lie next to each other, by a side, an edge or a corner, are taken together as
+  one place. The place is a junction where the floors of one touching pair at least differ by no more
+  than one block. A place without such a pair is a crossing without a layer, and both conduits stop.
+* **End against wall.** From a clear block at an end of one, going straight out the way the end
+  faces, every block up to the clear space of the other is a block of both linings, and the floors of
+  the two clear blocks differ by no more than one. The blocks between them are opened: they are clear
+  space.
+
+At a junction each conduit keeps its own lining and leaves out every block that is clear space of any
+conduit. Where the floor steps one block from one conduit to the other, the column on the lower side
+of the step is opened to three blocks high. Every block that shares a face with an opened block and
+is neither clear space nor lining becomes lining.
+
+Each block has one conduit. A block that two would both keep clear belongs to the one whose name
+comes first in code point order, and so does a block that two would both line, but for floors: a
+block directly under a clear block belongs to the conduit that keeps that clear block, where it lines
+the block too. So the walls or roof of one conduit take no part of the floor of another. Where
+several keep the block above clear and line the one below, as where one runs out into the clear space
+of another, the first of their names has it. The walls of a shaft
+follow the names alone. A conduit neither sets nor claims a block that another has, so that two
+design files do not contend for it.
+
+What this gives:
+
+| Case | Answer |
+| --- | --- |
+| Two ends that meet | A junction where the clear spaces touch, or where one cap stands for both ends. Two caps one behind the other keep them apart |
+| An end that meets a middle | A junction where the end reaches into the other, or where its cap is the other's wall. An end one block short of that leaves two blocks between them and stays capped |
+| Middles that cross | A junction at floors no more than one block apart. At other floors a layer of at least one block stays between the clear spaces, ground or lining, or both stop |
+| More than two at one place | The rule takes them two by two. A block that several would set belongs to one of them, as above |
+| Two side by side | They are joined for as long as their clear spaces touch at floors that meet. With a block of lining between them they stay apart, and that wall belongs to the first name |
+
+A shaft of one conduit counts, for the others, as clear space that reaches up without end. A conduit
+whose clear space is in it or shares a face with it, with a floor two blocks or more over the floor
+of the shaft's conduit, stops both.
+
+Where the clear spaces of two conduits touch at floors more than one block apart, both stop, though
+they are joined elsewhere. Two that run side by side on a climb at different grades end so: move them
+apart, or give one the other's grade.
+
+A drain that meets another conduit has to be able to run into it. A junction at which every touching
+pair has the drain's floor lower than the other's stops both.
+
 ## The structure and its type
 
 A structure without a `type` uses `std_piers` for a bridge, `std_retaining` for a wall,
-`std_bored` for a tunnel and `std_culvert` for a culvert.
+`std_bored` for a tunnel, `std_culvert` for a culvert and `std_sewer` for a conduit.
 
 A solver does not pick the default. Each kind of structure declares it on its `type` member, with
-`StructureMembers.declarations` and one of `BRIDGE_TYPE`, `WALL_TYPE`, `TUNNEL_TYPE` and
-`Culvert.CULVERT_TYPE`, and the solver reads the element that `elementOrDefault(StructureMembers.TYPE)` names. The Engine looks for
+`StructureMembers.declarations` and one of `BRIDGE_TYPE`, `WALL_TYPE`, `TUNNEL_TYPE`,
+`Culvert.CULVERT_TYPE` and `CONDUIT_TYPE`, and the solver reads the element that
+`elementOrDefault(StructureMembers.TYPE)` names. The Engine looks for
 it among the elements of the site and of the libraries that `ae.lock` locks, so a site that never
 names a type still has one. A default that no locked library has is `AE2344` with the cause
 `unknown_element`.

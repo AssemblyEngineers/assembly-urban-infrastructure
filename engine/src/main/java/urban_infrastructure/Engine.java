@@ -13,8 +13,8 @@ import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.TakeOutDeclaration;
 
 /// The entry the Engine loads for Urban Infrastructure. It registers the site settings, the kinds
-/// of structure type and the kinds `bridge`, `wall`, `fixtures`, `tunnel`, `lock`, `culvert` and
-/// `weir`.
+/// of structure type and the kinds `bridge`, `wall`, `fixtures`, `tunnel`, `lock`, `culvert`,
+/// `weir` and `conduit`.
 public final class Engine implements Component {
   /// The blocks that stay clear over a road where a site sets no `clear_over_road`.
   public static final long CLEAR_OVER_ROAD = 4;
@@ -36,6 +36,7 @@ public final class Engine implements Component {
     Wall.register(registry);
     Fixtures.register(registry);
     Tunnel.register(registry);
+    Conduit.register(registry);
     Lock.register(registry);
     Culvert.register(registry);
     Weir.register(registry);

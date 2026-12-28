@@ -86,6 +86,10 @@ TYPES = {
 # How far past the first point of a weir its lower water starts.
 WEIR_POOL = 10
 
+# The types that only a conduit builds. A tunnel that carries a road is wider than they are, so no
+# case here holds them, and `fixture_conduits` solves and plans them.
+CONDUIT_TYPES = ("std_sewer", "std_drain")
+
 
 @dataclass(frozen=True)
 class Case:

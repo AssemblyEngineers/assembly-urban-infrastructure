@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.CRC32;
@@ -1400,11 +1401,19 @@ final class StructureRecord {
 
   /// Claims every cell the record holds, for an earthwork that fits the element.
   void claim(Formation.Builder formation) {
+    claim(formation, Optional.empty());
+  }
+
+  /// [#claim], with the first blocks that a structure tells where its record does not hold them.
+  ///
+  /// @param told gives the first block to name at each cell, from what the record would name
+  void claim(
+      Formation.Builder formation, Optional<UnaryOperator<Map<Position, BlockState>>> told) {
     felledUnder.removeAll(sharedWithHost());
-    if (followed.isEmpty() && felledUnder.isEmpty()) {
+    if (followed.isEmpty() && felledUnder.isEmpty() && told.isEmpty()) {
       history.addClaimsTo(formation);
     } else {
-      claimAsItCounts(formation);
+      claimAsItCounts(formation, told.orElse(UnaryOperator.identity()));
     }
     giveBackWaterway(formation);
     // Owing a cell counts over giving it back, so an earthwork that saved the block puts it back
@@ -1536,7 +1545,8 @@ final class StructureRecord {
   /// Claims the history's cells with [what each counts as][#countedAs] in place of its own block. A
   /// formation takes one original for a cell, so the history's claims are gathered and then
   /// declared again.
-  private void claimAsItCounts(Formation.Builder formation) {
+  private void claimAsItCounts(
+      Formation.Builder formation, UnaryOperator<Map<Position, BlockState>> told) {
     var gathered = Formation.builder();
     history.addClaimsTo(gathered);
     var claimed = new HashSet<Position>();
@@ -1546,11 +1556,20 @@ final class StructureRecord {
     } catch (IOException impossible) {
       throw new UncheckedIOException(impossible);
     }
-    for (Formation.Claim claim : Formation.decode(ByteBuffer.wrap(bytes.toByteArray())).claims()) {
+    List<Formation.Claim> claims = Formation.decode(ByteBuffer.wrap(bytes.toByteArray())).claims();
+    var counted = new LinkedHashMap<Position, BlockState>();
+    for (Formation.Claim claim : claims) {
       for (int y = claim.fromY(); y <= claim.toY(); y++) {
         var at = new Position(claim.x(), y, claim.z());
         claimed.add(at);
-        BlockState original = countedAs(at, claim.original());
+        counted.put(at, countedAs(at, claim.original()));
+      }
+    }
+    Map<Position, BlockState> named = told.apply(counted);
+    for (Formation.Claim claim : claims) {
+      for (int y = claim.fromY(); y <= claim.toY(); y++) {
+        var at = new Position(claim.x(), y, claim.z());
+        BlockState original = named.get(at);
         switch (claim.holding()) {
           case HELD -> {
             if (claim.cleared()) {

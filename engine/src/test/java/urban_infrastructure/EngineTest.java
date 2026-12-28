@@ -83,7 +83,8 @@ final class EngineTest {
             "tunnel",
             "lock",
             "culvert",
-            "weir"),
+            "weir",
+            "conduit"),
         registered.kinds());
     return registered.settings().getFirst();
   }

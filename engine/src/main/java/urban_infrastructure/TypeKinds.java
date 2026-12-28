@@ -4,6 +4,7 @@ import static urban_infrastructure.TypeMember.choice;
 import static urban_infrastructure.TypeMember.facts;
 import static urban_infrastructure.TypeMember.integer;
 import static urban_infrastructure.TypeMember.joined;
+import static urban_infrastructure.TypeMember.kitPart;
 import static urban_infrastructure.TypeMember.kitSection;
 import static urban_infrastructure.TypeMember.number;
 import static urban_infrastructure.TypeMember.records;
@@ -40,6 +41,7 @@ final class TypeKinds {
   private static final Name BORE = new Name("bore");
   private static final Name LINING = new Name("lining");
   private static final Name PORTALS = new Name("portals");
+  private static final Name CONDUITS = new Name("conduits");
 
   private TypeKinds() {}
 
@@ -150,6 +152,7 @@ final class TypeKinds {
                 tunnelBore(),
                 tunnelLining(),
                 tunnelPortals(),
+                conduitMembers(),
                 List.of(
                     TypeRecords.tunnelGuides(SHAPE),
                     TypeRecords.points(SHAPE),
@@ -163,6 +166,7 @@ final class TypeKinds {
             new Group(BORE, "Bore"),
             new Group(LINING, "Lining and ribs"),
             new Group(PORTALS, "Portals"),
+            new Group(CONDUITS, "Conduits"),
             new Group(SHAPE, "Added shape")));
   }
 
@@ -530,6 +534,44 @@ final class TypeKinds {
                 .group(PORTALS),
             1,
             64));
+    return declarations;
+  }
+
+  /// What a `conduit` reads of a type and a tunnel does not.
+  private static List<Declaration> conduitMembers() {
+    var declarations = new ArrayList<Declaration>();
+    declarations.add(
+        kitSection(
+            "section",
+            facts(
+                    "Section",
+                    "The section of the kit that gives the blocks of the lining of a conduit that"
+                        + " writes neither section nor clear_width.")
+                .group(CONDUITS)));
+    declarations.add(
+        integer(
+            "shaft_size",
+            facts("Shaft size", "The width of the clear space of a conduit's shaft, both ways.")
+                .unit(BLOCKS)
+                .defaultValue(1)
+                .group(CONDUITS),
+            1,
+            5));
+    declarations.add(
+        kitPart(
+            "shaft_cover",
+            facts(
+                    "Shaft cover",
+                    "The part of the kit that closes the top of a shaft. Left out, shaft_cover.")
+                .group(CONDUITS)));
+    declarations.add(
+        kitPart(
+            "ladder",
+            facts(
+                    "Ladder",
+                    "The part of the kit that a shaft holds to climb by. Left out, the shaft is"
+                        + " empty.")
+                .group(CONDUITS)));
     return declarations;
   }
 

@@ -43,6 +43,15 @@ record StructureTool(
               "tunnel",
               "tunnel"),
           new StructureTool(
+              "conduit",
+              "Conduit",
+              "Draw the floor of a sewer, a service tunnel or a drain point by point, or pick a road"
+                  + " whose line it follows. Conduits whose paths meet are joined. A saved conduit"
+                  + " keeps the form it has.",
+              "link",
+              "conduit",
+              "conduit"),
+          new StructureTool(
               "fixtures",
               "Fixtures",
               "Draw a line for lamps and other parts, or pick a bridge or a road to put them on."

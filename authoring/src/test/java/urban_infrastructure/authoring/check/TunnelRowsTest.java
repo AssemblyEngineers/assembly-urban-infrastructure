@@ -470,12 +470,12 @@ final class TunnelRowsTest {
   @Test
   void aColumnThatAsksForNothingStillHasItsClearSpaceLookedAt() {
     TunnelRowsTest thin = tunnel().ground(17).cover(17);
-    thin.covered.put(at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 13, 10, 12, List.of(), false));
+    thin.covered.put(at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 13, 10, 12, List.of(), false, false));
     assertFalse(failed(thin.check()).containsKey("opening_kept"));
 
     TunnelRowsTest built = tunnel().ground(17).cover(17);
     built.covered.put(
-        at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 13, 10, 14, List.of(), false));
+        at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 13, 10, 14, List.of(), false, false));
     assertOnly(built.check(), "opening_kept", at(5, 14, 0));
   }
 
@@ -504,10 +504,10 @@ final class TunnelRowsTest {
   void aColumnThatAsksForNothingCountsWhatIsFilledAgain() {
     TunnelRowsTest test = tunnel().ground(14).cover(15);
     var place = at(5, 0, 0);
-    test.covered.put(place, new CheckBore.Covered(place, 13, 1, 0, List.of(15L), false));
+    test.covered.put(place, new CheckBore.Covered(place, 13, 1, 0, List.of(15L), false, false));
     assertEquals(Map.of(), failed(test.check()));
 
-    test.covered.put(place, new CheckBore.Covered(place, 13, 1, 0, List.of(), false));
+    test.covered.put(place, new CheckBore.Covered(place, 13, 1, 0, List.of(), false, false));
     assertOnly(test.check(), "cover", at(5, 13, 0));
 
     test.world.remove(at(5, 15, 0));
@@ -524,7 +524,7 @@ final class TunnelRowsTest {
     test.covered.put(place, new CheckBore.Covered(place, 17, 10, 12, List.of(), true, true));
     assertEquals(Map.of(), failed(test.check()));
 
-    test.covered.put(place, new CheckBore.Covered(place, 17, 10, 12, List.of(), true));
+    test.covered.put(place, new CheckBore.Covered(place, 17, 10, 12, List.of(), true, false));
     assertOnly(test.check(), "cover", at(5, 13, 0));
   }
 

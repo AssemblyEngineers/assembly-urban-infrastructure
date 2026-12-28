@@ -15,6 +15,7 @@ from fixture_long_spans import LONG_SPAN_CHECKS
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import AIR, planned_cells
 from fixture_carried import CARRIED_CHECKS
+from fixture_conduits import CONDUIT_CHECKS
 from fixture_culverts import CULVERT_CHECKS
 from fixture_dependents import DEPENDENT_CHECKS
 from fixture_ends import ENDS_CHECKS
@@ -320,6 +321,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *TURNED_CHECKS,
         *WALL_GATE_CHECKS,
         *WEIR_CHECKS,
+        *CONDUIT_CHECKS,
         *LIBRARY_CHECKS,
         *DEPENDENT_CHECKS,
         *UNPLANNED_CHECKS,

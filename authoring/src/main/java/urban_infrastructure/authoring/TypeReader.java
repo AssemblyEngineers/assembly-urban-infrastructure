@@ -32,7 +32,12 @@ final class TypeReader {
   private TypeReader() {}
 
   static TypeSpec read(Problem problem, Name name, StructureType.Kind kind) {
-    Element element = problem.named(name);
+    return read(problem, problem.named(name), name, kind);
+  }
+
+  /// [#read] of a type element that the caller found, such as the type of another element of the
+  /// site.
+  static TypeSpec read(Problem problem, Element element, Name name, StructureType.Kind kind) {
     requireKind(problem, element, name, kind);
     return read(TypeFields.of(problem.bounds(), name, element), name, kind);
   }

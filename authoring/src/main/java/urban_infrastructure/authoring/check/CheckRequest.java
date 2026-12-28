@@ -68,6 +68,7 @@ import urban_infrastructure.authoring.KeepOut;
 /// @param bore what a tunnel asks of its clear space and its cover, empty for any other kind
 /// @param carriedGrounded those of `carried` that the element it carries stands on the ground, as
 ///   its formation says, or none. The floating search takes them as held
+/// @param conduit what a conduit asks beside its clear space, empty for any other kind
 public record CheckRequest(
     CheckKind kind,
     KeepOut keepOut,
@@ -86,7 +87,50 @@ public record CheckRequest(
     Set<Position> left,
     Set<Position> gapColumns,
     Optional<CheckBore> bore,
-    Set<Position> carriedGrounded) {
+    Set<Position> carriedGrounded,
+    Optional<CheckConduit> conduit) {
+  /// A request of a structure that is no conduit.
+  public CheckRequest(
+      CheckKind kind,
+      KeepOut keepOut,
+      Map<Position, LoweredCell> cells,
+      Set<Position> removed,
+      Box declared,
+      CheckWorld world,
+      List<CheckClearance> roads,
+      List<CheckClearance> water,
+      Set<Position> deckColumns,
+      Set<Position> carried,
+      Set<Position> carriedStretch,
+      Set<Position> own,
+      Set<Position> cleared,
+      Set<Position> flooded,
+      Set<Position> left,
+      Set<Position> gapColumns,
+      Optional<CheckBore> bore,
+      Set<Position> carriedGrounded) {
+    this(
+        kind,
+        keepOut,
+        cells,
+        removed,
+        declared,
+        world,
+        roads,
+        water,
+        deckColumns,
+        carried,
+        carriedStretch,
+        own,
+        cleared,
+        flooded,
+        left,
+        gapColumns,
+        bore,
+        carriedGrounded,
+        Optional.empty());
+  }
+
   /// A request of a structure that has no clear space, and that names no block of the carried deck
   /// as standing on the ground.
   public CheckRequest(
@@ -229,6 +273,10 @@ public record CheckRequest(
     Objects.requireNonNull(bore, "a check needs the clear space, which may be none");
     if (kind.needsBore() && bore.isEmpty()) {
       throw new IllegalArgumentException("a check of this kind needs its clear space");
+    }
+    Objects.requireNonNull(conduit, "a check needs what a conduit asks, which may be nothing");
+    if (kind == CheckKind.CONDUIT && conduit.isEmpty()) {
+      throw new IllegalArgumentException("a check of this kind needs what its conduit asks");
     }
   }
 }

@@ -454,12 +454,12 @@ def culvert(land):
     land.water(CHANNEL, (0, 47), CHANNEL_LEVEL, lambda x, z: -3)
 
 
-# Flat ground, deep in rock, for three conduits. The second joins the first, and the third passes
-# under it.
+# Flat ground, deep in rock, for three conduits, each path the floor that is walked on. The second
+# joins the first, and the third passes under it.
 CONDUITS = {
-    "first": ((8, -12, 16), (56, -12, 16)),
-    "second": ((32, -12, 16), (32, -12, 56)),
-    "third": ((48, -20, 4), (48, -20, 60)),
+    "first": ((8, -13, 16), (56, -13, 16)),
+    "second": ((32, -13, 16), (32, -13, 56)),
+    "third": ((48, -21, 4), (48, -21, 60)),
 }
 CONDUIT_SIZE = 3
 

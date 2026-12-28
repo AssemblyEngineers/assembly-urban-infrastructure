@@ -147,6 +147,36 @@ public final class TypeLayout {
     this.mouths = List.of();
   }
 
+  private TypeLayout(SolvedLine line, List<SolvedCell> cells, List<Position> clear) {
+    this.line = line;
+    this.cells = List.copyOf(cells);
+    this.deckTags = Set.of();
+    this.clear = List.copyOf(clear);
+    this.braceLines = List.of();
+    this.lineCells = List.of();
+    this.joins = List.of();
+    this.carried = List.of();
+    this.supports = List.of();
+    this.members = CheckMembers.none();
+    this.wallTops = List.of();
+    this.wallToes = List.of();
+    this.wallSteps = List.of();
+    this.wallReturns = List.of();
+    this.wallColumns = List.of();
+    this.wallWidth = 0;
+    this.grounded = List.of();
+    this.surfaceReach = -1;
+    this.steps = null;
+    this.unstepped = Map.of();
+    this.mouths = List.of();
+  }
+
+  /// The layout of a structure whose blocks are all set one by one, along a line whose sweep sets
+  /// none.
+  static TypeLayout ofCells(SolvedLine line, List<SolvedCell> cells, List<Position> clear) {
+    return new TypeLayout(line, cells, clear);
+  }
+
   private TypeLayout(TypeLayout from, List<SolvedCell> cells) {
     this.line = from.line;
     this.cells = List.copyOf(cells);

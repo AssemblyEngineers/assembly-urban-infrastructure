@@ -26,7 +26,7 @@ OWN_NAMES = {
         "lock",
         "weir",
     },
-    "parts": {"lamp_single", "lamp_double", "bollard"},
+    "parts": {"lamp_single", "lamp_double", "bollard", "shaft_cover", "rungs"},
 }
 
 # The step a support direction takes in a part, which is written for a path that runs east: how far
@@ -42,7 +42,7 @@ STEPS = {
 
 # The roles that neither bear nor hold back water or earth, so they need not be whole blocks. Any
 # other role, a new one included, has to be.
-LOOSE_ROLES = {"curb", "parapet", "cable", "lamp_post", "lamp_head"}
+LOOSE_ROLES = {"curb", "parapet", "cable", "lamp_post", "lamp_head", "hatch", "rung"}
 
 FACES = {"up", "down", "north", "south", "west", "east"}
 
@@ -62,20 +62,20 @@ TOLD_APART = (
 
 # The clear space of each section that is a passage: its width, and its lowest and highest rows over
 # the path. A bore is as wide as the widest deck and a culvert as the channel of its proof case.
-# Both have their floor on the line, and a conduit has its lowest clear cell on it.
+# Each has its floor on the line.
 WIDEST_DECK = 9
 CHANNEL_WIDTH = terrain.CHANNEL[1] - terrain.CHANNEL[0] + 1
 PASSAGES = {
     "bore": (WIDEST_DECK, 1, terrain.BORE_CLEAR),
     "culvert": (CHANNEL_WIDTH, 1, 3),
-    "conduit": (terrain.CONDUIT_SIZE, 0, terrain.CONDUIT_SIZE - 1),
+    "conduit": (terrain.CONDUIT_SIZE, 1, terrain.CONDUIT_SIZE),
 }
 
 
 def built_in_names():
     """The names the built-in types give to things in a kit, read from the types themselves."""
     types = shipped_kits.built_in_types()
-    assert len(types) == 16, [name for name, _ in types]
+    assert len(types) == 18, [name for name, _ in types]
 
     def named(fields):
         pattern = rf"\b(?:{'|'.join(fields)})\s*=\s*([a-z]\w*)"

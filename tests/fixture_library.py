@@ -19,7 +19,9 @@ from fixture_runtime import ROOT, validate_runtime
 import shipped_kits
 
 LIBRARY = ROOT / "library"
-DESIGNS = ("bridges.ae", "culverts.ae", "locks.ae", "tunnels.ae", "walls.ae", "weirs.ae")
+DESIGNS = (
+    "bridges.ae", "culverts.ae", "locks.ae", "tunnels.ae", "walls.ae", "weirs.ae",
+    "conduits.ae")
 KIT = "urban_infrastructure:kits/plain_stone.aekit"
 # The highest dirt of the fixture's flat ground is at -61, and its test structures take the lowest
 # block of the site, -64, for the ground under them.

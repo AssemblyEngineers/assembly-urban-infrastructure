@@ -198,14 +198,9 @@ public record CheckBore(
       refilled = List.copyOf(refilled);
     }
 
-    /// A column of a covered station.
-    public Covered(Position at, long top, long from, long to, List<Long> refilled, boolean asks) {
-      this(at, top, from, to, refilled, asks, false);
-    }
-
     /// A column of a covered station with nothing to fill again under its ground.
     public Covered(Position at, long top, long from, long to) {
-      this(at, top, from, to, List.of(), true);
+      this(at, top, from, to, List.of(), true, false);
     }
   }
 

@@ -43,6 +43,7 @@ final class ComponentJarTest {
                 AUTHORING,
                 STUDIO,
                 LIBRARY + "bridges.ae",
+                LIBRARY + "conduits.ae",
                 LIBRARY + "culverts.ae",
                 LIBRARY + "data/kits/modern_concrete.aekit",
                 LIBRARY + "data/kits/plain_stone.aekit",

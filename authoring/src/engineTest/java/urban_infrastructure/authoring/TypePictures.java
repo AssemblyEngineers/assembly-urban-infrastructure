@@ -129,6 +129,8 @@ final class TypePictures {
     views.put("std_lock", View.LOCK);
     views.put("std_culvert", View.CULVERT);
     views.put("std_weir", View.WEIR);
+    views.put("std_sewer", View.TUNNEL);
+    views.put("std_drain", View.TUNNEL);
     return views;
   }
 
@@ -274,7 +276,10 @@ final class TypePictures {
   /// A tunnel cut across at a lamp, halfway along. A bored one has a hill over it and a covered one
   /// flat ground, with the sides of the cut it was built in.
   private PictureCanvas tunnel(String name) {
-    TypeDeck deck = TypeDeck.carried(5, 1);
+    // A conduit's type gives its width, which is less than a road's.
+    Name clear = new Name("clear_width");
+    Element given = types.get(name);
+    TypeDeck deck = TypeDeck.carried(given.has(clear) ? given.integer(clear) : 5, 1);
     var cells = solve(name, StructureType.Kind.TUNNEL, 32, DECK, deck, Ground.level(BED));
     var cut = cutAcross(cells, 16);
 

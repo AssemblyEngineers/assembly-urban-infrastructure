@@ -66,10 +66,22 @@ final class StructureEditTest {
         made.members());
   }
 
+  @Test
+  void writesAConduitAndTheMembersOfItsOwnKind() {
+    List<Edit> members =
+        List.of(new Edit(new Name("shafts"), "[8, 64]"), new Edit(new Name("drain"), "yes"));
+
+    DesignEdit.NewElement made = StructureEdit.of(StructureEdit.Kind.CONDUIT, NAME, PATH, members);
+
+    assertEquals(new Name("conduit"), made.kind());
+    assertEquals(members, made.members().subList(1, made.members().size()));
+  }
+
   /// Each kind of structure reads its line with `StructureLine.read`, which takes one of the two.
   @Test
-  void holdsAWallAndATunnelToOneLine() {
-    for (var kind : List.of(StructureEdit.Kind.WALL, StructureEdit.Kind.TUNNEL)) {
+  void holdsAWallATunnelAndAConduitToOneLine() {
+    for (var kind :
+        List.of(StructureEdit.Kind.WALL, StructureEdit.Kind.TUNNEL, StructureEdit.Kind.CONDUIT)) {
       String described = "The " + kind.name().toLowerCase(Locale.ROOT) + " gorge_crossing ";
       assertRefused(
           described + "has no line. Give it a path, or name in carries the element it follows.",
@@ -93,6 +105,10 @@ final class StructureEditTest {
     assertRefused(
         "The tunnel gorge_crossing gives faces, and a tunnel element has no such member.",
         StructureEdit.Kind.TUNNEL,
+        List.of(CARRIES, new Edit(new Name("faces"), "back")));
+    assertRefused(
+        "The conduit gorge_crossing gives faces, and a conduit element has no such member.",
+        StructureEdit.Kind.CONDUIT,
         List.of(CARRIES, new Edit(new Name("faces"), "back")));
   }
 

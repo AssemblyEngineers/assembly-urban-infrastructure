@@ -32,7 +32,7 @@ class SolveWidgetHostTest {
   @TempDir Path temporary;
 
   /// A structure of a kind, written into the site before it is opened. The wall stands along the
-  /// terrace west of the gorge, and the tunnel is deep under the high terrace.
+  /// terrace west of the gorge, and the tunnel and the conduit are deep under the high terrace.
   record Structure(String kind, String name, String block) {
     @Override
     public String toString() {
@@ -69,6 +69,16 @@ class SolveWidgetHostTest {
           tunnel tunnel_1 {
             path = [[31, -58, 25], [21, -58, 25]]
             clear_width = 5
+          }
+          """);
+
+  private static final Structure CONDUIT =
+      new Structure(
+          "conduit",
+          "conduit_1",
+          """
+          conduit conduit_1 {
+            path = [[29, -58, 26], [19, -58, 26]]
           }
           """);
 
@@ -175,7 +185,7 @@ class SolveWidgetHostTest {
 
   /// One for each kind that the module draws, which a kind added to the toolbar has to join.
   static Stream<Structure> kinds() {
-    return Stream.of(BRIDGE, WALL, TUNNEL, FIXTURES, LOCK, CULVERT, WEIR);
+    return Stream.of(BRIDGE, WALL, TUNNEL, FIXTURES, LOCK, CULVERT, WEIR, CONDUIT);
   }
 
   @Test

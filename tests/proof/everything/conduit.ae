@@ -1,0 +1,7 @@
+# A sewer that passes under the road, on the flat ground between the valley and the ridge, with a
+# shaft at each end.
+conduit sewer {
+  path = [[110, -8, 14], [110, -8, 50]]
+  shafts = [0, 36]
+  crosses = [street]
+}

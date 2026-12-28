@@ -145,12 +145,16 @@ final class TypeLayoutTest {
     }
   }
 
-  /// The decks a type of a kind is tried with: a bridge's own and a carried one, a tunnel's carried
-  /// one, and none for a wall.
-  private static List<TypeDeck> decks(StructureType.Kind kind) {
+  /// The decks a type is tried with: a bridge's own and a carried one, a tunnel's carried one, and
+  /// none for a wall. A type for a conduit is narrower than a road and is tried at its own width.
+  private static List<TypeDeck> decks(Element type) {
+    StructureType.Kind kind = kind(type);
+    Name width = new Name("clear_width");
     return switch (kind) {
       case BRIDGE -> List.of(deck(kind), TypeDeck.carried(5, 1));
-      case TUNNEL, WALL -> List.of(deck(kind));
+      case TUNNEL ->
+          List.of(type.has(width) ? TypeDeck.carried(type.integer(width), 1) : deck(kind));
+      case WALL -> List.of(deck(kind));
     };
   }
 
@@ -183,14 +187,14 @@ final class TypeLayoutTest {
   @Test
   void everyBuiltInTypeLaysOutOnAStraightAndACurvedLine() {
     Map<String, Element> types = builtIn();
-    assertEquals(16, types.size());
+    assertEquals(18, types.size());
 
     for (String name : types.keySet()) {
       var lines = new ArrayList<>(slants(length(name)));
       lines.add(TypeSite.straight(length(name)));
       lines.add(curved(length(name)));
       for (StructureLine line : lines) {
-        for (TypeDeck deck : decks(kind(types.get(name)))) {
+        for (TypeDeck deck : decks(types.get(name))) {
           assertLaysOut(types, name, line, deck);
         }
       }

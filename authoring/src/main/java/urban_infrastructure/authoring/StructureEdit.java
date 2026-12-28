@@ -12,6 +12,7 @@ import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
+import urban_infrastructure.Conduit;
 import urban_infrastructure.Culvert;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.Lock;
@@ -80,7 +81,9 @@ public final class StructureEdit {
     /// A `lock`.
     LOCK(Lock.KIND, Lock.members()),
     /// A `culvert`.
-    CULVERT(Culvert.KIND, Culvert.members());
+    CULVERT(Culvert.KIND, Culvert.members()),
+    /// A `conduit`.
+    CONDUIT(Conduit.KIND, Conduit.members());
 
     private final Name element;
     private final List<Member> members;

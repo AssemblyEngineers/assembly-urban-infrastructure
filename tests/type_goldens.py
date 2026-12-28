@@ -264,7 +264,8 @@ def assert_goldens(produced):
 
 def assert_every_type(found):
     """A type of the library without its cases would leave the gate, and nothing else would say so."""
-    built_in = {name for name, _ in shipped_kits.built_in_types()} - type_cases.NO_CASE
+    built_in = {name for name, _ in shipped_kits.built_in_types()}
+    built_in -= type_cases.NO_CASE | set(type_cases.CONDUIT_TYPES)
     wanted = {
         (name, line, kit)
         for name in built_in

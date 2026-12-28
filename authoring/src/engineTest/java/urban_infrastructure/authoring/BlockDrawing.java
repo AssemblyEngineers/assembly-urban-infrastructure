@@ -146,8 +146,32 @@ final class BlockDrawing {
       case STAIRS -> stairs(block);
       case CHAIN -> chain(block);
       case LANTERN -> lantern(block);
+      case TRAPDOOR -> trapdoor(block);
+      case LADDER -> ladder(block);
       case WALL, PANE, BARS, FENCE -> Connected.boxes(shape, new Sides(cells, cell, run));
     };
+  }
+
+  private static List<Box> trapdoor(BlockState block) {
+    if ("true".equals(block.properties().get("open"))) {
+      throw new AssertionError("the pictures draw only a closed trapdoor: " + block);
+    }
+    int bottom = "top".equals(block.properties().get("half")) ? 13 : 0;
+    return List.of(new Box(0, bottom, 0, 16, bottom + 3, 16));
+  }
+
+  /// The one ladder the kits write: that of a shaft, on the wall to the right of the path.
+  private static List<Box> ladder(BlockState block) {
+    if (!"north".equals(block.properties().getOrDefault("facing", "north"))) {
+      throw new AssertionError("the pictures draw no ladder turned like this: " + block);
+    }
+    var boxes = new ArrayList<Box>();
+    boxes.add(new Box(14, 0, 2, 16, 16, 4));
+    boxes.add(new Box(14, 0, 12, 16, 16, 14));
+    for (int rung = 0; rung < 4; rung++) {
+      boxes.add(new Box(14, rung * 4 + 1, 4, 16, rung * 4 + 2, 12));
+    }
+    return boxes;
   }
 
   private static List<Box> lantern(BlockState block) {

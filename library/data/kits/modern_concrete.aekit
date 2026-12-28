@@ -45,6 +45,9 @@ kit modern_concrete {
     # Street lamps and bollards.
     lamp_post = "minecraft:iron_bars"
     lamp_head = "minecraft:sea_lantern"
+    # The hatch at the top of a conduit's shaft, and the ladder in it.
+    hatch = "minecraft:birch_trapdoor[half=top]"
+    rung = "minecraft:ladder[facing=north]"
   }
   legend = {
     d = deck
@@ -197,10 +200,10 @@ section culvert {
   ]
 }
 
-# A buried passage 3 wide and 3 high, its lowest clear cell on the line.
+# A buried passage 3 wide and 3 high, its floor on the line, for a conduit.
 section conduit {
   bay = 1
-  at = [2, 3]
+  at = [2, 4]
   rows = [
     "lllll",
     "l...l",
@@ -269,5 +272,21 @@ part lamp_double {
 part bollard {
   cells = [
     { at = [0, 0, 0] role = lamp_post }
+  ]
+}
+
+# Closes the top of a conduit's shaft, level with the ground, and opens by hand.
+part shaft_cover {
+  cells = [
+    { at = [0, 0, 0] role = hatch }
+  ]
+}
+
+# The ladder of a conduit's shaft, with the block of the wall it hangs on. The shaft's lining is
+# that wall, so only the ladder is placed.
+part rungs {
+  cells = [
+    { at = [0, 0, 0] role = rung },
+    { at = [0, 0, 1] role = lining }
   ]
 }

@@ -39,7 +39,7 @@ final class ShippedKitTest {
   void everyBuiltInTypeSolvesWithTheKit(String name) {
     Kit kit = shipped(name);
     Map<String, Element> types = TypeLayoutTest.builtIn();
-    assertEquals(16, types.size());
+    assertEquals(18, types.size());
     var failures = new ArrayList<String>();
 
     for (String type : types.keySet()) {
@@ -49,7 +49,7 @@ final class ShippedKitTest {
       lines.add(TypeSite.straight(length));
       lines.add(TypeLayoutTest.curved(length));
       for (StructureLine line : lines) {
-        for (TypeDeck deck : decks(kind)) {
+        for (TypeDeck deck : decks(types.get(type))) {
           try {
             solve(types, type, line, deck, kit);
           } catch (Refusal | AssertionError failed) {
@@ -65,11 +65,13 @@ final class ShippedKitTest {
     assertEquals(List.of(), failures);
   }
 
-  /// A bridge has its own deck, a tunnel the deck it carries and a wall none.
-  private static List<TypeDeck> decks(StructureType.Kind kind) {
-    return switch (kind) {
+  /// A bridge has its own deck, a tunnel the deck it carries and a wall none. A type for a conduit
+  /// gives its own width, which is less than a road's.
+  private static List<TypeDeck> decks(Element type) {
+    Name width = new Name("clear_width");
+    return switch (TypeLayoutTest.kind(type)) {
       case BRIDGE -> List.of(TypeDeck.section(new Name("deck_5")), TypeDeck.carried(5, 1));
-      case TUNNEL -> List.of(TypeDeck.carried(5, 1));
+      case TUNNEL -> List.of(TypeDeck.carried(type.has(width) ? type.integer(width) : 5, 1));
       case WALL -> List.of(TypeDeck.none());
     };
   }

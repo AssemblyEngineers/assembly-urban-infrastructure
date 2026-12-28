@@ -4,15 +4,17 @@ Urban Infrastructure is an Assembly Engine extension for the things a city needs
 buildings, such as bridges, tunnels, retaining walls and sewers. It builds on
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks), which shapes the
 ground around them. A design can hold structure types today (`bridge_type`, `wall_type`,
-`tunnel_type`, `lock_type` and `culvert_type`), and [the library](#the-library) has 15 of them.
+`tunnel_type`, `lock_type`, `culvert_type` and `weir_type`), and [the library](#the-library) has
+18 of them.
 The kinds of structure that build from them include the [`bridge`](#bridges), on piers, bents
 or a beam, on an arch, between trusses or hung from cables, the [`wall`](#walls), which holds a cut, closes around
 the end of a passage, stands free or, as a quay or a dam, [holds
-water](#walls-that-hold-water), and the [`tunnel`](#tunnels), bored through rock or built as
-a covered box, and lined. The Engine part also holds [the members every kind of structure
+water](#walls-that-hold-water), the [`tunnel`](#tunnels), bored through rock or built as
+a covered box, and lined, and the [`conduit`](#conduits), a sewer, a service tunnel or a drain.
+The Engine part also holds [the members every kind of structure
 shares](#the-members-of-a-structure), and the authoring part [lays a type
 out](#laying-out-a-structure-type) for such a kind. The entry class of the authoring worker
-registers the solvers of the three, the tools that place them and the survey that [copies the
+registers the solvers of these kinds, the tools that place them and the survey that [copies the
 style](#copy-style) of a built bridge, and [that of Studio](#in-studio) the items a builder
 draws and solves with.
 
@@ -21,13 +23,13 @@ blocks that stay clear over a road and over water across its full width. The Eng
 their range of 0 to 64 and does not enforce it, so a bridge's solver stops on a value outside it. 0
 asks for no room.
 
-[Structure types](docs/types.md) is the contract for the elements that say how a bridge, a wall or a
-tunnel is made. [Saved formats](docs/formats.md) is the contract for the file a solver saves its answer
+[Structure types](docs/types.md) is the contract for the elements that say how a bridge, a wall, a
+tunnel or a conduit is made. [Saved formats](docs/formats.md) is the contract for the file a solver saves its answer
 in.
 
 ## The library
 
-The component's jar carries a library with the 15 [built-in types](docs/types.md#the-built-in-types)
+The component's jar carries a library with the 18 [built-in types](docs/types.md#the-built-in-types)
 and [two kits](#the-shipped-kits). `ae component add` installs it with the component and locks it in
 `ae.lock` under `urban_infrastructure`. With `"urban_infrastructure"` in `uses`, a design can name a
 type, such as `type = std_bents`.
@@ -40,6 +42,7 @@ A structure that names no type has the default of its kind.
 | Wall | `std_retaining` |
 | Culvert | `std_culvert`, whose barrel grows to its channel |
 | Tunnel | `std_bored`, which is as wide as what it carries. A [tunnel](#tunnels) with a path of its own needs `clear_width`, on the tunnel or on a [copy](#copy-a-type) of the type |
+| Conduit | `std_sewer`, 3 wide and 3 high inside. `std_drain` is 1 wide and 2 high |
 
 A kind declares its default on its `type` member, so the
 solver [finds it without the site naming it](docs/types.md#the-structure-and-its-type).
@@ -52,7 +55,8 @@ both, and the site has to rename its own.
 
 A locked library is not edited. To change a type, copy its element into a design file of the site,
 give the copy another name and change that. A copy is an ordinary element, and editing it leaves the
-structures that name the original current. The `bridge`, `wall` and `tunnel` kinds solve a copy of
+structures that name the original current. The `bridge`, `wall`, `tunnel` and `conduit` kinds solve a
+copy of
 one of their types as they solve a shipped one. From the site directory, with `DIGEST`
 set to what follows `sha256:` in the `libraries` entry of `ae.lock`, the types are in these files.
 
@@ -300,7 +304,7 @@ A solver of any kind can call these libraries, so a road solver can use them on 
 | [`Supports`](#where-a-support-can-stand) | Says where the supports can stand, or why none fit |
 | [`TypeSupports`](#where-a-support-can-stand) | Asks `Supports` about any bridge type |
 | [`Host`](#members-of-a-host) | Reads a road or another host: its line at its heights, its deck, its roadway and the cells it claims |
-| [`StructureEdit`](#proposing-a-structure) | Writes a `bridge`, `wall`, `tunnel` or `fixtures` element as an edit for the caller's own review |
+| [`StructureEdit`](#proposing-a-structure) | Writes a `bridge`, `wall`, `tunnel`, `conduit` or `fixtures` element as an edit for the caller's own review |
 
 ### A road that asks for its bridge
 
@@ -442,9 +446,10 @@ kit names it on the bridge.
 
 ### Proposing a structure
 
-`StructureEdit.of` gives a `DesignEdit.NewElement` for a `bridge`, a `wall`, a `tunnel` or a
-`fixtures` element, from a name and the members the caller wants to set, as they are written in a
-design file. A structure on a line of its own takes its corners as `path`. A member that is left out keeps the kind's default, and
+`StructureEdit.of` gives a `DesignEdit.NewElement` for a `bridge`, a `wall`, a `tunnel`, a
+`conduit` or a `fixtures` element, from a name and the members the caller wants to set, as they are
+written in a design file. A structure on a line of its own takes its corners as `path`. A member
+that is left out keeps the kind's default, and
 nothing is set that the caller did not give. It refuses, with an `IllegalArgumentException` that
 names the fault, a member that the kind does not have or that its solver writes, two values for one
 member, a kind's required member left out, a `path` of fewer than two corners, and both or neither
@@ -514,7 +519,8 @@ other minor versions.
 
 ### Solving a kind of structure
 
-`StructureSolver` is the one way in that a bridge, a wall, a tunnel and the test wall are solved by. It reads what the
+`StructureSolver` is the one way in that a bridge, a wall, a tunnel, a conduit and the test wall are
+solved by. It reads what the
 structure built before from the kind's store and reads the design over the ground as it was then.
 It lays the type out, lowers it and holds it to `keep` and the protections. Then it settles the
 water, clears trees and plants, gives back the ground of cells the structure holds no more, runs the
@@ -2939,6 +2945,94 @@ What it does not do:
   deck that nothing else holds stops and names the logs and leaves under it.
 - It judges nothing about looks.
 
+## Conduits
+
+A `conduit` is a small lined passage under the ground: a sewer, a service tunnel, a drain. It takes
+[the members of a structure](#the-members-of-a-structure) and these.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `clear_width` | Integer | The width of the clear space, 1 to 65, in place of the type's |
+| `min_cover` | Integer | The least solid blocks over the lining, 2 to 384, in place of the type's |
+| `crosses` | Elements | Elements with the [members of a host](#members-of-a-host) that the conduit passes under |
+| `shafts` | Integers | The stations that a shaft goes up from, counted from the start of the conduit |
+| `drain` | `no` or `yes` | Whether it is a drain, `no` by default. A drain never rises along its path |
+| `formation` | Data file | What the solver saved for earthworks, in Earthworks' format. The solver writes it |
+
+```text
+conduit main {
+  path = [[24, -58, 16], [96, -58, 16]]
+  shafts = [8, 64]
+}
+
+conduit branch {
+  path = [[48, -58, 40], [48, -58, 16]]
+  type = std_drain
+  drain = yes
+}
+```
+
+`type` is a tunnel type, `std_sewer` by default, of which a conduit reads
+[a part](docs/types.md#conduit-types). The path is the floor that is walked on. The conduit takes
+its ground as a [tunnel](#tunnels) does: it needs `min_cover`, takes natural blocks alone, keeps
+water and lava out, leaves no falling block without something under it, lines a short cave straight
+through and records what it cut. It can be bored or covered.
+
+### Junctions and crossings
+
+Conduits whose paths meet are joined, whoever is solved first, and nobody has to say so.
+[Where conduits meet](docs/types.md#where-conduits-meet) is the rule: the clear spaces touch, or the
+end of one comes up against the wall of another, at floors no more than one block apart. Each
+conduit keeps its own lining and leaves open what the others keep clear. An end that meets nothing is
+capped, and an end that comes out into the air, in a hillside or a cut, stays open. Move a conduit
+away and both solve again and close.
+
+From an open end the conduit needs no `min_cover` for as long as the ground over it is less, and for
+at most 16 stations. It has to have its cover somewhere between its ends, or it stops and says that
+it isn't under the ground.
+
+Conduits that cross at other heights need a layer of ground or lining between their clear spaces.
+Without one both stop, name each other and the place and say how far to move.
+
+A solve asks what the other conduits of the design built, so that a block of the network counts as
+its own. A block that somebody set by hand stops it: water or planks that a player puts into a built
+sewer stop its next solve until they are gone. One solve after a build finds nothing to
+change, and the network is current after it.
+
+### Shafts and drains
+
+Each station in `shafts` gets a [shaft](docs/types.md#the-cells-of-a-conduit) up to the ground, with
+the cover of the type level with it, and the ladder of the type where the type names one. The ladder
+reaches from the floor to the top: the shaft stands against whichever wall of the conduit is lined
+all the way, and where none is, the stop names the nearest station where one is. A shaft
+stops where it would come up in water, in a roadway, in a keep box or in something built, and where
+it stands on a covered stretch.
+
+A drain's path never rises, and the solve stops at the first station that does. Where it meets
+another conduit, its floor there is not below the other's. No water is placed.
+
+### Limits
+
+* A conduit that `carries` an element has no path of its own and is joined to nothing.
+* From an open end at most 16 stations have less than `min_cover` over them, and a conduit that has
+  its cover nowhere stops. A short outfall that barely gets under the ground needs a lower
+  `min_cover`.
+* A tunnel and a conduit that meet are not joined. The conduit keeps clear of a tunnel's solved
+  blocks as of any built block, and a tunnel that is designed and not yet built is found by the plan.
+* Where conduits that met move apart, each block that they leave gets back what stood there before
+  a conduit built there, as the Engine's receipts tell it. A block of which they don't tell, such as
+  one that was adopted, stays as the conduits last left it.
+* A conduit laid where another has just moved away, in the same change, can stop as running through
+  a void. Build the move first.
+* Deleting a built conduit that is joined to another, or was and has since parted from it, stops
+  the other at blocks that the deleted one built. Roll back the plans that built it, or take the
+  blocks away.
+* A change to any tunnel type of the site makes every conduit stale, since each reads the types of
+  the others. A new solve gives the same blocks.
+* Earthworks takes one opening to a column, which a covered conduit asks for. A bored one asks for
+  none.
+* A type with `guides`, `points`, `sections`, `braces` or `slots` stops a conduit.
+
 ## Fixtures
 
 A `fixtures` element stands one part of a kit, such as a lamp, a pylon or a bollard, again and
@@ -3319,6 +3413,7 @@ The Studio module adds one toolbar group, and each item is also an action in the
 | Tunnel | Draws the path of a [tunnel](#tunnels), or picks a road for it to carry and the stations it covers |
 | Culvert | Draws the path of a [culvert](#culverts) along the water. It picks no road |
 | Weir | Draws the path of a [weir](#weirs), between two waters or over a dam |
+| Conduit | Draws the path of a [conduit](#conduits), or picks a road for it to follow and the stations it covers |
 | Fixtures | Draws a line for [fixtures](#fixtures), or picks a bridge or a road to put them on, and the stations they span |
 | Kit | Opens the kit of the selected structure or fixtures. With none selected, it runs Studio's New kit |
 | Copy style | Surveys a built bridge, wall or tunnel into a kit and a type of the site, as [Copy style](#copy-style) says |
@@ -3716,11 +3811,12 @@ solve and that the solve gives the reason.
 and measures what they build, in [`tests/fixture_viaduct.py`](tests/fixture_viaduct.py) and as [the
 proof cases](tests/proof/README.md#solved-cases) say.
 
-`planTest` puts a road, a bridge, a tunnel, a wall, lamps and an earthwork on [one
+`planTest` puts a road, a bridge, a tunnel, a wall, lamps, a sewer and an earthwork on [one
 site](tests/proof/README.md#everything-on-one-site), solves them in one run and builds the plan. In
 the built blocks it checks that the road is unbroken and clear, through the bore too, that the space
 a formation asks to have cleared holds only its element's blocks and the road's, that every lamp
-stands and that the earthwork's bank is behind the wall, in
+stands, that the earthwork's bank is behind the wall and that the sewer can be walked from one shaft
+to the other under the road, in
 [`tests/fixture_everything.py`](tests/fixture_everything.py).
 
 `planTest` builds the designs of the [gate of the walls](#live-gates) in the simulated world, in

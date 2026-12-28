@@ -181,7 +181,7 @@ final class TunnelRows {
   /// The cells beside the clear space, other than out of a mouth, that hold no block of the tunnel
   /// and none of the carried deck and are not over the road past an end, and the floor of a pass of
   /// the line that another pass has run into.
-  private static List<Position> open(CheckCells cells) {
+  static List<Position> open(CheckCells cells) {
     Set<Position> clear = clear(cells);
     Set<Position> road = pastTheEnds(cells);
     var open = new HashSet<Position>();
@@ -353,7 +353,7 @@ final class TunnelRows {
 
   /// The cells on top of the tunnel in the columns where too little ground is over them. A portal
   /// is no part of what the ground covers.
-  private static List<Position> thin(CheckCells cells) {
+  static List<Position> thin(CheckCells cells) {
     var tops = new HashMap<Position, Long>();
     var touched = new HashSet<>(cells.set().keySet());
     touched.removeIf(cells::portal);

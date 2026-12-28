@@ -14,6 +14,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.IntPredicate;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -55,6 +56,15 @@ final class TunnelSurvey {
   private final Map<Position, List<Long>> clear = new TreeMap<>(ORDER);
 
   private final Map<Position, Integer> stations;
+
+  /// The blocks of others that the structure takes as its own, such as those of a conduit that it
+  /// joins.
+  private Set<Position> accepted = Set.of();
+
+  private String advice = "";
+
+  /// The columns, at height 0, where no cover is measured.
+  private Predicate<Position> exempt = _ -> false;
 
   /// The cells of each column that the last solve asked an earthwork to keep empty.
   private Map<Position, Set<Long>> opened = Map.of();
@@ -159,6 +169,21 @@ final class TunnelSurvey {
   /// The station of the stretch that a column belongs to, counted from the first.
   int stationFromFirst(Position column) {
     return station(column) - line.first();
+  }
+
+  /// Leaves columns out of [#profile], as those of another's shaft that pass the tunnel.
+  void exempt(Predicate<Position> columns) {
+    exempt = columns;
+  }
+
+  /// Adds a sentence to the stop for a block that somebody built.
+  void advise(String sentence) {
+    advice = " " + sentence;
+  }
+
+  /// Tells which blocks of others stop nothing.
+  void accept(Set<Position> blocks) {
+    accepted = blocks;
   }
 
   /// Tells what the last solve asked an earthwork to keep empty.
@@ -267,7 +292,7 @@ final class TunnelSurvey {
   void requireUnbuilt(String subject, Iterable<Position> taken) {
     for (Position at : taken) {
       Optional<BlockState> there = context.block(at);
-      if (there.filter(state -> built(at, state)).isPresent()) {
+      if (!accepted.contains(at) && there.filter(state -> built(at, state)).isPresent()) {
         String block = there.orElseThrow().block();
         throw refuse(
             subject
@@ -279,7 +304,8 @@ final class TunnelSurvey {
                 + (VanillaTraits.logs().contains(block)
                     ? ""
                     : " Where it is ground on this site, list it in extra_natural of settings"
-                        + " earthworks."),
+                        + " earthworks.")
+                + advice,
             at);
       }
     }
@@ -357,6 +383,9 @@ final class TunnelSurvey {
     var under = new String[length];
     Arrays.fill(cover, Long.MAX_VALUE);
     for (Map.Entry<Position, long[]> column : columns.entrySet()) {
+      if (exempt.test(column.getKey())) {
+        continue;
+      }
       int station = station(column.getKey()) - line.first();
       var roof = new Position(column.getKey().x(), column.getValue()[1], column.getKey().z());
       Cover here = over(roof, least);

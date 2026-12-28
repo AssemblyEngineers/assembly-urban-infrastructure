@@ -85,13 +85,14 @@ the road. It does not say how many blocks are missing.
 ## Everything on one site
 
 The case `everything-together` has its designs in [`everything`](everything/), one file for each
-kind: a road, two structures that carry it, a wall, lamps and an earthwork that fits them all.
+kind: a road, two structures that carry it, a wall, lamps, a sewer that passes under the road and an
+earthwork that fits them all.
 `planTest` solves them with one `ae solve --stale`, plans them, builds the plan into the capture,
 solves and plans again, and looks at the built blocks, in
 [`fixture_everything.py`](../fixture_everything.py). A comment in a design says where it leaves the
 line of the case and why.
 
-To add the next kind, such as culverts, conduits, locks or weirs:
+To add the next kind, such as culverts, locks or weirs:
 
 1. Write its elements in a `.ae` file of their own there, and name each in `fits` of `grade.ae`. A
    `water_body` is declared and never solved, so the check counts it neither in the order of the

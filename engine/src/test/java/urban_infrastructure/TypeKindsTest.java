@@ -62,12 +62,23 @@ final class TypeKindsTest {
   void tunnelTypeIsAsItsTablesSayWithoutWhatOnlyABridgeHas() throws IOException {
     ElementKind kind = TypeKinds.tunnel();
 
-    assertKind(kind, "tunnel_type", table("Tunnel types"));
+    assertKind(kind, "tunnel_type", tunnelRows());
     assertFields(kind, "lining", table("Lining"));
     assertFields(kind, "guides", without(table("Guides"), "over"), "floor", "crown");
     assertFields(kind, "braces", without(table("Braces"), "clear_over_deck"));
     assertFields(kind, "sections", without(table("Sections"), "into_deck"));
     assertSharedRecords(kind);
+  }
+
+  /// The members of a tunnel type: those of its table, and before the records it shares with a
+  /// bridge those that only a conduit reads.
+  private static List<Row> tunnelRows() throws IOException {
+    var rows = new ArrayList<>(table("Tunnel types"));
+    List<String> own = List.of("section", "shaft_size", "shaft_cover", "ladder");
+    rows.addAll(
+        rows.stream().map(Row::name).toList().indexOf("guides"),
+        table("Conduit types").stream().filter(row -> own.contains(row.name())).toList());
+    return rows;
   }
 
   @Test

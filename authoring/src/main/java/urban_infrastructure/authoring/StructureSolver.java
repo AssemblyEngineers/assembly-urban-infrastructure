@@ -335,6 +335,7 @@ public final class StructureSolver implements Solver {
     ByteBuffer formation = formation(design, record, layout, lowered);
     var cells = new ArrayList<SolvedCell>(laid);
     changes.cells().forEach(cell -> cells.add(followers.guarded(cell)));
+    cells.addAll(design.taken(context));
     List<SolvedCell> open = withOpenWater(context, cells);
     if (design instanceof WeirStructure) {
       var path = new HashSet<Position>();
@@ -407,6 +408,7 @@ public final class StructureSolver implements Solver {
       }
     }
     // A cell that is empty already, as in a built bore, has no cell in the solved file.
+    design.taken(context).forEach(cell -> removed.add(cell.at()));
     for (Position at : design.emptied()) {
       var set = lowered.cells().get(at);
       if ((set == null || set.part().isEmpty()) && !context.carried().contains(at)) {
@@ -425,6 +427,7 @@ public final class StructureSolver implements Solver {
         .filter(at -> context.block(at).isPresent() && record.owns(at))
         .forEach(own::add);
     own.addAll(changes.cover());
+    own.addAll(design.shared());
     StructureDesign.DeckColumns deck = design.deckColumns(layout, lowered);
     return new CheckRequest(
         design.check(),
@@ -444,7 +447,8 @@ public final class StructureSolver implements Solver {
         Set.of(),
         deck.open(),
         design.bore(),
-        design.carriedGrounded());
+        design.carriedGrounded(),
+        design.conduit());
   }
 
   /// What the kind asks of an earthwork, with a claim on every cell the record holds.
@@ -452,7 +456,7 @@ public final class StructureSolver implements Solver {
       StructureDesign design, StructureRecord record, TypeLayout layout, Lowered lowered) {
     var formation = Formation.builder();
     design.claim(new StructureFormation(formation, record), layout, lowered);
-    record.claim(formation);
+    record.claim(formation, design.firstBlocks());
     var payload = new ByteArrayOutputStream();
     try {
       formation.writeTo(payload);

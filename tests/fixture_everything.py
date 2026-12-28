@@ -38,6 +38,9 @@ TUNNEL_X = range(PROOF.points["tunnel"][0][0], PROOF.points["tunnel"][1][0] + 1)
 CLEAR_OVER_ROAD, CLEAR_IN_TUNNEL = 4, 7
 # How many lamps each element stands, and what under them: a structure, or else the ground.
 LAMPS = {"deck_lamps": (8, "crossing"), "street_lamps": (4, None)}
+# The sewer under the road, as conduit.ae gives its path, and the hatches over its two shafts.
+SEWER_X, SEWER_FLOOR, SEWER_Z = 110, -8, (14, 50)
+HATCH = "minecraft:spruce_trapdoor"
 # The bank that the earthwork raises between the wall's returns, up to the wall's top.
 BANK = {(x, 16, z) for x in range(38, 63) for z in range(20, 23)}
 AIR = "minecraft:air"
@@ -173,6 +176,34 @@ def assert_lamps_stand(finished):
             assert under is None or below in finished.of(under), (name, foot)
 
 
+def assert_way_under_the_road(finished):
+    """A person climbs down a shaft of the sewer, walks under the road and climbs up the other. Only
+    air and the ladders are on the way, and only the sewer's own blocks lie against it."""
+    ends = [(SEWER_X, SEWER_FLOOR + 1, z) for z in SEWER_Z]
+    found, waiting = {ends[0]}, [ends[0]]
+    while waiting:
+        x, y, z = waiting.pop()
+        for at in ((x + 1, y, z), (x - 1, y, z), (x, y + 1, z), (x, y - 1, z), (x, y, z + 1),
+                   (x, y, z - 1)):
+            if at not in found and finished.block(at) in (AIR, "minecraft:ladder"):
+                assert at[1] < LINE_Y, ("open to the sky", at)
+                found.add(at)
+                waiting.append(at)
+    assert ends[1] in found, ("no way through", len(found))
+    faces = {(x + dx, y + dy, z + dz) for x, y, z in found
+             for dx, dy, dz in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))}
+    bare = sorted(faces - found - finished.of("sewer"))
+    assert not bare, ("not the sewer's", bare[:8])
+    for z in SEWER_Z:
+        hatches = [at for at in finished.of("sewer") if at[2] == z and finished.block(at) == HATCH]
+        assert len(hatches) == 1, (z, hatches)
+        x, top, _ = hatches[0]
+        rungs = [(x, y, z) for y in range(SEWER_FLOOR + 1, top)]
+        assert all(finished.block(at) == "minecraft:ladder" for at in rungs), (z, rungs)
+    # The road's own blocks lie over the passage where the two cross.
+    assert all(finished.block((SEWER_X, LINE_Y, z)) in ROAD_BLOCKS for z in ROAD_Z)
+
+
 def everything_on_one_site(runtime, target):
     ae = runtime / "ae"
     with private_site(target) as site, private_site(target) as again:
@@ -203,6 +234,7 @@ def everything_on_one_site(runtime, target):
         assert_free(finished, TUNNEL_X, CLEAR_IN_TUNNEL)
         assert_formations_clear(finished, site, sorted(set(reads) - {EARTHWORK}))
         assert_lamps_stand(finished)
+        assert_way_under_the_road(finished)
         assert BANK <= finished.of(EARTHWORK), sorted(BANK - finished.of(EARTHWORK))[:8]
     print("solved, planned and built every kind on one site")
 

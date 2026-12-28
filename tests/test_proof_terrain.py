@@ -1152,12 +1152,12 @@ class GroundTest(TerrainTest):
         self.assertTrue(first[0][0] < third[0][0] < first[1][0])
         self.assertTrue(third[0][2] < first[0][2] < third[1][2])
         # The third has its own roof, the first its own floor, and rock is left between them.
-        roof, floor = third[0][1] + size, first[0][1] - 1
+        roof, floor = third[0][1] + size + 1, first[0][1]
         self.assertGreaterEqual(floor - roof - 1, 1)
         for start, end in (first, second, third):
             for x in range(start[0], end[0] + 1):
                 for z in range(start[2], end[2] + 1):
-                    self.assertGreaterEqual(land.rock(x, z), start[1] + size + 2)
+                    self.assertGreaterEqual(land.rock(x, z), start[1] + size + 3)
         for x, y, z in points["shafts"]:
             self.assertEqual(y, land.surface(x, z))
 

@@ -1,0 +1,778 @@
+"""The conduit kind against the real runtime: the sewer network of the proof terrain, what a moved
+conduit leaves closed, the stops, and junctions of other shapes.
+
+Each case solves on ground of its own and looks at the finished world with a flood of its own,
+apart from the solver's: what can be walked from where, and whether any block of bare ground is
+left on the passage.
+"""
+
+import functools
+import re
+import shutil
+
+from fixture_ae import run
+from fixture_apply import apply
+from fixture_bridge import tree
+from fixture_capture import AIR, planned_cells
+from fixture_kits import with_hand_built
+from fixture_publication import private_site
+from fixture_tunnels import Ground, block, differences, earthwork
+from proof import terrain
+
+USES = ("earthworks", "urban_infrastructure")
+# The floors of the sewer case: two conduits at FLOOR join, and the third passes under them.
+FLOOR, UNDER = -13, -21
+FIRST = ((8, FLOOR, 16), (56, FLOOR, 16))
+SECOND = ((32, FLOOR, 16), (32, FLOOR, 56))
+THIRD = ((48, UNDER, 4), (48, UNDER, 60))
+# What the ground of these cases is made of.
+BARE = {"minecraft:stone", "minecraft:dirt", "minecraft:grass_block"}
+PASSABLE = {"minecraft:air", "minecraft:ladder"}
+
+
+def conduit(name, path, *members):
+    points = ", ".join(f"[{x}, {y}, {z}]" for x, y, z in path)
+    body = "".join(f"  {member}\n" for member in (f"path = [{points}]", *members))
+    return f"conduit {name} {{\n{body}}}\n"
+
+
+def site(runtime, directory, shape=terrain.sewers):
+    return Ground(runtime, directory, shape, chunks=(4, 4), top=15, uses=USES)
+
+
+def drop(ground, name):
+    """Takes a conduit out of the design, with what was saved for it."""
+    (ground.site / (name + ".ae")).unlink()
+    for saved in (ground.site / "data/solved").glob(name + ".*"):
+        saved.unlink()
+    shutil.rmtree(ground.site / "data/stores/urban_infrastructure" / name)
+
+
+def write(ground, **designs):
+    for name, design in designs.items():
+        ground.write(design, name + ".ae")
+
+
+def finished(ground, cells):
+    """The block at each position once the plan's cells are built."""
+    world = ground.now()
+    world.update({at: to for at, (_, to) in cells.items()})
+    return lambda at: world.get(at, AIR)["block"]
+
+
+def sides(at):
+    x, y, z = at
+    return ((x - 1, y, z), (x + 1, y, z), (x, y - 1, z), (x, y + 1, z), (x, y, z - 1),
+            (x, y, z + 1))
+
+
+def walk(blocks, start):
+    """Every passable block under the ground that can be reached from `start` through faces."""
+    assert blocks(start) in PASSABLE, (start, blocks(start))
+    found, waiting = {start}, [start]
+    while waiting:
+        for at in sides(waiting.pop()):
+            if at not in found and at[1] < 0 and blocks(at) in PASSABLE:
+                found.add(at)
+                waiting.append(at)
+    return found
+
+
+def bare(cells, blocks, passage):
+    """The blocks of bare ground that a passage has on its faces and the plan did not lay."""
+    return sorted(
+        at
+        for inside in passage
+        for at in sides(inside)
+        if at not in cells and blocks(at) in BARE)
+
+
+def over(at, up=1):
+    return (at[0], at[1] + up, at[2])
+
+
+COMPASS = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
+
+
+def ladders(ground, cells):
+    """Each hatch of a plan that has a ladder under it, with the way its ladder faces and the
+    quarter turns from that to the way the hatch faces. Every rung hangs on a block, and the lowest
+    is within a step of the floor."""
+    world = ground.now()
+    world.update({at: to for at, (_, to) in cells.items()})
+
+    def state(at):
+        return world.get(at, AIR)
+
+    found = {}
+    for hatch in sorted(at for at in cells if state(at)["block"] == "minecraft:spruce_trapdoor"):
+        rung = over(hatch, -1)
+        if state(rung)["block"] != "minecraft:ladder":
+            continue
+        facing = state(rung)["properties"]["facing"]
+        while state(rung)["block"] == "minecraft:ladder":
+            assert state(rung)["properties"]["facing"] == facing, (hatch, rung)
+            dx, dz = COMPASS[facing]
+            behind = (rung[0] - dx, rung[1], rung[2] - dz)
+            assert state(behind)["block"] not in PASSABLE, ("hangs on nothing", hatch, rung, behind)
+            rung = over(rung, -1)
+        assert state(rung)["block"] not in PASSABLE, ("no floor under the ladder", hatch, rung)
+        turn = list(COMPASS).index(state(hatch)["properties"]["facing"])
+        found[hatch] = (facing, (turn - list(COMPASS).index(facing)) % 4)
+    return found
+
+
+def sewer_network(ae_runtime, target):
+    """The proof case: two conduits join, a third clears them, and the shafts reach the ground."""
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory)
+        write(
+            ground,
+            first=conduit("first", FIRST, "shafts = [0, 48]"),
+            second=conduit("second", SECOND, "shafts = [40]"),
+            third=conduit("third", THIRD, "shafts = [0, 56]"))
+        summaries = ground.accept()
+        assert sorted(summaries) == ["first", "second", "third"], summaries
+        assert "meets second" in summaries["first"], summaries
+        assert "meets" not in summaries["third"], summaries
+        cells = ground.plan()
+        blocks = finished(ground, cells)
+
+        start = over(FIRST[0])
+        passage = walk(blocks, start)
+        assert over(FIRST[1]) in passage and over(SECOND[1]) in passage, len(passage)
+        other = walk(blocks, over(THIRD[0]))
+        assert over(THIRD[1]) in other and not passage & other, len(passage & other)
+        assert bare(cells, blocks, passage | other) == []
+
+        # Each shaft ends under a hatch level with the ground, with a ladder up its whole height.
+        hatches = sorted(at for at in cells if blocks(at) == "minecraft:spruce_trapdoor")
+        assert len(hatches) == 5 and {at[1] for at in hatches} == {0}, hatches
+        climbed = ladders(ground, cells)
+        assert sorted(climbed) == hatches, (climbed, hatches)
+        # The lines run east and south, and the ladders and hatches are turned with them.
+        assert len({facing for facing, _ in climbed.values()}) == 2, climbed
+        assert len({turn for _, turn in climbed.values()}) == 1, climbed
+
+        # Built, one more stale run has nothing to change.
+        ground.build()
+        ground.accept()
+        assert ground.build(notices=("AE5007",)) == {}
+        assert ground.accept() == {}
+    print("solved and planned the sewer network")
+
+
+def a_conduit_moved_away(ae_runtime, target):
+    """Both ends close once the branch no longer meets the main."""
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory)
+        write(ground, first=conduit("first", FIRST), second=conduit("second", SECOND))
+        ground.accept()
+        blocks = finished(ground, ground.plan())
+        assert over(SECOND[1]) in walk(blocks, over(FIRST[0]))
+
+        apart = ((32, FLOOR, 24), SECOND[1])
+        write(ground, second=conduit("second", apart))
+        summaries = ground.accept()
+        assert sorted(summaries) == ["first", "second"], summaries
+        cells = ground.plan()
+        blocks = finished(ground, cells)
+        main, branch = walk(blocks, over(FIRST[0])), walk(blocks, over(apart[1]))
+        assert not main & branch, sorted(main & branch)[:8]
+        assert bare(cells, blocks, main | branch) == []
+    print("closed both ends of a junction whose branch moved away")
+
+
+def stops_of_a_design(ae_runtime, target):
+    """A drain that rises, two that run into each other on a climb, a shaft with no wall for its
+    ladder, a crossing without a layer and a drain under its host stop with the place."""
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory)
+        rising = ((8, FLOOR, 16), (20, FLOOR, 16), (26, FLOOR + 1, 16), (40, FLOOR + 1, 16))
+        ground.stops(
+            conduit("first", rising, "drain = yes"),
+            "The drain first rises at station", name="first.ae")
+
+        write(ground, first=conduit("first", FIRST))
+        climbing = ((20, FLOOR, 16), (50, FLOOR - 5, 16))
+        ground.stops(
+            conduit("second", climbing), "The conduits first and second run into each other on",
+            "give one the other's grade", name="second.ae")
+        ground.stops(
+            conduit("second", SECOND, "shafts = [0]"), "a ladder there would not reach",
+            "is station 2", name="second.ae")
+        (ground.site / "second.ae").unlink()
+
+        low = tuple((x, FLOOR - 3, z) for x, _, z in THIRD)
+        write(ground, first=conduit("first", FIRST))
+        stop = ground.stops(
+            conduit("third", low), "crosses the conduit", "with no layer", "to join it",
+            name="third.ae")
+        # Both pieces of advice hold: by the first the two pass, and by the second they join.
+        ways = re.search(
+            r"(Raise|Lower) (first|third) by (\d+) .* or (raise|lower) it by (\d+) ", stop["reason"])
+        assert ways, stop["reason"]
+        name = ways.group(2)
+        path = {"first": FIRST, "third": low}[name]
+        for way, count, meets in (ways.group(1, 3) + (False,), ways.group(4, 5) + (True,)):
+            step = int(count) * (1 if way.lower() == "raise" else -1)
+            moved = tuple((x, y + step, z) for x, y, z in path)
+            write(ground, **{"first": conduit("first", FIRST), "third": conduit("third", low),
+                             name: conduit(name, moved)})
+            summaries = ground.accept()
+            assert ("meets" in summaries["first"]) == meets, (name, way, count, summaries)
+        write(ground, first=conduit("first", FIRST))
+        drop(ground, "third")
+
+        below = tuple((x, FLOOR - 1, z) for x, _, z in SECOND)
+        ground.stops(
+            conduit("second", below, "drain = yes"), "The drain second meets the conduit first",
+            "water does not run up", name="second.ae")
+    print("stopped for a rising drain, a climb, a ladder, a crossing and a drain under its main")
+
+
+def a_crossing_with_ground_between(ae_runtime, target):
+    """One block of ground between two linings is a layer."""
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory)
+        low = tuple((x, FLOOR - 6, z) for x, _, z in THIRD)
+        write(ground, first=conduit("first", FIRST), third=conduit("third", low))
+        ground.accept()
+        cells = ground.plan()
+        blocks = finished(ground, cells)
+        assert blocks((48, FLOOR - 1, 16)) == "minecraft:stone", blocks((48, FLOOR - 1, 16))
+        assert not walk(blocks, over(FIRST[0])) & walk(blocks, over(low[0]))
+    print("crossed with a block of ground between")
+
+
+MODERN = 'kit = "urban_infrastructure:kits/modern_concrete.aekit"'
+
+# Networks with junctions of other shapes. The ends of each conduit of one have to be one passage.
+SHAPES = {
+    "slant": {
+        "first": (((8, FLOOR, 8), (48, FLOOR, 48)), ()),
+        "second": (((28, FLOOR, 28), (52, FLOOR, 8)), ()),
+    },
+    "bend": {
+        "first": (
+            ((8, FLOOR, 16), (32, FLOOR, 16), (32, FLOOR, 48)), ("radius = [6]", MODERN)),
+        "second": (((30, FLOOR, 18), (56, FLOOR, 18)), (MODERN,)),
+    },
+    "climb around a bend": {
+        "first": (
+            ((8, FLOOR, 16), (32, FLOOR + 3, 16), (32, FLOOR + 6, 48)), ("radius = [8]",)),
+        "second": (((32, FLOOR + 6, 48), (56, FLOOR + 6, 48)), ()),
+    },
+    "shaft and cap": {
+        "first": (((8, FLOOR, 16), (40, FLOOR, 16)), ("shafts = [16]",)),
+        "second": (((24, FLOOR, 16), (24, FLOOR, 48)), ()),
+        "third": (((42, FLOOR, 16), (56, FLOOR, 16)), ()),
+    },
+    "step": {
+        "first": (((8, FLOOR, 16), (56, FLOOR, 16)), ()),
+        "second": (((32, FLOOR + 1, 18), (32, FLOOR + 1, 30), (32, FLOOR + 4, 48)), ()),
+    },
+    "drains": {
+        "first": (((8, FLOOR, 16), (24, FLOOR, 16), (48, FLOOR - 4, 16)), ("type = std_drain",)),
+        "second": (((12, FLOOR, 40), (12, FLOOR, 16)), ("type = std_drain", "drain = yes")),
+    },
+}
+
+
+def a_junction_of_another_shape(shape, ae_runtime, target):
+    """Every conduit of the shape is one passage with the others, lined all round."""
+    designs = SHAPES[shape]
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory)
+        write(
+            ground,
+            **{name: conduit(name, path, *members) for name, (path, members) in designs.items()})
+        assert sorted(ground.accept()) == sorted(designs)
+        cells = ground.plan()
+        blocks = finished(ground, cells)
+        passage = walk(blocks, over(designs["first"][0][0]))
+        for name, (path, _) in designs.items():
+            for point in (path[0], path[-1]):
+                assert over(point) in passage, (shape, name, point)
+        assert bare(cells, blocks, passage) == [], shape
+        ladders(ground, cells)
+        ground.build()
+        ground.accept()
+        assert ground.build() == {}
+    print("joined conduits on", shape)
+
+
+# What stands over the first shaft of a line, the members that the conduit then has and what the
+# stop says. A shaft one block wide stands against the right wall, which for a line to the east is
+# the side of the higher z.
+OVER_A_SHAFT = {
+    "a house": (
+        {(8, y, 17): block("oak_planks") for y in (1, 2)}, (), ("would come up in", "oak_planks")),
+    "a road": (
+        {(x, 0, z): block("gray_concrete") for x in range(6, 11) for z in range(14, 20)},
+        (), ("would come up in", "gray_concrete")),
+    "water": ({(8, 1, 17): block("water", level="0")}, (), ("water",)),
+    "a keep box": ({}, ("keep = [{ box = { min = [8, -4, 17] max = [8, -4, 17] } }]",), ("keep",)),
+}
+
+
+def a_shaft_that_cannot_come_up(what, ae_runtime, target):
+    """Something built, water or a keep box over a shaft stops the solve and says what."""
+    blocks, members, words = OVER_A_SHAFT[what]
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory)
+        if blocks:
+            ground.place(blocks)
+        ground.stops(
+            conduit("first", FIRST, "shafts = [0]", *members), *words, name="first.ae")
+    print("stopped for", what, "over a shaft")
+
+
+def a_shaft_under_a_tree(ae_runtime, target):
+    """A tree on a shaft is felled whole, and its cover lies on the ground that was there."""
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory)
+        trees = tree(8, 17, 0, 6)
+        ground.place({at: block(name) for at, name in trees.items()})
+        write(ground, first=conduit("first", FIRST, "shafts = [0]"))
+        ground.accept()
+        cells = ground.plan()
+        blocks = finished(ground, cells)
+        left = sorted(at for at in trees if blocks(at) != "minecraft:air")
+        assert left == [], ("the tree is felled", len(left), left[:6])
+        assert blocks((8, 0, 17)) == "minecraft:spruce_trapdoor", blocks((8, 0, 17))
+    print("felled a tree over a shaft")
+
+
+def kind(name, *members):
+    body = "".join(f"  {member}\n" for member in members)
+    return f"tunnel_type {name} {{\n{body}}}\n"
+
+
+LAYERS = ("lining = [{ part = invert where = floor }, { part = lining where = walls },"
+          " { part = lining where = roof }]")
+THICK = LAYERS.replace(" }]", " }, { part = lining where = walls }]")
+# Types and members that a conduit cannot be built from, each with words of its stop.
+BAD_MEMBERS = (
+    ((kind("odd", LAYERS),), ("type = odd",), "has no clear_width"),
+    ((), ("clear_width = 70",), "takes 1 to 65"),
+    ((kind("odd", "clear_width = 3", "lining = [{ part = lining where = walls }]"),),
+     ("type = odd",), "do not cover all four sides"),
+    ((), ("shafts = [99]",), "names station 99"),
+    ((), ("min_cover = 1",), "takes 2 to 384"),
+    ((kind("odd", "clear_width = 3", LAYERS, "guides = [{ name = g }]"),), ("type = odd",),
+     "guides"),
+    ((kind("odd", "clear_width = 5", "clear_height = 3", LAYERS, "section = conduit"),),
+     ("type = odd",), "does not fit the conduit"),
+    # A second layer on the walls, which the section does not draw.
+    ((kind("odd", "clear_width = 3", "clear_height = 3", THICK, "section = conduit"),),
+     ("type = odd",), "does not fit the conduit"),
+    ((kind("odd", "clear_width = 3", "clear_height = 3", LAYERS, "ladder = no_such_part"),),
+     ("type = odd", "shafts = [0]"), "has no part no_such_part"),
+    ((kind("odd", "clear_width = 3", "clear_height = 3", "method = covered", LAYERS),),
+     ("type = odd", "shafts = [8]"), "covered stretch"),
+    ((), ("min_cover = 12",), "of ground over its lining"),
+)
+
+
+def stops_of_members(ae_runtime, target):
+    """Each member or type that cannot be built from stops the solve with its own sentence."""
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory)
+        for types, members, words in BAD_MEMBERS:
+            ground.stops(
+                "".join(types) + conduit("first", FIRST, *members), words, name="first.ae")
+
+        write(ground, second=conduit("second", SECOND, "clear_width = 70"))
+        ground.stops(
+            conduit("first", FIRST), "has to know where the conduit second runs",
+            "takes 1 to 65", name="first.ae")
+
+        (ground.site / "second.ae").unlink()
+        # One that leaves the site stops itself alone.
+        edge = ((8, FLOOR, 0), (56, FLOOR, 0))
+        ground.stops(conduit("second", edge), "which leaves the site", name="second.ae")
+        ran = run(ground.ae, ground.site, "solve", "--stale", *ground.inputs, expect=1)
+        assert [event["element"] for event in ran if event["event"] == "job"][-1] == "second", ran
+
+        (ground.site / "second.ae").unlink()
+        low = tuple((x, UNDER, z) for x, _, z in THIRD)
+        write(ground, first=conduit("first", FIRST))
+        ground.stops(
+            conduit("third", low, "shafts = [12]"),
+            "A shaft of the conduit third runs into the conduit first", name="third.ae")
+    print("stopped for", len(BAD_MEMBERS) + 3, "things a conduit cannot be built from")
+
+
+def hollowed(xs, ys, zs, content=AIR):
+    """The ground of the sewer case with a box of something else in it."""
+    def shape(land):
+        terrain.sewers(land)
+        land.fill(xs, ys, zs, content)
+
+    return shape
+
+
+# What lies on the line or beside it, and is no reason to stop.
+IN_THE_WAY = {
+    "a cave": hollowed((28, 34), (-15, -7), (12, 21)),
+    "water beside the line": hollowed((28, 34), (-12, -11), (11, 13), block("water", level="0")),
+    "sand above": hollowed((28, 34), (-8, -5), (14, 18), block("sand")),
+}
+
+
+def something_in_the_way(what, ae_runtime, target):
+    """The conduit goes through, and its passage stays closed to what was there."""
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory, IN_THE_WAY[what])
+        write(ground, first=conduit("first", FIRST))
+        ground.accept()
+        cells = ground.plan()
+        blocks = finished(ground, cells)
+        passage = walk(blocks, over(FIRST[0]))
+        assert over(FIRST[1]) in passage, what
+        assert {z for _, _, z in passage} == {15, 16, 17}, (what, {z for _, _, z in passage})
+        assert bare(cells, blocks, passage) == [], what
+    print("went through", what)
+
+
+def a_long_cave_stops(ae_runtime, target):
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory, hollowed((10, 52), (-15, -7), (12, 21)))
+        ground.stops(conduit("first", FIRST), "runs through a void", name="first.ae")
+    print("stopped for a void longer than max_void")
+
+
+def cliff(land):
+    land.ground(lambda x, z: 0 if x < 40 else -20)
+
+
+def hillside(land):
+    land.ground(lambda x, z: min(0, 24 - x))
+
+
+# Ground that a line along x comes out of, with the end of the line there.
+OUT_OF = {"a cut": (cliff, 39), "a hillside": (hillside, 40)}
+
+
+def an_end_in_the_open(what, ae_runtime, target):
+    """An end that comes out into the air stays open, and the one in the ground is capped."""
+    shape, last = OUT_OF[what]
+    path = ((8, FLOOR, 16), (last, FLOOR, 16))
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory, shape)
+        write(ground, first=conduit("first", path))
+        summary = ground.accept()["first"]
+        assert "Ends open into the air: 1." in summary, summary
+        cells = ground.plan()
+        blocks = finished(ground, cells)
+        outside = [(last + 1, FLOOR + up, z) for up in (1, 2, 3) for z in (15, 16, 17)]
+        assert all(blocks(at) == "minecraft:air" for at in outside), what
+        capped = [(path[0][0] - 1, FLOOR + up, z) for up in (1, 2, 3) for z in (15, 16, 17)]
+        assert all(at in cells and blocks(at) not in PASSABLE for at in capped), what
+    print("left the end open where it comes out of", what)
+
+
+# Networks in which a shaft of one conduit stands over or beside another.
+BESIDE_A_SHAFT = {
+    "a drain that leaves a main at its shaft": {
+        "first": (FIRST, ("shafts = [24]",)),
+        "second": (SECOND, ("type = std_drain", "shafts = [0]")),
+    },
+    "a main that a drain of the earlier name leaves": {
+        "second": (FIRST, ("shafts = [24]",)),
+        "first": (SECOND, ("type = std_drain", "shafts = [1]")),
+    },
+    "a shaft over a crossing": {
+        "first": (FIRST, ("shafts = [40]",)),
+        "third": (tuple((x, FLOOR - 6, z) for x, _, z in THIRD), ()),
+    },
+    "two drains side by side": {
+        "first": (((8, FLOOR, 16), (40, FLOOR, 16)), ("type = std_drain", "shafts = [8]")),
+        "second": (((8, FLOOR, 18), (40, FLOOR, 18)), ("type = std_drain", "shafts = [8]")),
+    },
+    "a drain beside the shaft of a deeper main": {
+        "first": (tuple((x, UNDER, z) for x, _, z in FIRST), ("shafts = [24]",)),
+        "second": (((8, FLOOR, 19), (56, FLOOR, 19)), ("type = std_drain",)),
+    },
+}
+
+
+def a_network_with_a_shaft(beside, ae_runtime, target):
+    """It solves and plans, and once built one more stale run has nothing to change."""
+    designs = BESIDE_A_SHAFT[beside]
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory)
+        write(
+            ground,
+            **{name: conduit(name, path, *members) for name, (path, members) in designs.items()})
+        assert sorted(ground.accept()) == sorted(designs)
+        cells = ground.plan()
+        ladders(ground, cells)
+        ground.build()
+        ground.accept()
+        assert ground.build(notices=("AE5007",)) == {}
+        assert ground.accept() == {}
+    print("solved, built and solved again", beside)
+
+
+def open_field(land):
+    land.ground(lambda x, z: 0)
+
+
+def shallow_field(land):
+    """A field with a low stretch that leaves one block over a conduit, and then a drop."""
+    land.ground(lambda x, z: 0 if x < 30 else -8 if x < 50 else -20)
+
+
+def cover_of_an_open_end(ae_runtime, target):
+    """A conduit on open ground is not under it, and an open end frees at most 16 stations."""
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory, open_field)
+        ground.stops(
+            conduit("first", ((8, 0, 16), (28, 0, 16))), "isn't under the ground",
+            "The ends at stations 0 and 20 open into the air", "the most is 0 blocks", name="first.ae")
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory, shallow_field)
+        ground.stops(
+            conduit("first", ((8, FLOOR, 16), (49, FLOOR, 16))),
+            "1 block of ground over its lining at station 22",
+            "The end at station 41 opens into the air, which frees at most 16 stations", name="first.ae")
+    print("stopped a conduit on the ground and one that stays shallow past its open end")
+
+
+def under_a_covered_tunnel(ae_runtime, target):
+    """A network passes under a box that is built already, and what would take a block of the box
+    stops, though the Engine knows which element built it."""
+    tunnel = ("tunnel tube {\n  path = [[8, -10, 32], [56, -10, 32]]\n  clear_width = 5\n"
+              "  type = std_covered\n}\n")
+    low = {name: tuple((x, -24, z) for x, _, z in path)
+           for name, path in (("first", FIRST), ("second", SECOND))}
+    with private_site(target) as directory:
+        ground = Applied(
+            ae_runtime, directory, terrain.sewers, chunks=(4, 4), top=15, uses=USES)
+        ground.write(tunnel)
+        ground.accept()
+        ground.build_applied()
+
+        ground.stops(
+            conduit("second", ((40, -10, 20), (40, -10, 44))), "which somebody built",
+            name="second.ae")
+        # The fourth station of the branch is past the junction, and station 16 is under the box.
+        ground.stops(
+            conduit("second", low["second"], "shafts = [16]"), "which somebody built",
+            name="second.ae")
+        write(ground, first=conduit("first", low["first"]),
+              second=conduit("second", low["second"], "shafts = [40]"))
+        ground.accept()
+        cells = ground.plan(notices=("AE5007",))
+        blocks = finished(ground, cells)
+        passage = walk(blocks, over(low["first"][0]))
+        assert over(low["second"][1]) in passage
+        assert bare(cells, blocks, passage) == []
+    print("passed a network under a covered tunnel that was built")
+
+
+class Applied(Ground):
+    """A site whose plans are applied, so that the Engine knows which element built each block."""
+
+    def build_applied(self):
+        event = run(self.ae, self.site, "plan", *self.inputs)[-1]
+        findings = [one for one in event["findings"] if one["code"] != "AE5007"]
+        assert event["event"] == "finished" and findings == [], event
+        cells = {
+            tuple(cell["at"]): cell.get("to", AIR)
+            for cell in planned_cells(self.site / event["path"])
+            if cell["kind"] in ("write", "clear")}
+        if cells:
+            apply(self, event["plan_id"])
+            self.inputs = with_hand_built(self.site, self.inputs, cells)
+        return cells
+
+    def settle(self):
+        """Solve and build what is stale, after which one more run has nothing to change."""
+        self.accept()
+        built = self.build_applied()
+        self.accept()
+        again = self.build_applied()
+        assert again == {}, ("still changing", len(again), sorted(again)[:8])
+        assert self.accept() == {}
+        return built
+
+
+def a_pair_parted_under_an_earthwork(main, branch, ae_runtime, target):
+    """An earthwork fits both of a joined pair. One moves away and back, and each claim on a cell
+    that the other had cut names the ground that was there, so the earthwork goes on. A third then
+    joins one of them that is built."""
+    ways = (((32, FLOOR, 26), SECOND[1]), SECOND, ((40, FLOOR, 16), (40, FLOOR, 56)), SECOND)
+
+    def designs(path):
+        return {main: conduit(main, FIRST), branch: conduit(branch, path)}
+
+    def graded(*fits):
+        return earthwork(low=(0, -40, 0), high=(63, 30, 63), fits=fits)
+
+    with private_site(target) as directory:
+        ground = Applied(
+            ae_runtime, directory, open_field, chunks=(4, 4), top=40, uses=USES)
+        write(ground, **designs(SECOND), grade=graded(main, branch))
+        ground.settle()
+        for path in ways:
+            write(ground, **{branch: conduit(branch, path)})
+            ground.settle()
+            blocks = finished(ground, {})
+            joined = over(path[1]) in walk(blocks, over(FIRST[0]))
+            assert joined == (path[0][2] <= FIRST[0][2]), (path, joined)
+
+        # A conduit that joins one that is built has no record of its own to go by yet.
+        late = ((16, FLOOR, 4), (16, FLOOR, 16))
+        write(ground, late=conduit("late", late), grade=graded(main, branch, "late"))
+        ground.settle()
+        assert over(late[0]) in walk(finished(ground, {}), over(FIRST[0]))
+    print("parted and joined again under an earthwork, with", main, "as the main")
+
+
+def one_laid_where_another_moved_away(gone, new, ae_runtime, target):
+    """A conduit that was never solved crosses air that another left in the same change. It cannot
+    read what stood there, and an earthwork that fits both still gets its claims to agree. In the
+    other's own place it runs through a void until the move is built."""
+    old = ((8, FLOOR, 16), (56, FLOOR, 16))
+    away = ((8, FLOOR, 40), (56, FLOOR, 40))
+    across = ((32, FLOOR, 4), (32, FLOOR, 28))
+
+    def change(ground, **paths):
+        write(ground, **{name: conduit(name, path) for name, path in paths.items()},
+              grade=earthwork(low=(0, -40, 0), high=(63, 30, 63), fits=tuple(paths)))
+
+    def walked(ground, path):
+        return over(path[1]) in walk(finished(ground, {}), over(path[0]))
+
+    for path in (across, old):
+        with private_site(target) as directory:
+            ground = Applied(
+                ae_runtime, directory, open_field, chunks=(4, 4), top=40, uses=USES)
+            change(ground, **{gone: old})
+            ground.settle()
+            if path == old:
+                change(ground, **{gone: away, new: old})
+                ground.stops(conduit(new, old), "runs through a void", name=new + ".ae")
+                (ground.site / (new + ".ae")).unlink()
+                change(ground, **{gone: away})
+                ground.settle()
+            change(ground, **{gone: away, new: path})
+            ground.settle()
+            assert walked(ground, path) and walked(ground, away), path
+    print("laid", new, "where", gone, "had moved away, under an earthwork")
+
+
+def a_network_built_and_moved(main, branch, ae_runtime, target):
+    """The sewers are built, one conduit moves away and back, and then one is deleted. The names
+    say which of the two owns the blocks that both would take."""
+    apart = ((32, FLOOR, 24), SECOND[1])
+
+    def designs(start):
+        return {
+            main: conduit(main, FIRST, "shafts = [0]"),
+            branch: conduit(branch, (start, SECOND[1])),
+            "third": conduit("third", THIRD, "shafts = [0]"),
+        }
+
+    with private_site(target) as directory:
+        ground = Applied(
+            ae_runtime, directory, terrain.sewers, chunks=(4, 4), top=15, uses=USES)
+        write(ground, **designs(SECOND[0]))
+        ground.settle()
+        joined = ground.now()
+        assert over(SECOND[1]) in walk(finished(ground, {}), over(FIRST[0]))
+
+        write(ground, **designs(apart[0]))
+        ground.settle()
+        blocks = finished(ground, {})
+        assert not walk(blocks, over(FIRST[0])) & walk(blocks, over(apart[1]))
+        with private_site(target) as other:
+            alone = site(ae_runtime, other)
+            write(alone, **designs(apart[0]))
+            alone.accept()
+            alone.build()
+            left = differences(alone.now(), ground.now())
+            assert left == [], ("as if built apart", len(left), left[:12])
+
+        write(ground, **designs(SECOND[0]))
+        ground.settle()
+        left = differences(joined, ground.now())
+        assert left == [], ("moved back", len(left), left[:12])
+
+        # The one whose name comes first built the blocks of the junction.
+        gone, stays = sorted((main, branch))
+        drop(ground, gone)
+        ground.stops(
+            designs(SECOND[0])[stays], "which somebody built", "take the blocks away",
+            name=stays + ".ae")
+    print("built, moved, moved back and deleted a network with", main, "over", branch)
+
+
+def a_wide_shaft(width, size, ae_runtime, target):
+    """A shaft against one wall reaches past the other, and is closed underneath there."""
+    wide = kind(
+        "wide", f"clear_width = {width}", "clear_height = 3", f"shaft_size = {size}",
+        "ladder = rungs", LAYERS)
+    with private_site(target) as directory:
+        ground = site(ae_runtime, directory)
+        write(ground, first=wide + conduit("first", FIRST, "type = wide", "shafts = [24]"))
+        ground.accept()
+        cells = ground.plan()
+        blocks = finished(ground, cells)
+        passage = walk(blocks, over(FIRST[0]))
+        assert over(FIRST[1]) in passage, len(passage)
+        assert bare(cells, blocks, passage) == []
+        assert len(ladders(ground, cells)) == 1
+        ground.build()
+        ground.accept()
+        assert ground.build(notices=("AE5007",)) == {}
+    print("closed a shaft", size, "wide over a passage", width, "wide")
+
+
+def a_shaft_beside_a_built_junction(main, branch, ae_runtime, target):
+    """A branch with a shaft two stations from a main that is built solves again, although a rung
+    stands where the main's lining was."""
+    line = ((8, FLOOR, 16), (50, FLOOR, 16))
+    off = ((30, FLOOR, 16), (30, FLOOR, 48))
+    with private_site(target) as directory:
+        ground = Applied(
+            ae_runtime, directory, terrain.sewers, chunks=(4, 4), top=15, uses=USES)
+        write(ground, **{main: conduit(main, line)})
+        ground.settle()
+        write(ground, **{branch: conduit(branch, off, "shafts = [2]")})
+        ground.settle()
+        blocks = finished(ground, {})
+        assert over(off[1]) in walk(blocks, over(line[0]))
+        assert blocks((29, FLOOR + 1, 18)) == "minecraft:ladder", blocks((29, FLOOR + 1, 18))
+    print("solved a shaft of", branch, "beside its junction with", main)
+
+
+CONDUIT_CHECKS = (
+    sewer_network,
+    a_conduit_moved_away,
+    functools.partial(a_network_built_and_moved, "first", "second"),
+    functools.partial(a_network_built_and_moved, "second", "first"),
+    functools.partial(a_pair_parted_under_an_earthwork, "first", "second"),
+    functools.partial(a_pair_parted_under_an_earthwork, "second", "first"),
+    functools.partial(one_laid_where_another_moved_away, "a", "m"),
+    functools.partial(one_laid_where_another_moved_away, "b", "a"),
+    functools.partial(a_shaft_beside_a_built_junction, "first", "second"),
+    functools.partial(a_shaft_beside_a_built_junction, "second", "first"),
+    functools.partial(a_wide_shaft, "3", "5"),
+    functools.partial(a_wide_shaft, "1", "3"),
+    stops_of_a_design,
+    stops_of_members,
+    a_long_cave_stops,
+    a_shaft_under_a_tree,
+    *(functools.partial(an_end_in_the_open, what) for what in OUT_OF),
+    under_a_covered_tunnel,
+    a_crossing_with_ground_between,
+    cover_of_an_open_end,
+    *(functools.partial(a_network_with_a_shaft, beside) for beside in BESIDE_A_SHAFT),
+    *(functools.partial(something_in_the_way, what) for what in IN_THE_WAY),
+    *(functools.partial(a_junction_of_another_shape, shape) for shape in SHAPES),
+    *(functools.partial(a_shaft_that_cannot_come_up, what) for what in OVER_A_SHAFT),
+)

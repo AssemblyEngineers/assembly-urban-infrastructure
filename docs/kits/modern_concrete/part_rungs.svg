@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="84" height="52" viewBox="0 0 84 52">
+<title>modern_concrete part_rungs</title>
+<g stroke-width="1" stroke-linejoin="round">
+<polygon fill="#9a7640" stroke="#5c4626" points="32,48 36,48 36,16 32,16"/>
+<polygon fill="#b0946a" stroke="#69583f" points="32,16 36,16 38,14 34,14"/>
+<polygon fill="#735830" stroke="#45341c" points="36,48 38,46 38,14 36,16"/>
+<polygon fill="#9a7640" stroke="#5c4626" points="42,38 46,38 46,6 42,6"/>
+<polygon fill="#b0946a" stroke="#69583f" points="42,6 46,6 48,4 44,4"/>
+<polygon fill="#735830" stroke="#45341c" points="46,38 48,36 48,4 46,6"/>
+<polygon fill="#9a7640" stroke="#5c4626" points="34,44 38,44 38,42 34,42"/>
+<polygon fill="#b0946a" stroke="#69583f" points="34,42 38,42 46,34 42,34"/>
+<polygon fill="#735830" stroke="#45341c" points="38,44 46,36 46,34 38,42"/>
+<polygon fill="#9a7640" stroke="#5c4626" points="34,36 38,36 38,34 34,34"/>
+<polygon fill="#b0946a" stroke="#69583f" points="34,34 38,34 46,26 42,26"/>
+<polygon fill="#735830" stroke="#45341c" points="38,36 46,28 46,26 38,34"/>
+<polygon fill="#9a7640" stroke="#5c4626" points="34,28 38,28 38,26 34,26"/>
+<polygon fill="#b0946a" stroke="#69583f" points="34,26 38,26 46,18 42,18"/>
+<polygon fill="#735830" stroke="#45341c" points="38,28 46,20 46,18 38,26"/>
+<polygon fill="#9a7640" stroke="#5c4626" points="34,20 38,20 38,18 34,18"/>
+<polygon fill="#b0946a" stroke="#69583f" points="34,18 38,18 46,10 42,10"/>
+<polygon fill="#735830" stroke="#45341c" points="38,20 46,12 46,10 38,18"/>
+<polygon fill="#96978f" stroke="#5a5a55" points="34,50 66,50 66,18 34,18"/>
+<polygon fill="#adada7" stroke="#676764" points="34,18 66,18 82,2 50,2"/>
+<polygon fill="#70716b" stroke="#434340" points="66,50 82,34 82,2 66,18"/>
+</g>
+</svg>

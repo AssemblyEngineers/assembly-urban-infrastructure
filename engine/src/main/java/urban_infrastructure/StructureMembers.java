@@ -126,6 +126,9 @@ public final class StructureMembers {
   /// The type of a tunnel that names none.
   public static final String TUNNEL_TYPE = "std_bored";
 
+  /// The type that a conduit without a `type` is.
+  public static final String CONDUIT_TYPE = "std_sewer";
+
   private StructureMembers() {}
 
   /// The declarations of every shared member that a design can write, with what an editor shows of
