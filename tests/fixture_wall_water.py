@@ -468,7 +468,30 @@ def the_gate_case_of_a_dammed_valley(runtime, target):
         assert_holds(case.now())
 
 
+def a_barrier_over_tall_grass_can_extend_into_flowing_water(runtime, target):
+    """The upper half of the grass was cleared, but the wall has no spillway to close."""
+
+    def plants(land):
+        for y, half in ((1, "lower"), (2, "upper")):
+            plant = {"block": "minecraft:tall_grass", "properties": {"half": half}}
+            land.fill((16, 16), (y, y), (16, 16), plant)
+        land.fill((16, 16), (1, 1), (24, 24), {"block": WATER, "properties": {"level": "3"}})
+
+    capture, box = shaped((3, 3), lambda x, z: 0, plants)
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, capture, box)
+        for end in (20, 27):
+            path = [(16, 0, 10), (16, 0, end)]
+            fence = wall("fence", path, "type = std_barrier", "top = line")
+            case.write("walls.ae", fence, ("fence",))
+            case.solve()
+            applied(case, CUTS)
+            assert case.now()[16, 2, 16] == AIR
+        assert case.now()[16, 1, 24]["block"] != WATER
+
+
 WALL_WATER_CHECKS = (
+    a_barrier_over_tall_grass_can_extend_into_flowing_water,
     a_lake_edged_by_a_quay,
     a_lake_that_ends_inside_the_quays_length,
     a_lake_drawn_over_a_quay_and_past_its_ends,

@@ -195,6 +195,8 @@ final class StructureRecord {
       showBuiltWhereEmptied(read, written, last);
     }
     if (wall) {
+      // Clearing the other half of a plant can also leave an air claim on a wall.
+      clearedNotch.removeIf(at -> givenUp(read, at));
       showAirWhereWaterRuns(clearedNotch);
       for (Position at : clearedNotch) {
         if (filled.containsKey(at)) {
@@ -1103,11 +1105,16 @@ final class StructureRecord {
       return Set.of();
     }
     var cells = new HashSet<Position>();
+    // Only a wall that sealed water could have left an opening for a spillway.
+    boolean dam = wall && last.claims().stream().anyMatch(Formation.Claim::sealing);
     for (Formation.Claim claim : last.claims()) {
       for (long y = claim.fromY(); y <= claim.toY(); y++) {
         var at = new Position(claim.x(), y, claim.z());
         originals.put(at, claim.original());
-        if (wall && claim.cleared() && !claim.original().block().equals(WATER.block())) {
+        if (dam
+            && claim.cleared()
+            && !claim.original().block().equals(WATER.block())
+            && !byItself(claim.original().block())) {
           clearedNotch.add(at);
         }
         // A passage already empty before the build gives no evidence of an unfinished plan.
@@ -1285,6 +1292,14 @@ final class StructureRecord {
   ///
   /// @throws earthworks.authoring.Refusal when the cell may not be written
   void write(Position at, BlockState state) {
+    if (clearedNotch.contains(at) && now(at).filter(StructureWater::source).isPresent()) {
+      throw new Refusal(
+              "The dam's opening has changed. A water source stands at "
+                  + StructureBlocks.told(at)
+                  + ". Remove the source before closing the opening.",
+              new Box(at, at))
+          .at(new StopSubject(problem.element().name(), StructureMembers.PATH.name()));
+    }
     if (!clearedNotch.isEmpty()
         && !originals.containsKey(at)
         && now(at).filter(StructureRecord::flows).isPresent()) {

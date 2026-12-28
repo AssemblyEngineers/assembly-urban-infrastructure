@@ -478,12 +478,26 @@ def a_dam_solved_before_and_after_its_weir(runtime, target):
         summaries = case.solve()
         assert "Blocks of dam still stand in the opening" in summaries["spill"], summaries
         applied(case, CUTS)
+
+        # Before any repeat solve the spillway has no write here. The dam still knows its opening.
+        at = (31, 5, 24)
+        ran = flooded(case.now(), gate.box)
+        assert at in ran and ran[at] > 0
+        running = {p: block("water", level=str(level)) for p, level in ran.items()}
+        wet = with_hand_built(site, case.inputs, running)
+        removed = both.replace("upper = pond\n", "upper = pond\n  remove = yes\n")
+        case.write("dam.ae", removed, ("dam", "spill"))
+        for put in (block("bricks"), SOURCE):
+            inputs = with_hand_built(site, wet, {at: put})
+            result = run(case.ae, site, "solve", "--stale", *inputs, expect=1)[-1]["result"]
+            assert result["outcome"] == "stopped" and not result["files"], result
+            assert result["report"]["stops"][0]["box"] == {"min": list(at), "max": list(at)}
+        case.write("dam.ae", both, ("dam", "spill"))
         case.solve()
         applied(case, CUTS)
         opened = case.now()
         assert opened[31, 5, 24]["block"] == "minecraft:air", opened[31, 5, 24]
 
-        removed = both.replace("upper = pond\n", "upper = pond\n  remove = yes\n")
         case.write("dam.ae", removed, ("dam", "spill"))
         case.solve()
         applied(case, CUTS)
