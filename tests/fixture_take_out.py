@@ -12,6 +12,7 @@ from typing import NamedTuple
 
 import fixture_apply
 import fixture_bridge
+import fixture_culverts
 import fixture_locks
 from fixture_acceptance import STRUCTURE_FILES
 from fixture_ae import run
@@ -19,7 +20,9 @@ from fixture_capture import AIR, planned_cells
 from fixture_fixtures import fixtures
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
+from fixture_road import ROAD_FILES
 from fixture_tunnels import ROADS, Ground, earthwork, tunnel
+from fixture_wall_water import water_of
 from fixture_walls import Cased, shaped, wall
 
 KIT = 'kit = "urban_infrastructure:kits/modern_concrete.aekit"'
@@ -1014,6 +1017,54 @@ def a_carrier_taken_out_from_under_its_road(name, runtime, target):
     print("took a carrier out from under its road and put it back:", name)
 
 
+def a_culvert_in_its_channel(runtime, target):
+    """A culvert over a dip in the bed takes the water cells of the dip for its floor. Taken out,
+    the water and the ground are as they were before it."""
+    cells = {(x, z): -4 if 22 <= z < 26 else -3 for x in (30, 31, 32) for z in range(48)}
+    pipe = fixture_culverts.culvert(fixture_culverts.ACROSS)
+    with private_site(target) as site:
+        ground = fixture_culverts.channel_with(fixture_culverts.embanked, cells)
+        built = Standing(fixture_culverts.site_of(runtime, site, ground), "grade", None, ())
+        start = built.now()
+
+        built.declare(pipe, ("pipe",))
+        built.settle()
+        first = built.now()
+        assert water_of(start) - water_of(first), "the culvert took no water cell"
+
+        built.declare(removed(pipe), ("pipe",))
+        built.settle()
+        assert_world(built.now(), start)
+        built.declare(pipe, ("pipe",))
+        built.settle()
+        assert_world(built.now(), first)
+
+
+def a_culvert_under_a_road(runtime, target):
+    """A culvert taken out from under a road that stays leaves the embankment as the road alone
+    built it."""
+    pipe = fixture_culverts.culvert(fixture_culverts.ACROSS, "crosses = [street]")
+    with private_site(target) as site:
+        ground = fixture_culverts.channel_with(fixture_culverts.wide_embankment)
+        built = Standing(fixture_culverts.site_of(runtime, site, ground), "grade", None, ())
+        built.case.write("road.ae", fixture_culverts.road(5), ("street",), ROAD_FILES)
+
+        def declare(text, elements):
+            built.declare(text, elements)
+            fitted = fixture_culverts.banked(fixture_culverts.GRADED, ("street", *elements), 8)
+            (built.site / "ground.ae").write_text(fitted)
+
+        declare("", ())
+        built.settle()
+        start = built.now()
+        declare(pipe, ("pipe",))
+        built.settle()
+        assert water_of(built.now()), "no water"
+        declare(removed(pipe), ("pipe",))
+        built.settle()
+        assert_world(built.now(), start)
+
+
 KINDS = ("bridge", "wall", "tunnel", "posts")
 
 TAKE_OUT_CHECKS = (
@@ -1025,6 +1076,8 @@ TAKE_OUT_CHECKS = (
     a_lock_on_a_canal,
     what_holds_up_a_lock,
     beside_a_lock,
+    a_culvert_in_its_channel,
+    a_culvert_under_a_road,
     *(functools.partial(lamps_deleted_while_they_stand, host) for host in ("tube", "span")),
     *(functools.partial(a_carrier_taken_out_from_under_its_road, name) for name in CARRIERS),
 )
