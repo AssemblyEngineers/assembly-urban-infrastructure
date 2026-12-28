@@ -1,6 +1,6 @@
 # The road that runs through the whole site: past the cut, over the valley and through the ridge.
-# The case's line starts at x 4. From there to x 27 it is a road of its own, `approach`, which the
-# culvert carries over the stream at x 22 to 24: its stations stand with up to 8 cells of earthwork
+# The case's line starts at x 4. From there to x 27 it is a road of its own, `approach`. The
+# culvert leads the stream at x 22 to 24 under it: its stations stand with up to 8 cells of earthwork
 # under them. `street` cannot ask for that, since its stations near the two ends of the valley would
 # then stand too, and the earthwork would fill the ground under the bridge.
 road approach {

@@ -85,9 +85,9 @@ the road. It does not say how many blocks are missing.
 ## Everything on one site
 
 The case `everything-together` has its designs in [`everything`](everything/), one file for each
-kind: two roads end to end, three structures that carry them (a culvert, a bridge and a tunnel), a
-wall, lamps, a sewer that passes under the road, a short canal with a lock and a weir, and an
-earthwork that fits them all.
+kind: two roads end to end, a bridge and a tunnel that carry them, a
+culvert under the road's bank, a wall, lamps, a sewer that passes under the road, a short canal with
+a lock and a weir, and an earthwork that fits them all.
 `planTest` solves them with one `ae solve --stale`, plans them, builds the plan into the capture,
 solves and plans again, and looks at the built blocks, in
 [`fixture_everything.py`](../fixture_everything.py). A comment in a design says where it leaves the
@@ -99,7 +99,7 @@ To add the next kind:
    `water_body` is declared and never solved, so the check counts it neither in the order of the
    solve nor among the owners of cells. The check's capture says that it lies in plains, so that
    Earthworks can dig one.
-2. Make room. West of x 27 the road is `approach`, whose stations may stand on 8 cells of earthwork,
+2. Make room. Up to x 27 the road is `approach`, whose stations may stand on 8 cells of earthwork,
    and the canal runs south of the road on ground that steps down. The earthwork stops unless its
    areas hold every row of what it fits, so widen the area in `grade.ae` to match. The check takes
    the road's ends from `road.ae`.

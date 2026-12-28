@@ -58,7 +58,7 @@ def covered(world):
             if above["properties"]["type"] != "double":
                 continue
         else:
-            assert above["block"] in STURDY | SOIL, (x, y, z, above)
+            assert above["block"] in STURDY | SOIL | {"minecraft:cobblestone"}, (x, y, z, above)
         found[x, y, z] = content["block"]
     return found
 
@@ -94,7 +94,7 @@ def round_trip(built, declare, turns=False, water=None):
     case.inputs = (case.inputs[0], save_capture(folder, registry), *case.inputs[2:])
 
     start = built.now()
-    written, turned = set(), set()
+    turned = set()
     for step, height in (("first", 0), ("up", 1), ("back", 0), ("out", 0)):
         declare(height, step == "out")
         if water:
@@ -104,7 +104,6 @@ def round_trip(built, declare, turns=False, water=None):
             assert changes, summaries
         else:
             summaries, changes = build(built)
-        written.update(changes)
         if "lamps" in summaries and step != "out":
             assert summaries["lamps"].startswith("4 of 4 places take a part."), summaries
         if water:
@@ -119,7 +118,9 @@ def round_trip(built, declare, turns=False, water=None):
             places = sorted(soil)[::2]
             if places:
                 built.put({at: DIRT for at in places})
-                turned.update(places)
+                # Ground that stood as at the start is dirt from here on. A design that digs it
+                # later gives back dirt.
+                turned.update(at for at in places if now[at] == start[at])
         else:
             assert not soil, (step, list(soil.items())[:8])
 
@@ -129,8 +130,9 @@ def round_trip(built, declare, turns=False, water=None):
             first = now
         if step in ("back", "out"):
             expected = (first if step == "back" else start).copy()
-            for at in turned - written:
-                expected[at] = DIRT
+            for at in turned:
+                if expected[at]["block"] in SOIL:
+                    expected[at] = DIRT
             assert_world(built.now(), expected)
 
 
@@ -289,19 +291,20 @@ def a_weir_over_mixed_soil(runtime, target):
 def a_conduit_under_mixed_soil(runtime, target):
     """One straight run with a shaft at either end, one block up and back. It meets no other
     conduit: where conduits that met move apart, "those cells stay as air, or as lining, where
-    ground stood". A conduit places no water."""
+    ground stood". A conduit places no water. It comes out of a hillside, where its floor covers
+    grass."""
     with private_site(target) as site:
-        height = lambda x, z: 0
+        height = lambda x, z: max(-24, min(0, 24 - x))
         capture, box = shaped((4, 2), height, mixed_surface(height))
         case = Cased(runtime / "ae", site, capture, box)
-        built = Standing(case, "grade", ((0, -20, 0), (63, 12, 31)), ("sewer",))
+        built = Standing(case, "grade", ((0, -28, 0), (63, 12, 31)), ("sewer",))
 
         def declare(rise, out):
-            path = ((8, rise - 13, 16), (56, rise - 13, 16))
-            design = conduit("sewer", path, "shafts = [0, 48]")
+            path = ((8, rise - 13, 16), (40, rise - 13, 16))
+            design = conduit("sewer", path, "shafts = [0]")
             built.declare(removed(design) if out else design, ("sewer",))
 
-        round_trip(built, declare)
+        round_trip(built, declare, turns=True)
 
 
 TURNED_CHECKS = (

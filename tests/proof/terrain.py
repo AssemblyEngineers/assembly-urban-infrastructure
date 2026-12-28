@@ -618,7 +618,7 @@ CITY_ROAD_Y = 4
 CITY_Z = 32
 CITY_LINE = (4, 200)
 CITY_CHANNEL = (22, 24)
-# Low enough for a culvert under the road: its roof and 2 blocks of ground fit under the deck.
+# Low enough for a culvert under the road: its roof and 3 blocks of ground fit under the deck.
 CITY_CHANNEL_LEVEL = -2
 # South of this z the ground steps down along x, for a canal from x 31 to 66: 4 west of the lock,
 # 1 between the lock and the weir, -2 below the weir.

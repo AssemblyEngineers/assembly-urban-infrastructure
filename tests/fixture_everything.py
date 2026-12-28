@@ -217,6 +217,9 @@ def assert_stream_passes(finished):
     carries the road over the roof."""
     culvert, fill = finished.of("brook"), finished.of(EARTHWORK)
     for x in STREAM_X:
+        # Nothing dams it on either side of the culvert.
+        for z in range(64):
+            assert finished.block((x, STREAM_FLOOR + 2, z)) == WATER, (x, z)
         for z in STREAM_Z:
             column = [finished.block((x, y, z)) for y in range(STREAM_FLOOR + 1, 0)]
             assert column == [WATER, WATER, AIR], ((x, z), column)
