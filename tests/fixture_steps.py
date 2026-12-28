@@ -88,7 +88,13 @@ def lower_beside(heights, column):
     return min((height for height in beside if height < heights[column]), default=None)
 
 
-def edges_of_steps(cells, roles, without):
+def lower_in_column(cells, roles, x, y, z):
+    """A second course of the curb in a one-row deck can only be another station."""
+    below = cells.get((x, y - 1, z))
+    return below is not None and any(is_role(below, curb) for curb in curb_blocks(roles))
+
+
+def edges_of_steps(cells, roles, without, bent):
     """The edge columns that stand over a lower deck beside them, with the two heights, and whether
     each is open: a place over the lower level with nothing, or with a top slab, which has air under
     itself."""
@@ -100,6 +106,8 @@ def edges_of_steps(cells, roles, without):
         if not any(is_role(at_top, curb) for curb in curb_blocks(roles)):
             continue
         lower = lower_beside(heights, column)
+        if bent and lower is None and lower_in_column(without, roles, x, top, z):
+            lower = top - 1
         if lower is None:
             # A double at a support can already be there without the kit's step role.
             if is_role(at_top, roles["curb_step"]):
@@ -120,14 +128,16 @@ def assert_only_step_curbs_differ(with_step, without, roles):
         was = without[at]
         if state == was:
             continue
-        x, _, z = at
+        x, y, z = at
         if state["block"] == shipped_kits.block_of(roles["parapet"])[0]:
             assert was["block"] == state["block"], (at, was, state)
             parapets += 1
         else:
             assert any(is_role(was, curb) for curb in curb_blocks(roles)), (at, was, state)
             assert is_role(state, roles["curb_step"]), (at, was, state)
-            assert lower_beside(heights, (x, z)) is not None, (at, was, state)
+            assert lower_beside(heights, (x, z)) is not None or lower_in_column(
+                without, roles, x, y, z
+            ), (at, was, state)
             curbs += 1
     return curbs, parapets
 
@@ -156,9 +166,9 @@ def the_edges_of_the_steps_of_a_kit(name, runtime, target):
 
     for line, cells in stepped.items():
         without = as_before[line]
-        closed = edges_of_steps(cells, roles, without)
+        closed = edges_of_steps(cells, roles, without, line == "bend")
         assert closed and not any(closed.values()), (line, [at for at in closed if closed[at]])
-        left = edges_of_steps(without, roles, without)
+        left = edges_of_steps(without, roles, without, line == "bend")
         assert left.keys() == closed.keys() and any(left.values()), (line, sorted(left))
         for (x, y, z), state in without.items():
             if is_role(state, roles["curb_step"]):

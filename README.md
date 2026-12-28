@@ -107,7 +107,9 @@ A [bridge](#bridges) that names no kit is built of plain stone.
 
 Where a bridge's own deck steps, a kit can say what stands at the edge apart from the rest of it: a
 role `curb_step` beside `curb`, or a `_step` role beside any role of the deck's section. Both shipped
-kits draw the curb as a top slab and close the steps with a full block. [The edge of a
+kits draw the curb as a top slab. Plain stone closes a step with polished andesite and modern
+concrete with a double smooth stone slab. This includes a bend where two stations share a column
+and the lower deck surface is directly under the higher one. [The edge of a
 step](docs/types.md#the-edge-of-a-step) says which blocks take it.
 
 Where a support, its cap or an abutment stands directly under a top slab of the bridge's own

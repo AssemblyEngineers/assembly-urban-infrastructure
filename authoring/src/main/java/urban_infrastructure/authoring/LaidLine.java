@@ -216,12 +216,17 @@ record LaidLine(
 
   /// Whether the line turns in an arc at an inner corner.
   static boolean curves(List<Position> corners, List<Long> radii, int i) {
+    return radii.get(i) > 0 && turns(corners, i);
+  }
+
+  /// Whether the legs at an inner corner change direction in plan, with or without an arc.
+  static boolean turns(List<Position> corners, int i) {
     Position before = corners.get(i - 1);
     Position at = corners.get(i);
     Position after = corners.get(i + 1);
     long cross =
         (at.x() - before.x()) * (after.z() - at.z()) - (at.z() - before.z()) * (after.x() - at.x());
-    return radii.get(i) > 0 && cross != 0;
+    return cross != 0;
   }
 
   /// The station of a corner the line passes through: the last cell of the line made of the corners

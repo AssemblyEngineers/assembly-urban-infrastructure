@@ -33,7 +33,8 @@ import urban_infrastructure.StructureForms;
 /// What stands at the edge of a step of a bridge's own deck. A kit may give a role of the deck's
 /// section a second one, its step role, with `_step` after the name. Where the deck steps, each
 /// block of the role whose own deck is higher than a deck beside it takes the step role's block, as
-/// the kit writes it. `docs/types.md` states the rule.
+/// the kit writes it. On a bend two stations can share a column, with the lower deck directly under
+/// the higher one. `docs/types.md` states the rule.
 ///
 /// The Engine lays a section over a station's whole stretch, and beside a bend also fills the holes
 /// between sections, so which block is of which role and which column it is in are read from its
@@ -55,6 +56,7 @@ final class StepBlocks {
           new Position(0, 0, 1));
 
   private final Frame frame;
+  private final boolean bends;
 
   /// The stations found for decks so far, each by its column with the deck's height as y. The same
   /// few are asked for again by every role and side, and each is looked for along the whole line.
@@ -62,6 +64,8 @@ final class StepBlocks {
 
   private StepBlocks(Frame frame) {
     this.frame = frame;
+    List<Position> corners = frame.request.line().corners();
+    this.bends = IntStream.range(1, corners.size() - 1).anyMatch(i -> LaidLine.turns(corners, i));
   }
 
   /// The name of a role's step role.
@@ -227,7 +231,7 @@ final class StepBlocks {
               return;
             }
 
-            if (stepsDownBeside(at, row, surfaces)) {
+            if (bends && overLowerSurface(at, surfaces) || stepsDownBeside(at, row, surfaces)) {
               Part part = now.part().orElseThrow();
               steps.put(at, Part.of(part.role(), part.tag(), block));
               replaced.put(at, now.state());
@@ -306,6 +310,17 @@ final class StepBlocks {
       surfaces.computeIfAbsent(column(at), _ -> new TreeSet<>()).add(at.y());
     }
     return surfaces;
+  }
+
+  /// Two surfaces in the same column can meet on a bend. Read only the walked surface, so a course
+  /// drawn under it by the section cannot make a step.
+  private boolean overLowerSurface(Position at, Map<Position, TreeSet<Long>> surfaces) {
+    Position column = column(at);
+    TreeSet<Long> heights = surfaces.get(column);
+    return heights != null
+        && heights.contains(at.y())
+        && heights.contains(at.y() - 1)
+        && samePass(column, at.y(), column, at.y() - 1);
   }
 
   /// Whether a deck beside the deck of a block is lower than it. The block's own deck is the

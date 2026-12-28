@@ -30,6 +30,7 @@ import org.assemblyengine.engine.kit.KitReader;
 import org.assemblyengine.engine.plan.lower.EngineLowering;
 import org.assemblyengine.engine.plan.lower.KitView;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.Position;
@@ -111,7 +112,7 @@ final class StepBlocksTest {
             if (!cell.state().equals(before.cells.get(where).state())) {
               assertTrue(before.is(where, CURBS.get(name), "top"), which + " " + where);
               assertEquals(STEPS.get(name), cell.state().block(), which + " " + where);
-              assertTrue(before.lowerBeside(where).isPresent(), which + " " + where);
+              assertTrue(before.overStep(where), which + " " + where);
               changed.add(where);
             }
           });
@@ -321,8 +322,70 @@ final class StepBlocksTest {
             .filter(at -> plain.is(at, CURBS.get("modern_concrete"), "top"))
             .toList();
     assertFalse(stepped.isEmpty());
-    assertEquals(
-        List.of(), stepped.stream().filter(at -> built.lowerBeside(at).isEmpty()).toList());
+    assertEquals(List.of(), stepped.stream().filter(at -> !plain.overStep(at)).toList());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"plain_stone", "modern_concrete"})
+  void aStraightSlantKeepsItsOriginalCurbs(String name) {
+    var line = path(List.of(at(52, 100, 18), at(88, 104, 36)), 0);
+    Built built = build(line, 5, ShippedKitTest.shipped(name), 1);
+
+    assertTrue(built.is(at(66, 102, 27), CURBS.get(name), "top"));
+    assertTrue(built.is(at(84, 104, 36), CURBS.get(name), "top"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"plain_stone", "modern_concrete"})
+  void closesOnlyTheUpperCurbWhereTwoStationsShareAColumn(String name) {
+    var line =
+        path(List.of(at(8, 108, 216), at(70, 118, 216), at(70, 124, 256), at(162, 139, 256)), 16);
+    Built plain = build(line, 9, variant(name, "curb_step", null), 1);
+    Built stepped = build(line, 9, ShippedKitTest.shipped(name), 1);
+    List<Position> contacts =
+        List.of(
+            at(58, 117, 221),
+            at(59, 117, 221),
+            at(62, 117, 213),
+            at(65, 120, 229),
+            at(73, 120, 225),
+            at(73, 120, 226),
+            at(79, 126, 259),
+            at(80, 126, 259),
+            at(83, 126, 251));
+
+    for (Position upper : contacts) {
+      Position lower = new Position(upper.x(), upper.y() - 1, upper.z());
+      assertTrue(plain.is(upper, CURBS.get(name), "top"), upper.toString());
+      assertTrue(stepped.is(lower, CURBS.get(name), "top"), lower.toString());
+      assertEquals(STEPS.get(name), stepped.cells.get(upper).state().block(), upper.toString());
+      if (name.equals("modern_concrete")) {
+        assertTrue(stepped.is(upper, STEPS.get(name), "double"), upper.toString());
+      }
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"plain_stone", "modern_concrete"})
+  void aClimbingUTurnClosesSharedColumnsButKeepsItsSecondCourse(String name) {
+    var line = path(List.of(at(0, 100, 0), at(32, 105, 0), at(32, 109, 24), at(0, 114, 24)), 8);
+    Built plain = build(line, 5, variant(name, "curb_step", null), 1);
+    Built stepped = build(line, 5, ShippedKitTest.shipped(name), 1);
+    String thick = text(name).replace("\"cdddc\"", "\"cdddc\",\n    \"cdddc\"");
+    Built twoRows = build(line, 5, read(thick), 1);
+
+    var shared =
+        plain.cells.keySet().stream()
+            .filter(at -> plain.is(at, CURBS.get(name), "top"))
+            .filter(at -> plain.lowerBeside(at).isEmpty() && plain.surfaceBelow(at))
+            .toList();
+    assertFalse(shared.isEmpty());
+    for (Position upper : shared) {
+      assertEquals(STEPS.get(name), stepped.cells.get(upper).state().block(), upper.toString());
+    }
+    // Both courses are top slabs on the level stretch after the first rise.
+    assertTrue(twoRows.is(at(8, 101, 2), CURBS.get(name), "top"));
+    assertTrue(twoRows.is(at(8, 100, 2), CURBS.get(name), "top"));
   }
 
   /// A fascia and a body are courses under the surface, so the deck that a block of them belongs to
@@ -666,6 +729,17 @@ final class StepBlocksTest {
 
     OptionalLong lowerBeside(Position where) {
       return lowerBeside(Column.of(where));
+    }
+
+    boolean overStep(Position at) {
+      return lowerBeside(at).isPresent() || surfaceBelow(at);
+    }
+
+    /// A second surface under the block, apart from the rows that the section draws underneath.
+    boolean surfaceBelow(Position at) {
+      LoweredCell below = cells.get(new Position(at.x(), at.y() - 1, at.z()));
+      return below != null
+          && below.part().orElseThrow().role().spatialClass() == SpatialClass.SURFACE;
     }
 
     private OptionalLong lowerBeside(Column column) {
