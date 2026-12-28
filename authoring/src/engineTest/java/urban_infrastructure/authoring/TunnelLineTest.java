@@ -376,7 +376,7 @@ final class TunnelLineTest {
   }
 
   @Test
-  void aTunnelWithoutALightSavesNoBlockThatItsSweepSets() {
+  void onlyTheRibReplacesSweptLiningOnASlant() {
     TypeLayout layout =
         EngineSite.lay(
             "tunnel_type t { clear_width = 5 clear_height = 5 rib = rib rib_every = 4"
@@ -386,9 +386,31 @@ final class TunnelLineTest {
             TypeDeck.none(),
             LOW);
 
-    Set<Position> swept = EngineSite.lowered(List.of(layout.line().sweep())).cells().keySet();
+    var swept = EngineSite.lowered(List.of(layout.line().sweep())).cells();
+    var finalCells = EngineSite.lowered(layout.forms()).cells();
+    var saved = new HashSet<Position>();
+    for (var cell : layout.cells()) {
+      assertTrue(saved.add(cell.at()));
+      if (swept.containsKey(cell.at())) {
+        var original = swept.get(cell.at()).part().orElseThrow();
+        assertEquals(TypeSite.ROLES.body(), original.role());
+        assertEquals("test:one", original.content().block());
+        assertEquals(TypeSite.ROLES.body(), cell.part().role());
+        assertEquals(PartClasses.tag(PartClasses.RIB), cell.part().tag());
+        assertEquals("test:rib", cell.part().content().block());
+        assertEquals(cell.part().content(), finalCells.get(cell.at()).state());
+      }
+    }
     assertEquals(
-        List.of(), layout.cells().stream().map(cell -> cell.at()).filter(swept::contains).toList());
+        named(blocks(layout), "test:rib"),
+        saved.stream()
+            .filter(at -> finalCells.get(at).state().block().equals("test:rib"))
+            .collect(Collectors.toSet()));
+    swept.forEach((at, block) -> {
+      if (!saved.contains(at)) {
+        assertEquals(block.state(), finalCells.get(at).state());
+      }
+    });
   }
 
   static Stream<Arguments> walls() {

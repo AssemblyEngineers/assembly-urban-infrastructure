@@ -10,6 +10,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import org.assemblyengine.engine.plan.lower.EngineLowering;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +19,112 @@ import org.junit.jupiter.api.Test;
 final class TunnelRibsTest {
   private static final long FLOOR = 100;
   private static final long ROOF = 108;
+
+  @Test
+  void aRingClosesAtEachSlantedMouthAndOnAClimb() {
+    for (var line :
+        List.of(
+            EngineSite.straight(45, 0, 45),
+            EngineSite.straight(47, 0, 24),
+            EngineSite.straight(55, 8, 22))) {
+      String type =
+          """
+          tunnel_type t {
+            clear_width = 7 clear_height = 7 portal_form = headwall portal = two
+            lining = [{ part = one }, { part = one where = roof }, { part = two where = floor }]
+            rib = rib rib_every = 6
+          }
+          """;
+      var layout = EngineSite.lay(type, TUNNEL, line, TypeDeck.none(), Ground.level(90));
+      var cells = EngineSite.lowered(layout.forms()).cells();
+      var ribs = new HashSet<Position>();
+      cells.forEach((p, cell) -> {
+        if (cell.state().block().equals("test:rib")) {
+          ribs.add(p);
+        }
+      });
+      var spec =
+          StructureType.read(TypeSite.problem(TypeText.read(type)), new Name("t"), TUNNEL)
+              .spec()
+              .tunnel();
+      var walk =
+          Walk.of(line, forms -> EngineLowering.lower(EngineSite.BOX, forms), TypeSite.ROLES);
+      for (var mouth : layout.mouths()) {
+        var face = TunnelPortalCover.of(mouth, spec, line, walk, Set.of(), 7);
+        assertTrue(face.cover().stream().noneMatch(ribs::contains));
+        assertTrue(face.threshold().stream().noneMatch(ribs::contains));
+      }
+      int count = 0;
+      while (!ribs.isEmpty()) {
+        var ring = connected(ribs);
+        long walls =
+            ring.stream()
+                .filter(p ->
+                    ring.contains(at(p.x(), p.y() + 1, p.z()))
+                        && !ring.contains(at(p.x(), p.y() - 1, p.z())))
+                .count();
+        assertEquals(2, walls, ring.toString());
+        count++;
+      }
+      assertEquals(Places.even(line.last() - 2, 6, 1).size(), count);
+    }
+  }
+
+  /// Take one whole ring by its touching blocks, including the steps in its floor and roof.
+  private static Set<Position> connected(Set<Position> ribs) {
+    var group = new HashSet<Position>();
+    var pending = new ArrayDeque<Position>();
+    pending.add(ribs.iterator().next());
+    while (!pending.isEmpty()) {
+      Position p = pending.removeFirst();
+      if (!ribs.remove(p)) {
+        continue;
+      }
+      group.add(p);
+      for (long x = p.x() - 1; x <= p.x() + 1; x++) {
+        for (long z = p.z() - 1; z <= p.z() + 1; z++) {
+          for (long y = p.y() - 1; y <= p.y() + 1; y++) {
+            pending.add(at(x, y, z));
+          }
+        }
+      }
+    }
+    return group;
+  }
+
+  @Test
+  void aRibDoesNotTakeAwayASlotsAnchor() {
+    String type =
+        """
+        tunnel_type t {
+          clear_width = 5 clear_height = 7 portal_form = flush
+          lining = [{ part = one }] rib = rib rib_every = 9
+          guides = [{ name = wall side = both across = 1 up = 4 }]
+          slots = [{ name = wall follows = wall across = -1 }]
+        }
+        """;
+    var diagonal =
+        EngineSite.lay(
+            type, TUNNEL, EngineSite.straight(42, 0, 42), TypeDeck.none(), Ground.level(90));
+    var bend =
+        EngineSite.lay(type, TUNNEL, EngineSite.turn(13, -1), TypeDeck.none(), Ground.level(90));
+
+    assertEquals(List.of(85, 85), diagonal.line().pointLists().stream().map(List::size).toList());
+    assertEquals(List.of(32, 27), bend.line().pointLists().stream().map(List::size).toList());
+    for (var layout : List.of(diagonal, bend)) {
+      var lowered = EngineSite.lowered(layout.forms());
+      var slots = layout.line().sweep().slots();
+      for (int i = 0; i < slots.size(); i++) {
+        var actual = lowered.slots().get(slots.get(i).name()).points();
+        var expected = layout.line().pointLists().get(i);
+        assertEquals(expected.size(), actual.size());
+        for (int j = 0; j < actual.size(); j++) {
+          assertEquals(expected.get(j).at(), actual.get(j).at());
+          assertEquals(expected.get(j).facing(), actual.get(j).facing());
+        }
+      }
+    }
+  }
 
   @Test
   void aRibIsOneLineBetweenTheWallsOnSlantsAndBends() {

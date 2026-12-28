@@ -395,7 +395,6 @@ public final class TypeLayout {
     leaveTheRoad(frame, clear);
     tunnel.leaveTheWayIn(clear);
     new SectionLayout(frame, guides, tunnel, new TreeSet<>(clear)).lay();
-    tunnel.finishRibs(clear);
     return finish(frame, guides, List.of(), null, null, tunnel, clear, Map.of());
   }
 
@@ -507,6 +506,9 @@ public final class TypeLayout {
     addLineCells(cells, braces.saved());
     Map<Position, BlockState> unstepped = settleDeck(frame, line, braces, cells);
     DeckShares.take(frame, line.sweep(), cells);
+    if (tunnel != null) {
+      tunnel.finishRibs(line.sweep(), cells, clear);
+    }
     CheckMembers members =
         switch (frame.spec.kind()) {
           case BRIDGE -> Members.of(frame, drawn, supports, braces);

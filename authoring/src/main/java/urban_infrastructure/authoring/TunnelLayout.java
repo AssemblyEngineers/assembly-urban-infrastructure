@@ -14,10 +14,12 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SolvedCell;
 
 /// A tunnel's clear space, its lining, ribs and portals. A clear space sits on the line: its floor
 /// is the block above the line's height, which is where a deck's surface is.
@@ -523,9 +525,6 @@ final class TunnelLayout {
         int station = firstInside + (int) k;
         if (!straight) {
           rings.add(station);
-          if (frame.request.choices().lining().isEmpty()) {
-            continue;
-          }
         }
         for (long across = box.left() - 1; across <= box.right() + 1; across++) {
           ribCell(across, station, box.bottom() - 1, TypeSpec.Sides.FLOOR, straight);
@@ -548,19 +547,31 @@ final class TunnelLayout {
         || built.stream().allMatch(at -> at.z() == first.z());
   }
 
-  /// A drawn section can leave room for a rib beyond its own cells. Keep those cells as lining.
+  /// Keep the original claims, including the stretches that a slot can name. The material is that
+  /// of the lining until the finished sweep tells us which individual cells to paint.
   private void ribCell(long across, int station, long up, TypeSpec.Sides side, boolean straight) {
-    Part part = straight ? rib : closing(side, station);
-    int rank = straight ? PartClasses.RIB : PartClasses.LINING;
+    Part part = straight ? rib : liningAt(across, station, up, side);
+    int rank = PartClasses.RIB;
     if (!shared(across, station, frame.line(station) + up, part, rank)) {
       column(station, across, up, up, part, rank);
     }
   }
 
+  private Part liningAt(long across, int station, long up, TypeSpec.Sides side) {
+    long height = frame.line(station) + up;
+    Part lining =
+        frame.columns.at(across, station).stream()
+            .filter(span -> span.bottom() <= height && height <= span.top())
+            .map(Columns.Span::part)
+            .findFirst()
+            .orElseGet(() -> closing(side, station));
+    return Part.of(lining.role(), PartClasses.tag(PartClasses.RIB - 1), lining.content());
+  }
+
   /// Put the ribs of a slant or bend on the finished lining, after the Engine fills its holes.
-  void finishRibs(List<Position> clear) {
+  void finishRibs(Form.Sweep sweep, List<SolvedCell> cells, List<Position> clear) {
     if (!rings.isEmpty()) {
-      TunnelRibs.lay(frame, clear, rim, rings, rib, deep);
+      TunnelRibs.lay(frame, sweep, cells, clear, rim, rings, rib, deep);
     }
   }
 
