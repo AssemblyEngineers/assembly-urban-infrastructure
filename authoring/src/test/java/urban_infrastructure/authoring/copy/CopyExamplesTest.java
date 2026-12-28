@@ -61,7 +61,7 @@ final class CopyExamplesTest {
     var result = example("tools-earth-cabin").survey();
 
     var reason = assertInstanceOf(Stopped.class, result, result::toString).summary();
-    assertTrue(reason.contains("building"), reason);
+    assertTrue(reason.contains("enclosed building"), reason);
   }
 
   @Test
@@ -102,7 +102,7 @@ final class CopyExamplesTest {
             .surveyed(box(60, 40, 40, 110, 100, 130))
             .fill(box(60, 40, 40, 110, 60, 130), "stone")
             .fill(box(69, 70, 54, 75, 70, 116), "smooth_stone")
-            .fill(box(76, 61, 118, 100, 71, 118), "stone_bricks");
+            .fill(box(76, 61, 117, 100, 71, 117), "stone_bricks");
     for (int z : List.of(54, 76, 98, 116)) {
       site.fill(box(71, 61, z, 73, 69, z), "stone_bricks");
     }
@@ -158,9 +158,41 @@ final class CopyExamplesTest {
     var failure =
         assertThrows(
             Unreadable.class,
-            () -> BridgeEvidence.requireFit(comparison, box(0, 0, 0, 30, 20, 10)));
+            () -> BridgeEvidence.requireFit(comparison, box(0, 0, 0, 30, 20, 10), " The floor cuts a support."));
 
     assertTrue(failure.getMessage().contains("84 of 100"), failure.getMessage());
     assertTrue(failure.getMessage().contains("kind = bridge"), failure.getMessage());
+    assertTrue(failure.getMessage().contains("The floor cuts a support."), failure.getMessage());
+  }
+
+  @Test
+  void aFootingBelowTheBoxCannotBeASeparateWall() {
+    var site = new SurveySite().surveyed(box(-5, 6, -5, 42, 12, 16))
+        .fill(box(-5, -8, -5, 42, 0, 16), "stone")
+        .fill(box(0, 8, -2, 40, 8, 2), "smooth_stone")
+        .fill(box(0, 1, 0, 0, 7, 2), "stone_bricks")
+        .fill(box(-1, 1, 2, -1, 4, 15), "stone_bricks");
+
+    var result = site.survey();
+
+    var summary = result instanceof SurveyProposal copy ? copy.summary() : ((Stopped) result).summary();
+    assertFalse(summary.contains("also holds a wall"), summary);
+  }
+
+  @Test
+  void distantRidgesDoNotEncloseTheSpan() {
+    var site = new SurveySite().fill(box(0, -8, -8, 40, 0, 8), "stone")
+        .fill(box(0, 8, -2, 40, 8, 2), "smooth_stone");
+    for (int x : List.of(13, 26)) {
+      site.fill(box(x, 1, -1, x + 1, 7, 0), "stone_bricks");
+    }
+    for (int z : List.of(-7, 7)) {
+      site.fill(box(0, 1, z, 40, 7, z), "stone");
+    }
+
+    var guessed = site.survey();
+
+    assertInstanceOf(SurveyProposal.class, guessed, guessed::toString);
+    org.junit.jupiter.api.Assertions.assertEquals(site.setting("kind", "bridge").survey(), guessed);
   }
 }

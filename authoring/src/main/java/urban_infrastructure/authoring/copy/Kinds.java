@@ -65,8 +65,7 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
     var xs = layer.stream().mapToLong(Position::x).summaryStatistics();
     var zs = layer.stream().mapToLong(Position::z).summaryStatistics();
     boolean x = span(xs) >= span(zs);
-    var along = x ? xs : zs;
-    var across = x ? zs : xs;
+    var span = deckSpan(layer, x);
     var wall = Scene.<BlockState>byPosition();
     var bridge = Scene.<BlockState>byPosition();
     scene
@@ -74,8 +73,8 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
         .forEach((at, state) -> {
           long u = x ? at.x() : at.z();
           long v = x ? at.z() : at.x();
-          boolean beyond = u < along.getMin() || u > along.getMax();
-          boolean aside = v < across.getMin() || v > across.getMax();
+          boolean beyond = u < span.first || u > span.last;
+          boolean aside = v < span.left || v > span.right;
           (beyond && aside ? wall : bridge).put(at, state);
         });
     if (wall.isEmpty()) {
@@ -83,6 +82,7 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
     }
     var piece = new Scene(wall, scene.world(), scene.usual(), scene.drawn());
     if (!longEnough(piece)
+        || wall.keySet().stream().noneMatch(scene.drawn())
         || KindFinder.find(piece) != KindFinder.Kind.WALL
         || WallLine.find(read.with(piece), watch) == null) {
       return false;
@@ -94,6 +94,25 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
             read.with(new Scene(bridge, scene.world(), scene.usual(), scene.drawn())),
             ""));
     return true;
+  }
+
+  /// Most rows of the deck have the same edges. A wall one step above the deck can join its
+  /// walkable layer without sharing those rows, so use the rows that span its middle.
+  private record Span(long first, long last, long left, long right) {}
+
+  private static Span deckSpan(NavigableSet<Position> layer, boolean x) {
+    var rows = new java.util.TreeMap<Long, java.util.LongSummaryStatistics>();
+    for (var at : layer) {
+      rows.computeIfAbsent(x ? at.x() : at.z(), key -> new java.util.LongSummaryStatistics())
+          .accept(x ? at.z() : at.x());
+    }
+    long left = Tally.most(rows.values().stream().map(row -> row.getMin()).toList());
+    long right = Tally.most(rows.values().stream().map(row -> row.getMax()).toList());
+    long center = left + (right - left) / 2;
+    var along = rows.entrySet().stream()
+        .filter(row -> row.getValue().getMin() <= center && row.getValue().getMax() >= center)
+        .mapToLong(java.util.Map.Entry::getKey).summaryStatistics();
+    return new Span(along.getMin(), along.getMax(), left, right);
   }
 
   /// A long strip of ground-bearing columns can touch the deck along its whole edge. Count the

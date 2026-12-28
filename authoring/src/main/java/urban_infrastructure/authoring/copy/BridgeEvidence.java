@@ -13,7 +13,8 @@ final class BridgeEvidence {
 
   /// A room or a bore can be covered by a layer much wider than the space under it. Look from the
   /// center, below the built roof, along both sides of the space, rather than from its overhang.
-  static boolean enclosed(Shape shape, Scene scene, Box box) {
+  static boolean enclosed(Shape shape, BoxReader.Read read, Box box) {
+    var scene = read.scene();
     var reading = shape.reading();
     int enclosed = 0;
     int buried = 0;
@@ -33,7 +34,7 @@ final class BridgeEvidence {
       if (left != Ground.OPEN && right != Ground.OPEN) {
         enclosed++;
         var above = new Position(center.x(), center.y() + 1, center.z());
-        if (ground(scene.world().apply(above)) || ground(left) || ground(right)) {
+        if (ground(scene.world().apply(above))) {
           buried++;
         }
       }
@@ -45,13 +46,13 @@ final class BridgeEvidence {
       throw new Unreadable(
           "The box holds what looks like a tunnel. The space under the roof"
               + " is enclosed in the ground. Copy style copies bridges and walls so far."
-              + " To read a bridge here, give kind = bridge.",
+              + " To read a bridge here, give kind = bridge." + read.hints(),
           box);
     }
     if (closed(scene, reading, 0, -1) && closed(scene, reading, shape.length(), 1)) {
       throw new Unreadable(
           "The box holds an enclosed building. Look for a bridge, wall or tunnel."
-              + " If the roof is a deck, give kind = bridge.",
+              + " If the roof is a deck, give kind = bridge." + read.hints(),
           box);
     }
     return true;
@@ -113,7 +114,7 @@ final class BridgeEvidence {
   }
 
   /// A poor fit is evidence against a guess. A caller can still ask for a bridge explicitly.
-  static void requireFit(BridgeComparison compared, Box box) {
+  static void requireFit(BridgeComparison compared, Box box, String hints) {
     int matched = compared.found() - compared.missing().size() - compared.different().size();
     if (100L * matched < MINIMUM_MATCH * (long) compared.found()) {
       throw new Unreadable(
@@ -125,7 +126,7 @@ final class BridgeEvidence {
               + " blocks as they are, leaving "
               + (compared.found() - matched)
               + " unexplained. Give kind = bridge to copy the bridge, or draw the box around"
-              + " the structure alone.",
+              + " the structure alone." + hints,
           box);
     }
   }
