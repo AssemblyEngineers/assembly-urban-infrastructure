@@ -35,7 +35,7 @@ final class TunnelRows {
       List.of(
           new CheckRow(
               "clear_space",
-              "The clear space is empty and as high as the type says at every station.",
+              "The clear space is empty up to the height of the type, apart from the carried road.",
               TunnelRows::filled),
           new CheckRow(
               "lining_continuous",
@@ -163,7 +163,10 @@ final class TunnelRows {
     for (CheckBore.Column column : bore(cells).columns()) {
       long bottom = bottom(cells, column);
       for (long y = bottom; y < bottom + bore(cells).height(); y++) {
-        clear.add(at(column, y));
+        Position at = at(column, y);
+        if (!cells.request().carried().contains(at)) {
+          clear.add(at);
+        }
       }
       // Where the line steps, a column may be clear over more than one height of its own.
       for (long y = column.lowest(); y < column.highest() + bore(cells).height(); y++) {

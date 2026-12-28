@@ -199,17 +199,18 @@ public final class StructureSolver implements Solver {
 
   /// Lays the design out and holds what the Engine lowers it to, then finishes it.
   private static Outcome solve(
-      StructureContext context,
+      StructureContext initial,
       StructureRecord record,
       Followers followers,
       Followers.Met reached) {
-    Problem problem = context.problem();
-    StructureDesign design = context.design();
+    Problem problem = initial.problem();
+    StructureDesign design = initial.design();
     Optional<Stopped> unlaid = design.stopped();
     if (unlaid.isPresent()) {
       return unlaid.get();
     }
     TypeLayout layout = given(design.lay(), "StructureDesign.lay()");
+    StructureContext context = initial.withHostBlocks(layout);
 
     // The Engine's own lowering gives the cells the plan will have, curves and climbs included.
     var lowering = problem.lower(design.forms(layout, layout.cells()));

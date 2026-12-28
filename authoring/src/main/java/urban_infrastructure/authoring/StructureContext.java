@@ -43,6 +43,23 @@ record StructureContext(
     return deck.whole();
   }
 
+  /// Once the opening is laid, leave the host its blocks above the deck there too. They count as
+  /// the host's in the survey and clearing, but add no spans to the stretch it carries.
+  StructureContext withHostBlocks(TypeLayout layout) {
+    Set<Position> above = HostBlocks.above(this, layout.clear());
+    if (above.isEmpty()) {
+      return this;
+    }
+    var whole = new LinkedHashSet<>(carried());
+    whole.addAll(above);
+    return new StructureContext(
+        problem,
+        HostBlocks.over(before, above),
+        ground,
+        design,
+        new CarriedDeck.Cells(whole, deck.stretch()));
+  }
+
   /// The block that was at a cell before the structure, empty when the snapshot does not hold it.
   Optional<BlockState> block(Position at) {
     return StructureBlocks.block(before, at);

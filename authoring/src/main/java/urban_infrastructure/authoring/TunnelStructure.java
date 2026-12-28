@@ -599,6 +599,7 @@ final class TunnelStructure extends StructureDesign {
   @Override
   void requireSite(
       StructureContext context, StructureRecord record, TypeLayout layout, Lowered lowered) {
+    bore = bore.stream().filter(at -> !context.carried().contains(at)).toList();
     var survey = new TunnelSurvey(context, record, crossed, bore, lowered);
     survey.onGround(StructureCrossings.onGround(problem, crossed));
     survey.requireClear(context.subject());

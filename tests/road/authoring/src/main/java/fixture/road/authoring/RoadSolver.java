@@ -30,6 +30,7 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -170,7 +171,27 @@ final class RoadSolver implements Solver {
             cells.put(new Position(at.x(), at.y() + 1, at.z()), cell.getValue());
           }
         });
+    if (design.street() == Engine.SLABS) {
+      slabSteps(cells);
+    }
     return cells;
+  }
+
+  /// On a climb, each deck cell beside a higher one gets a bottom slab.
+  private static void slabSteps(Map<Position, LoweredCell> cells) {
+    var slab =
+        new BlockState(
+            "minecraft:smooth_stone_slab", Map.of("type", "bottom", "waterlogged", "false"));
+    var part = Part.of(Engine.EDGE, "edge", slab);
+    for (Position at : List.copyOf(cells.keySet())) {
+      var above = new Position(at.x(), at.y() + 1, at.z());
+      if (cells.containsKey(new Position(at.x() + 1, above.y(), at.z()))
+          || cells.containsKey(new Position(at.x() - 1, above.y(), at.z()))
+          || cells.containsKey(new Position(at.x(), above.y(), at.z() + 1))
+          || cells.containsKey(new Position(at.x(), above.y(), at.z() - 1))) {
+        cells.put(above, new LoweredCell(slab, Optional.of(part)));
+      }
+    }
   }
 
   /// The cells of the deck as the Engine lays them.

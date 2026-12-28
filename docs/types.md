@@ -1130,7 +1130,7 @@ and floor of two, with a rib every 6 blocks and a light set into the roof every 
 | --- | --- | --- | --- |
 | `method` | `bored`, `covered`, `either` | `bored` | How it is built. `either` bores where there is cover enough and uses the covered method elsewhere |
 | `clear_width` | Integer, 1 to 65 | The width of what it carries | The width that stays clear. A tunnel with a path of its own needs it, also when a `section` draws its lining. A tunnel that carries something cannot be narrower than its deck on either side of the line |
-| `clear_height` | Integer, 2 to 64 | 7 | The height that stays clear, across the whole width |
+| `clear_height` | Integer, 2 to 64 | 7 | The height above the line, including any blocks the carried road holds above its deck |
 | `min_cover` | Integer, 2 to 384 | 2 | The least ground over the roof |
 | `max_void` | Integer, 0 to 4096 | 32 | The most stations in a row that a bore may run through a cave or other void, which it lines as a tube that stands by itself |
 | `lining` | Records, at least one | Required | The layers around the clear space, from the inside out |
@@ -1175,6 +1175,13 @@ puts its floor under it. The floor's first layer also takes every other block of
 between the walls, so a deck narrower than the clear space, or a host line that climbs, leaves no
 gap. A deck wider than the clear space on either side stops the solve, since a tunnel has to hold
 what runs through it.
+
+The roof, ribs and lights follow one section across the road. A raised walk, a slab on a climb or
+another block that the road holds inside the opening takes some of that height. At least two blocks
+must stay clear above the highest such block in each column. The tunnel leaves those blocks to the
+road, as it does the deck. It reads the road's formation and excludes claims that clear a cell, keep
+it open or mark a spill. If a formation without these marks holds natural ground above the deck
+inside the opening, the solver asks for the road to be solved again first.
 
 The Engine lays each offset along its own line, so a sharp bend can leave a block beside the clear
 space that no layer reaches. Last of all, every block that shares a face with the clear space and is

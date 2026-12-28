@@ -80,10 +80,12 @@ public final class Host {
     return width;
   }
 
-  /// The blocks of the deck as a structure that carries the element takes it, one block thick, in
-  /// order of x, then z, then y. They are what a host lays: one block in each column of
-  /// `Line.cells(width)`, at the height of the station nearest to it in plan, or of the earlier one
-  /// when two are as near.
+  /// The reference layer of the deck, in order of x, then z, then y. It has one block in each
+  /// column of `Line.cells(width)`, at the height of the station nearest to it in plan, or of the
+  /// earlier one when two are as near.
+  ///
+  /// A host may hold blocks above this layer, such as raised walks or slabs. They remain the host's
+  /// and are outside this list.
   ///
   /// Where the line passes over itself at another height, a column can have a second block. A
   /// structure claims only one block of a column, so a host that asks to be carried refuses such a

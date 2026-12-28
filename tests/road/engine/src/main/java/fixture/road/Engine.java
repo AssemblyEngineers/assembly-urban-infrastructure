@@ -57,6 +57,9 @@ public final class Engine implements Component {
   /// slot along each walk.
   public static final int RAISED = 3;
 
+  /// The word `slabs` of [#STREET]: a bottom slab on the lower side of each step.
+  public static final int SLABS = 4;
+
   /// The first and the last station of a street where another road wins, so that it lays nothing
   /// there.
   public static final Name CROSSED = new Name("crossed");
@@ -80,7 +83,7 @@ public final class Engine implements Component {
                 new Member(WIDTH, Member.Type.INTEGER),
                 Member.optional(FILL, Member.Type.INTEGER),
                 Member.kitFile(KIT),
-                Member.optional(Member.choice(STREET, "no", "yes", "taken", "raised")),
+                Member.optional(Member.choice(STREET, "no", "yes", "taken", "raised", "slabs")),
                 Member.optional(CROSSED, Member.Type.INTEGERS),
                 Member.solvedDataFile(FORMATION),
                 Member.solvedDataFile(SOLVED)),

@@ -2110,6 +2110,14 @@ type's `rib` and `sections`. A portal takes its stations out of both rows. Ribs 
 over the stations left to them. A carried road's deck stays the road's, and the
 lining is built round it. The clear space stands over every block of that deck, also where a slanted
 or curved end of the road steps past the width, so no lining stands on the road inside the tunnel.
+
+The road may hold blocks above its deck in the bore, such as raised walks, bottom slabs on a climb,
+railings or signs. The tunnel reads the road's formation and leaves those blocks to the road. It
+keeps the roof at the type's height and needs at least two clear blocks above the highest block
+of the road in each column. A claim that only clears a cell, keeps it open or marks a spill leaves
+that cell in the bore. If an older formation holds natural ground there without saying whether the
+road clears it or lays a block, solve the road again first.
+
 Past each end the road is the road's own: over its deck there, as high as the clear space, the tunnel
 lays no lining, rib or light, so a road that turns or curves at an end gets out. The mouth looks the
 way the road goes on.

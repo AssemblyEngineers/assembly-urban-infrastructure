@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Map;
@@ -390,6 +392,42 @@ final class TunnelPortalSolveTest {
           (Stopped) new StructureSolver(TunnelStructure::read).solve(site.problem(), null);
       assertTrue(stopped.summary().contains(headwall), at + " " + stopped.summary());
     }
+  }
+
+  @Test
+  void leavesTheHostsBlocksButKeepsItsClearsAndOpenCellsInTheBore() throws IOException {
+    BridgeSite site = tunnel("std_bored");
+    carried(site);
+    var stone = new BlockState("minecraft:stone", Map.of());
+    var road = Formation.builder();
+    road.hold(20, 0, 64, 66, stone);
+    road.clear(21, 0, 65, 65, stone);
+    road.hold(22, 0, 65, 65, stone).keepOpen(22, 0, 65, 65);
+    road.hold(23, 0, 65, 65, stone).spill(23, 0, 65, 65);
+    road.hold(24, 0, 65, 65, stone).seal(24, 0, 65, 65);
+    road.hold(25, 0, 78, 78, stone);
+    var bytes = new ByteArrayOutputStream();
+    road.writeTo(bytes);
+    site.roadFiles.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+
+    Solution solution = solved(site);
+
+    var claims = Formation.decode(solution.others().getFirst().data()).claims();
+    for (int x = 20; x <= 24; x++) {
+      int column = x;
+      boolean taken =
+          claims.stream()
+              .anyMatch(claim ->
+                  claim.x() == column
+                      && claim.z() == 0
+                      && claim.fromY() <= 65
+                      && claim.toY() >= 65);
+      assertEquals(x >= 21 && x <= 23, taken, "column " + x);
+    }
+    assertFalse(
+        claims.stream()
+            .anyMatch(claim ->
+                claim.x() == 20 && claim.z() == 0 && claim.fromY() <= 66 && claim.toY() >= 66));
   }
 
   /// Gives the tunnel the line of a road 5 wide to carry, in place of its own path.

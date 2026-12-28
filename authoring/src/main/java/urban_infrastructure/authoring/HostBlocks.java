@@ -1,6 +1,9 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Formation;
+import earthworks.authoring.NaturalGround;
+import earthworks.authoring.Refusal;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -8,9 +11,11 @@ import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.StructureMembers;
 
@@ -68,6 +73,96 @@ final class HostBlocks {
     }
     Set<Position> deck = CarriedDeck.cells(problem, StructureLine.read(problem)).whole();
     return new Built(world, among(deck, claims));
+  }
+
+  /// The blocks that the host holds above its deck inside a tunnel's opening. The opening comes
+  /// from the laid section, so an upper storey of the road or a block past a mouth stays out.
+  static Set<Position> above(StructureContext context, List<Position> opening) {
+    if (opening.isEmpty() || context.carried().isEmpty()) {
+      return Set.of();
+    }
+    List<Formation.Claim> claims = holding(formation(context.problem()));
+    if (claims.isEmpty()) {
+      return Set.of();
+    }
+    // A canonical formation is version 4 exactly when it has at least one of these marks.
+    boolean marked = claims.stream().anyMatch(claim -> claim.cleared() || claim.keptOpen());
+    var floors = new HashMap<Position, Long>();
+    for (Position at : context.deck().stretch()) {
+      floors.put(new Position(at.x(), 0, at.z()), at.y());
+    }
+    var space = new HashSet<>(opening);
+    var blocks = new HashSet<Position>();
+    for (Formation.Claim claim : claims) {
+      Long floor = floors.get(new Position(claim.x(), 0, claim.z()));
+      if (floor == null || !holdsBlock(claim)) {
+        continue;
+      }
+      // A claim may run to the top of the world. Only the part within the opening matters.
+      long top = Math.min(claim.toY(), context.problem().bounds().max().y());
+      for (long y = Math.max(floor + 1, claim.fromY()); y <= top; y++) {
+        var at = new Position(claim.x(), y, claim.z());
+        if (!space.contains(at) || context.carried().contains(at)) {
+          continue;
+        }
+        if (!marked && !claim.sealing() && natural(context.ground(), claim.original())) {
+          throw ambiguous(context.problem(), at);
+        }
+        blocks.add(at);
+      }
+    }
+    requireHeadroom(context.problem(), space, blocks);
+    return blocks;
+  }
+
+  private static boolean holdsBlock(Formation.Claim claim) {
+    return !claim.cleared() && !claim.keptOpen() && !claim.spill();
+  }
+
+  private static boolean natural(NaturalGround ground, BlockState original) {
+    var kind = ground.kindOf(original);
+    return kind == NaturalGround.Kind.ROCK || kind == NaturalGround.Kind.SOIL;
+  }
+
+  /// An older formation gives a block and a clearing of the same ground the same claim.
+  private static Refusal ambiguous(Problem problem, Position at) {
+    Name road = problem.element().element(StructureMembers.CARRIES.name());
+    String reason =
+        "The formation of "
+            + road.text()
+            + " does not say whether it clears ground "
+            + "or lays a block at "
+            + StructureBlocks.told(at)
+            + ". Solve "
+            + road.text()
+            + " again first.";
+    return new Refusal(reason, new Box(at, at))
+        .at(new StopSubject(problem.element().name(), StructureMembers.CARRIES.name()));
+  }
+
+  /// The roof and ribs follow one section across the road. Keep that section and measure the room
+  /// above the highest block of the host in each column.
+  private static void requireHeadroom(Problem problem, Set<Position> space, Set<Position> blocks) {
+    for (Position at : blocks.stream().sorted().toList()) {
+      var next = new Position(at.x(), at.y() + 1, at.z());
+      if (blocks.contains(next)) {
+        continue;
+      }
+      var top = new Position(at.x(), at.y() + 2, at.z());
+      if (!space.contains(next) || !space.contains(top) || blocks.contains(top)) {
+        String reason =
+            "The tunnel needs two clear blocks above the carried road at "
+                + StructureBlocks.told(at)
+                + ". Raise clear_height or lower the road's block.";
+        throw new Refusal(reason, new Box(at, top))
+            .at(new StopSubject(problem.element().name(), StructureMembers.TYPE.name()));
+      }
+    }
+  }
+
+  /// Reads the blocks of the host that stand inside the opening as the deck's own blocks.
+  static SnapshotWorld over(SnapshotWorld world, Set<Position> above) {
+    return new Built(world, above);
   }
 
   /// The claims of the host's formation that hold their cells, of its deck or not.
