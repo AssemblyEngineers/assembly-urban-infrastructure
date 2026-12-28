@@ -39,6 +39,11 @@ final class TunnelLayout {
 
   private final List<Gap> gaps = new ArrayList<>();
 
+  /// The front of each opening, before the clear space and the way in give its floor height.
+  private final List<Sill> sills = new ArrayList<>();
+
+  private record Sill(Position column, int station, boolean over, Part part) {}
+
   /// A column skipped by the sweep. A wing needs bearing only where the opening leaves it free.
   private record Gap(Position column, int station, boolean over, long top, Part part) {}
 
@@ -183,6 +188,7 @@ final class TunnelLayout {
     }
     frame.reserved.addAll(nearWay);
     frame.reserved.addAll(farWay);
+    finishSills(taken);
   }
 
   /// The box that the clear space and the rows of a carried deck make, which the first layer goes
@@ -582,17 +588,32 @@ final class TunnelLayout {
     }
   }
 
-  /// A headwall or a collar across the mouth, everywhere but the clear space and the lining. A
-  /// headwall goes down to bearing and a collar stops at the underside of the lining.
+  /// A headwall or a collar across the mouth. The sweep holds whole stretches. Where the face cuts
+  /// a stretch short, the remaining columns are set separately after the sweep.
   private void portal(int station, int sign, Around outer, Around portal, Part part) {
     long line = frame.line(station);
     long top = line + portal.top();
+    var columns =
+        TunnelFace.columns(
+            frame.walk,
+            station,
+            sign,
+            frame.left,
+            frame.right,
+            portal.left(),
+            portal.right());
+    var swept = new HashSet<Position>();
     for (long across = portal.left(); across <= portal.right(); across++) {
+      var stretch = frame.walk.stretch(across, station);
+      if (stretch.stream().anyMatch(at -> !columns.containsKey(column(at)))) {
+        continue;
+      }
       long bottom = line + outer.bottom();
       if (tunnel.portalForm() == TypeSpec.Portal.HEADWALL) {
         bottom = founded(across, station, bottom, "the headwall");
       }
       face(across, station, bottom, top, part);
+      stretch.forEach(at -> swept.add(column(at)));
       boolean over = across >= frame.left && across <= frame.right;
       if (over) {
         rim.addAll(frame.blocks(across, station, line));
@@ -602,15 +623,54 @@ final class TunnelLayout {
         rim.addAll(frame.blocks(across, station, up));
       }
     }
-    TunnelFace.gaps(
-            frame.walk, station, sign, frame.left, frame.right, portal.left(), portal.right())
-        .forEach((column, over) -> {
-          gaps.add(new Gap(column, station, over, top, part));
-          long from = over ? crown(station) + 1 : line;
-          for (long up = from; up <= top; up++) {
-            rim.add(new Position(column.x(), frame.world(up), column.z()));
-          }
-        });
+
+    columns.forEach((column, over) -> {
+      if (swept.contains(column)) {
+        return;
+      }
+      gaps.add(new Gap(column, station, over, top, part));
+      long from = over ? crown(station) + 1 : line;
+      for (long up = from; up <= top; up++) {
+        rim.add(new Position(column.x(), frame.world(up), column.z()));
+      }
+    });
+    if (frame.request.deck() instanceof TypeDeck.Bare) {
+      sill(station, sign, columns, part);
+    }
+  }
+
+  private static Position column(Position at) {
+    return new Position(at.x(), 0, at.z());
+  }
+
+  /// Only the front block in each row of the opening takes the portal's material.
+  private void sill(int station, int sign, Map<Position, Boolean> columns, Part part) {
+    Position step = Walk.step(frame.walk.facing(station));
+    columns.forEach((column, over) -> {
+      var ahead = new Position(column.x() + sign * step.x(), 0, column.z() + sign * step.z());
+      if (!columns.containsKey(ahead)) {
+        sills.add(new Sill(column, station, over, part));
+      }
+    });
+  }
+
+  /// A neighboring station can bring the clear space through a wing or change the floor height at a
+  /// step. Use the block immediately below the opening that is actually there.
+  private void finishSills(Set<Position> clear) {
+    for (Sill sill : sills) {
+      Position column = sill.column();
+      long y = frame.world(frame.line(sill.station()));
+      var above = new Position(column.x(), y + 1, column.z());
+      if (!sill.over() && !clear.contains(above) && !frame.reserved.contains(above)) {
+        continue;
+      }
+      var at = new Position(column.x(), y, column.z());
+      while (clear.contains(at) || frame.reserved.contains(at)) {
+        at = new Position(at.x(), at.y() - 1, at.z());
+      }
+      rim.add(at);
+      frame.loose.put(at, new Spare.Held(PartClasses.RIB + 1, 0, sill.part()));
+    }
   }
 
   /// The cells between offsets are single blocks, since no section of the sweep reaches them.
@@ -628,6 +688,13 @@ final class TunnelLayout {
       taken.add(new Position(at.x(), 0, at.z()));
     }
     for (Gap gap : gaps) {
+      if (gap.over() && frame.request.deck() instanceof TypeDeck.Bare) {
+        long floor = frame.line(gap.station());
+        for (long up = floor - 1; up <= floor; up++) {
+          var at = new Position(gap.column().x(), frame.world(up), gap.column().z());
+          closing.fillGap(at, closing(TypeSpec.Sides.FLOOR, gap.station()));
+        }
+      }
       long bottom = gap.over() ? crown(gap.station()) + 1 : frame.line(gap.station());
       if (!gap.over()
           && !taken.contains(gap.column())

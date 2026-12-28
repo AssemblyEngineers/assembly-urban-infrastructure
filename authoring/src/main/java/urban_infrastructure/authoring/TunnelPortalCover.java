@@ -45,23 +45,29 @@ final class TunnelPortalCover {
     var cover = new LinkedHashSet<Position>();
     var beside = new LinkedHashSet<Position>();
     var threshold = new LinkedHashSet<Position>();
-    for (long across = mouth.left() - tunnel.portalOut();
-        across <= mouth.right() + tunnel.portalOut();
-        across++) {
-      boolean over = across >= -((width - 1) / 2) && across <= width / 2;
-      for (Position block : walk.stretch(across, mouth.station())) {
-        for (long y = floor + (over ? tunnel.clearHeight() : 0) + 1; y <= top; y++) {
-          cover.add(new Position(block.x(), y, block.z()));
-        }
-        var column = new Position(block.x(), 0, block.z());
-        if (over) {
-          threshold.add(new Position(block.x(), floor, block.z()));
-        } else if (!taken.contains(column)) {
-          beside.add(column);
-        }
-      }
-    }
-    addGaps(mouth, tunnel, walk, width, floor, top, taken, cover, beside);
+    TunnelFace.columns(
+            walk,
+            mouth.station(),
+            mouth.sign(),
+            -((width - 1) / 2),
+            width / 2,
+            mouth.left() - tunnel.portalOut(),
+            mouth.right() + tunnel.portalOut())
+        .forEach((column, over) -> {
+          long from = over ? floor + tunnel.clearHeight() + 1 : floor;
+          for (long y = from; y <= top; y++) {
+            var at = new Position(column.x(), y, column.z());
+            if (!mouth.mouth().contains(at)) {
+              cover.add(at);
+            }
+          }
+          if (over) {
+            threshold.add(new Position(column.x(), floor, column.z()));
+          } else if (!taken.contains(column)
+              && !mouth.mouth().contains(new Position(column.x(), floor + 1, column.z()))) {
+            beside.add(column);
+          }
+        });
     cover.removeAll(mouth.way());
     Optional<CheckMembers.Wall> wall =
         headwall
@@ -76,40 +82,5 @@ final class TunnelPortalCover {
                     0))
             : Optional.empty();
     return new CheckBore.Portal(wall, cover, mouth.mouth(), threshold);
-  }
-
-  /// The columns between offsets must meet the face and, beside the opening, reach bearing.
-  private static void addGaps(
-      TunnelMouth mouth,
-      TypeSpec.Tunnel tunnel,
-      Supports.Walked walk,
-      long width,
-      long floor,
-      long top,
-      Set<Position> taken,
-      Set<Position> cover,
-      Set<Position> beside) {
-    TunnelFace.gaps(
-            walk,
-            mouth.station(),
-            mouth.sign(),
-            -((width - 1) / 2),
-            width / 2,
-            mouth.left() - tunnel.portalOut(),
-            mouth.right() + tunnel.portalOut())
-        .forEach((column, over) -> {
-          if (!over
-              && !taken.contains(column)
-              && !mouth.mouth().contains(new Position(column.x(), floor + 1, column.z()))) {
-            beside.add(column);
-          }
-          long from = over ? floor + tunnel.clearHeight() + 1 : floor;
-          for (long y = from; y <= top; y++) {
-            var at = new Position(column.x(), y, column.z());
-            if (!mouth.mouth().contains(at)) {
-              cover.add(at);
-            }
-          }
-        });
   }
 }

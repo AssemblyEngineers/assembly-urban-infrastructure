@@ -2282,6 +2282,8 @@ approach. A bored line may run well past the hill at both ends: what it leaves o
 A headwall or a collar reaches `portal_out` further to each side than the lining, so a line near the
 edge of the site needs that room. On a slant or a bend the face fills the gaps between neighboring
 columns of the sweep, so that the wings meet the lining on both sides.
+The front row of the floor across the opening is a sill of the same block as the headwall or
+collar. A road keeps its own floor.
 
 Here a tunnel goes through a ridge 16 blocks high that rises a block for every three, with one
 earthwork over the whole of it:

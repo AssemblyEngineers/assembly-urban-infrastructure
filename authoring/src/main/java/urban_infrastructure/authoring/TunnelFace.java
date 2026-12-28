@@ -14,6 +14,49 @@ final class TunnelFace {
 
   private TunnelFace() {}
 
+  /// The columns of a formed portal, including the intervals between two blocks of a row. Bring
+  /// a single projecting or recessed column within one block of its nearer neighbor.
+  static Map<Position, Boolean> columns(
+      Supports.Walked walk, int station, int sign, long left, long right, long from, long to) {
+    var face = new LinkedHashMap<Position, Boolean>();
+    for (long across = from; across <= to; across++) {
+      boolean over = across >= left && across <= right;
+      for (Position at : walk.stretch(across, station)) {
+        face.merge(new Position(at.x(), 0, at.z()), over, Boolean::logicalOr);
+      }
+    }
+    face.putAll(gaps(walk, station, sign, left, right, from, to));
+    Position step = Walk.step(walk.facing(station));
+    long dx = -sign * step.x();
+    long dz = -sign * step.z();
+    var rows = new TreeMap<Long, TreeMap<Long, Boolean>>();
+    face.forEach((at, over) -> {
+      long row = at.z() * dx - at.x() * dz;
+      long depth = at.x() * dx + at.z() * dz;
+      rows.computeIfAbsent(row, _ -> new TreeMap<>()).put(depth, over);
+    });
+
+    var result = new LinkedHashMap<Position, Boolean>();
+    for (var entry : rows.entrySet()) {
+      long row = entry.getKey();
+      var cells = entry.getValue();
+      long front = cells.firstKey();
+      var before = rows.get(row - 1);
+      var after = rows.get(row + 1);
+      if (before != null && after != null) {
+        long low = Math.min(before.firstKey(), after.firstKey());
+        long high = Math.max(before.firstKey(), after.firstKey());
+        front = Math.clamp(front, low - 1, high + 1);
+      }
+      for (long depth = front; depth <= Math.max(front, cells.lastKey()); depth++) {
+        var column = new Position(depth * dx - row * dz, 0, depth * dz + row * dx);
+        var next = cells.ceilingEntry(depth);
+        result.put(column, next == null ? cells.lastEntry().getValue() : next.getValue());
+      }
+    }
+    return result;
+  }
+
   /// The missing columns, at height zero. A gap between two rows of the lintel takes the lintel
   /// alone. Beside it the face goes down to the floor. Choose the deeper of the two fronts so the
   /// new column sits beside the inner row rather than jutting out in front of the wing.

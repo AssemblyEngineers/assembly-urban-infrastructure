@@ -347,14 +347,35 @@ final class TunnelLineTest {
       }
     }
     for (Position p :
-        List.of(
-            at(35, 108, 394),
-            at(95, 108, 408),
-            at(38, 104, 391),
-            at(37, 100, 392),
-            at(96, 100, 410))) {
+        List.of(at(35, 108, 394), at(95, 108, 408), at(38, 104, 391), at(37, 100, 392))) {
       assertTrue(cells.containsKey(p), p.toString());
       assertEquals("test:one", cells.get(p).content().block(), p.toString());
+    }
+    assertEquals("test:two", cells.get(at(96, 100, 410)).content().block());
+    assertEquals("test:two", cells.get(at(96, 100, 411)).content().block());
+    assertEquals("test:two", cells.get(at(35, 100, 392)).content().block());
+    assertFalse(cells.containsKey(at(35, 109, 389)));
+    assertEquals("test:two", cells.get(at(36, 109, 389)).content().block());
+    for (long y : List.of(100L, 108L, 109L, 110L)) {
+      assertTrue(cells.containsKey(at(34, y, 396)), "gap behind the front at height " + y);
+    }
+  }
+
+  @Test
+  void theSillTakesOnlyTheFrontRowOfAnOwnFloor() {
+    var line = EngineSite.straight(40, 0, 0);
+    var type = "tunnel_type t { clear_width = 4 lining = [{ part = one }] portal = two }";
+
+    var cells = blocks(EngineSite.lay(type, TUNNEL, line, TypeDeck.none(), LOW));
+
+    for (long z = -1; z <= 2; z++) {
+      for (long x : List.of(0L, 40L)) {
+        assertEquals("test:two", cells.get(at(x, 100, z)).content().block());
+        assertFalse(cells.containsKey(at(x, 101, z)));
+      }
+      for (long x : List.of(1L, 39L)) {
+        assertEquals("test:one", cells.get(at(x, 100, z)).content().block());
+      }
     }
   }
 

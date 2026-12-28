@@ -1294,7 +1294,9 @@ the columns of a wall do, and its lintel lies on them. The mouth stays as wide a
 clear space. Past an end that carries a road, nothing of a portal stands over the deck up to the
 clear height. Where the offsets of a slanted or bent mouth skip a column seen from the front, the
 portal fills it from the floor to the top of its face, or over the clear height alone above the
-opening. The lining keeps the rim even where another station shares a block with it.
+opening. The portal also fills gaps between its front and the lining. The front row of a tunnel's
+own floor across the opening takes the `portal` block as a sill. A tunnel that carries a road
+keeps the road's floor.
 
 These three are short ways to write common portals. A type with `portal_section` draws any other from
 a section of the kit, and gives no `portal`, `portal_form`, `portal_up` or `portal_out`.

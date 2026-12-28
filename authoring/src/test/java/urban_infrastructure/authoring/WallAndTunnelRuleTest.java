@@ -210,10 +210,10 @@ final class WallAndTunnelRuleTest {
     TypeCells flush = tunnel("lining = [ { part = one } ]");
 
     assertEquals("-9..6 portal", headwall.column(0, 3));
-    assertEquals("-9..-1 portal, 0 one, 4 one, 5..6 portal", headwall.column(16, 0));
+    assertEquals("-9..0 portal, 4 one, 5..6 portal", headwall.whole(16, 0));
     assertEquals("", headwall.column(1, 3));
     assertEquals("0..6 portal", collar.column(0, 3));
-    assertEquals("0 one, 4 one, 5..6 portal", collar.column(0, 0));
+    assertEquals("0 portal, 4 one, 5..6 portal", collar.whole(0, 0));
     assertEquals("", flush.column(0, 3));
   }
 
