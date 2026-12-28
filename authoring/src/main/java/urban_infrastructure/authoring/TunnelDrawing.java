@@ -85,6 +85,12 @@ final class TunnelDrawing {
 
   /// The heights of some blocks, by the station of their column.
   private Map<Integer, TreeSet<Long>> heights(Collection<Position> blocks) {
+    return heights(blocks, stations);
+  }
+
+  /// The heights of some blocks, by the station of `stations` that is nearest to their column.
+  static Map<Integer, TreeSet<Long>> heights(
+      Collection<Position> blocks, Map<Position, Integer> stations) {
     var heights = new TreeMap<Integer, TreeSet<Long>>();
     for (Position at : blocks) {
       int station = HostLine.nearest(new Position(at.x(), 0, at.z()), stations);

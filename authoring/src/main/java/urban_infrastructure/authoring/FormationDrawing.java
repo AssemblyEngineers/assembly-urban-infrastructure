@@ -30,16 +30,16 @@ final class FormationDrawing {
     return lines;
   }
 
-  /// The sides that the earthwork slopes away from. A side between two columns that are held at one
-  /// height has no slope, so it is left out.
+  /// The sides that the earthwork slopes away from. A side that two columns held at one height both
+  /// have, as between two that are each held by themselves, has no slope, so it is left out.
   private static List<SolvedDrawing.Line> faces(List<Formation.Row> rows) {
-    var tops = new HashMap<Position, Integer>();
-    rows.forEach(row -> tops.put(new Position(row.x(), 0, row.z()), row.topY()));
+    var held = new HashMap<Position, Formation.Row>();
+    rows.forEach(row -> held.put(new Position(row.x(), 0, row.z()), row));
     Set<Position> alongX = new LinkedHashSet<>();
     Set<Position> alongZ = new LinkedHashSet<>();
     for (Formation.Row row : rows) {
       for (Formation.Side side : Formation.Side.values()) {
-        if ((row.faceMask() & bit(side)) != 0 && !level(tops, row, side)) {
+        if ((row.faceMask() & bit(side)) != 0 && !shared(held, row, side)) {
           add(row.x(), row.topY() + 1L, row.z(), side, alongX, alongZ);
         }
       }
@@ -57,17 +57,32 @@ final class FormationDrawing {
     };
   }
 
-  private static boolean level(
-      Map<Position, Integer> tops, Formation.Row row, Formation.Side side) {
+  /// Whether the column over a side of a row is held at the same height with a face on that side.
+  private static boolean shared(
+      Map<Position, Formation.Row> held, Formation.Row row, Formation.Side side) {
     long x = row.x();
     long z = row.z();
-    switch (side) {
-      case WEST -> x--;
-      case EAST -> x++;
-      case NORTH -> z--;
-      case SOUTH -> z++;
-    }
-    return Integer.valueOf(row.topY()).equals(tops.get(new Position(x, 0, z)));
+    Formation.Side back =
+        switch (side) {
+          case WEST -> {
+            x--;
+            yield Formation.Side.EAST;
+          }
+          case EAST -> {
+            x++;
+            yield Formation.Side.WEST;
+          }
+          case NORTH -> {
+            z--;
+            yield Formation.Side.SOUTH;
+          }
+          case SOUTH -> {
+            z++;
+            yield Formation.Side.NORTH;
+          }
+        };
+    Formation.Row beside = held.get(new Position(x, 0, z));
+    return beside != null && beside.topY() == row.topY() && (beside.faceMask() & bit(back)) != 0;
   }
 
   /// Puts one side of a column among the sides that run along x or along z, as the corner that it

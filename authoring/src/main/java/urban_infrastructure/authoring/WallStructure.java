@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -188,6 +189,11 @@ final class WallStructure extends StructureDesign {
                     Math.toIntExact(column.z()),
                     Math.toIntExact(bottom),
                     Math.toIntExact(held.upTo(column)))));
+  }
+
+  @Override
+  SolvedDrawing drawing(TypeLayout layout, Lowered lowered, ByteBuffer formation) {
+    return WallDrawing.of(design, layout, lowered, formation);
   }
 
   @Override

@@ -12,9 +12,10 @@ import org.assemblyengine.studio.api.ProfileSource;
 import org.assemblyengine.studio.api.Registration;
 
 /// The structure along its line: its deck, the ground, the roads and water below with the clear
-/// height over each, and its supports, or of a tunnel or conduit its lining, the ground over it and
-/// what stands along it. Distances are blocks from the structure's first station, so that a station
-/// covers the block from its number less the first one.
+/// height over each, and its supports, of a tunnel or conduit its lining, the ground over it and
+/// what stands along it, or of a wall its top, its footing and the ground at both sides. Distances
+/// are blocks from the structure's first station, so that a station covers the block from its
+/// number less the first one.
 ///
 /// Studio reads and subscribes on the event thread, where every change is made.
 final class StructureProfile implements ProfileSource {
@@ -39,6 +40,7 @@ final class StructureProfile implements ProfileSource {
     if (next != null) {
       deck(next, drawnLines, drawnBands);
       bore(next, drawnLines, drawnBands);
+      wall(next, drawnLines, drawnBands);
       ground(next, drawnLines);
       crossings(next, drawnBands, drawnMarkers);
       supports(next.drawing(), drawnMarkers);
@@ -80,6 +82,8 @@ final class StructureProfile implements ProfileSource {
     level(shown, "ground", "Ground", "earth-fill-muted", lines);
     level(shown, "cover", "Ground", "earth-fill-muted", lines);
     level(shown, "cover_needed", "Least cover", "cad-role-5", lines);
+    level(shown, "ground_front", "Ground in front", "earth-fill-muted", lines);
+    level(shown, "ground_back", "Ground behind", "earth-cut-muted", lines);
   }
 
   /// A line on top of the blocks of one track.
@@ -111,6 +115,24 @@ final class StructureProfile implements ProfileSource {
     return drawing.height("roof", station).isPresent()
         && drawing.height("clear_top", station).isPresent()
         && drawing.height("clear_bottom", station).isPresent();
+  }
+
+  /// A wall from its top to the underside of its footing.
+  private static void wall(ShownStructure shown, List<Line> lines, List<Band> bands) {
+    Drawing drawing = shown.drawing();
+    String label = shown.stale() ? "Wall, last solve" : "Wall";
+    for (int[] run : drawing.runs(station -> walled(drawing, station))) {
+      var top = steps(drawing, run, station -> drawing.height("wall_top", station).orElse(0) + 1);
+      var footing = steps(drawing, run, station -> drawing.height("footing", station).orElse(0));
+      lines.add(new Line(label, top, shown.color("text-primary")));
+      bands.add(new Band("Wall depth", top, footing, shown.color("text-secondary")));
+      lines.add(new Line("Footing", footing, shown.color("text-primary")));
+    }
+  }
+
+  private static boolean walled(Drawing drawing, int station) {
+    return drawing.height("wall_top", station).isPresent()
+        && drawing.height("footing", station).isPresent();
   }
 
   /// A marker for each stretch with no block of cover to spare, from the lining to the ground.

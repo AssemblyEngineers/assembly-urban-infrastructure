@@ -477,6 +477,19 @@ least cover for, and `clear_bottom` and `clear_top` at a station with no clear b
 | `clear_bottom` | The lowest block of the clear space |
 | `clear_top` | The highest one |
 
+A wall has these. The ground is the height at which the wall asks an earthwork to hold the columns
+one out from its face at the station, or one behind its back, the highest of them where the station
+has more than one. It is unknown where the wall holds none of them, as in front of a wall whose top
+is set from its line. The ground that the world has there now is not drawn, because it can change
+with nothing in the wall changing.
+
+| Kind | The height at a station |
+| --- | --- |
+| `wall_top` | The highest block of the wall, the coping included |
+| `footing` | The lowest block that the wall's own columns have at the station, its footing included |
+| `ground_front` | The ground in front of the wall |
+| `ground_back` | The ground behind it |
+
 #### Marks
 
 The one kind is `support`, one mark for each [support](#line) of the line, so one for each leg.
@@ -527,7 +540,7 @@ The positions of `face`, `opening` and `protection` are corners of blocks.
 
 | Kind | The line |
 | --- | --- |
-| `face` | Where an earthwork that fits the structure slopes away from it: a side that the [formation](#aeui) faces, at the top of the block it holds. A straight run of sides is one line of two positions. Of a bridge these are the sides of the abutments toward the span. Of another kind a side between two columns held at one height is left out |
+| `face` | Where an earthwork that fits the structure slopes away from it: a side that the [formation](#aeui) faces, at the top of the block it holds. A straight run of sides is one line of two positions. Of a bridge these are the sides of the abutments toward the span. Of another kind, a side that both of two columns held at one height have is left out, since nothing slopes from between them |
 | `opening` | A box that the earthwork keeps empty of ground: two opposite corners of it. The boxes cover the openings of the formation and its claims that are kept open |
 | `protection` | The box of the protection around a bore: two opposite corners of it |
 

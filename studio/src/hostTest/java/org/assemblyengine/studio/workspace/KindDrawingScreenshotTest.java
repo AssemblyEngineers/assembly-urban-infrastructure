@@ -55,8 +55,11 @@ class KindDrawingScreenshotTest {
   private static final Painted CONDUIT =
       new Painted(SolveWidgetHostTest.CONDUIT, new Point(24, -57, 26), List.of("cover"));
 
+  private static final Painted WALL =
+      new Painted(SolveWidgetHostTest.WALL, new Point(4, -46, 26), List.of("faces"));
+
   static Stream<Arguments> pictures() {
-    return Stream.of(TUNNEL, CONDUIT)
+    return Stream.of(TUNNEL, CONDUIT, WALL)
         .flatMap(
             painted -> Arrays.stream(Theme.values()).map(theme -> Arguments.of(painted, theme)));
   }
