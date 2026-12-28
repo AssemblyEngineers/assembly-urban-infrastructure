@@ -1604,7 +1604,10 @@ source. A wall that goes down through sand under the water is such a cell. A cel
 clears is written as water by the same rule, as where a trunk stood in a pool. One such cell can
 make the next. Elsewhere a block is written dry, so a cell where the water flowed or fell gets no
 source that would pour where no water was. A cleared cell with only one source beside it is left
-empty, and water flows into it.
+empty, and water flows into it. A trunk can be the only block holding back a pond above lower
+ground. Felling it can let water run through the gap and down the slope. The solve reports the
+tree, and the check for a new source misses this flow from an existing one. Move the bridge clear
+of the tree, or shore up the bank before solving so that the trunk no longer holds the water back.
 
 A source that the plan makes where there was none must have no way out, or it could pour out of the
 water it came from. The solve stops where such a source has, beside it or under it, air, flowing
@@ -1619,6 +1622,10 @@ held water or air before the bridge, it is from then on taken to have held what 
 waterlogging says, a source where it is waterlogged and else air, and that is what comes back when
 the bridge moves away. Only a block that can be waterlogged says this. A full block, such as a
 footing, gives back what was there when it was built, also water in a river that has since drained.
+The same holds for a wall that replaced seagrass. The record remembers the plant, so drying the
+wall leaves that cell's original water in the record. Moving a pier or changing its span can put
+sources back in the dry bed. They can run out when a neighboring block changes. Move the bridge
+before draining the river, or contain the restored water and drain it again after the move.
 
 Where the bridge already stands, the solver takes what was there from its record. A cell that the
 record keeps no state for held no source. The Engine writes every block that holds water after the

@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
@@ -105,6 +106,18 @@ final class FixtureWaterTest {
     Solved emptied = settle(site);
     assertWritten(emptied, cells(height, 0), given);
     return emptied;
+  }
+
+  @Test
+  void waterThatFilledABrokenPostsCellIsNotABlockOfTheFixtures() {
+    FixtureSite site = row();
+    var post = new Position(6, 41, 0);
+    site.put(post, WATER);
+
+    StructureRecord record = StructureRecord.ofFixtures(site.problem());
+
+    assertTrue(record.wetted(post));
+    assertFalse(record.owns(post));
   }
 
   @Test

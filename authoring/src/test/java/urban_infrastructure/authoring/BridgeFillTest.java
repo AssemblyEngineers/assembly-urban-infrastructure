@@ -214,6 +214,25 @@ final class BridgeFillTest {
     }
   }
 
+  @Test
+  void waterloggedCampfiresHoldWaterBackBelowButLetItOutBesideThem() {
+    Position at = at(0, 0);
+    var below = new Position(0, 0, 0);
+    Position beside = BESIDE.getFirst();
+    for (String block : List.of("minecraft:campfire", "minecraft:soul_campfire")) {
+      BlockState fire = state(block, "waterlogged", "true");
+
+      assertEquals(
+          Optional.empty(),
+          StructureWater.wayOut(at, fire, next -> Optional.of(next.equals(below) ? AIR : ROCK)),
+          block);
+      assertEquals(
+          Optional.of(beside),
+          StructureWater.wayOut(at, fire, next -> Optional.of(next.equals(beside) ? AIR : ROCK)),
+          block);
+    }
+  }
+
   private static Optional<Position> wayOut(Position beside, BlockState there) {
     return StructureWater.wayOut(
         at(0, 0), WATER, next -> Optional.of(next.equals(beside) ? there : ROCK));

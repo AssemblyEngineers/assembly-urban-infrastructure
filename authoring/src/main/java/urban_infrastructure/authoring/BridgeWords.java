@@ -73,7 +73,10 @@ final class BridgeWords {
                     + " clear over "
                     + below
                     + ", which needs "
-                    + room.needed());
+                    + room.needed()
+                    + (stopping.rejection().crossed().isEmpty()
+                        ? ". Water at " + BridgeCheck.told(stopping.obstruction().orElseThrow())
+                        : ""));
   }
 
   /// What to do about water. A bridge that could still not stand with `in_water` says so here, so

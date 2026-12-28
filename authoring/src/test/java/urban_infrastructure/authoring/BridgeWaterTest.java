@@ -452,6 +452,41 @@ final class BridgeWaterTest {
   }
 
   @Test
+  void bareWaterInABrokenWallsCellDoesNotRepeatTheWallsWaterlogging() {
+    BridgeSite site = canal();
+    Position at = foot(wideWater());
+    site.build(solve(site));
+    rewater(site, true);
+    site.build(solve(site));
+    site.put(at, water(0));
+
+    StructureRecord record = StructureRecord.open(site.problem());
+
+    assertEquals(water(0), record.claimedAt(at));
+    assertFalse(record.wetted(at));
+  }
+
+  @Test
+  void namesTheWallWettedAboveTheRiver() {
+    BridgeSite site = wideWater();
+    Solved built = solve(site);
+    site.build(built);
+    Position at =
+        cells(site, built, PIER, "false").stream()
+            .max(
+                Comparator.comparingLong(Position::y)
+                    .thenComparingLong(Position::x)
+                    .thenComparingLong(Position::z))
+            .orElseThrow();
+    site.put(at, new BlockState(PIER, Map.of("waterlogged", "true")));
+
+    String reason = site.stopped().summary();
+
+    assertTrue(
+        reason.contains("Water at [" + at.x() + ", " + at.y() + ", " + at.z() + "]"), reason);
+  }
+
+  @Test
   void stillStopsAtABlockOfItsOwnThatChangedInMoreThanItsWater() {
     BridgeSite site = wideWater();
     site.build(solve(site));
