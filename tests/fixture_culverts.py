@@ -492,6 +492,23 @@ def on_a_water_body(dug_first, runtime, target):
         print("     the channel moved away:", result["report"]["summary"])
 
 
+def a_culvert_on_a_slanted_water_body(runtime, target):
+    """The channel runs at a slant across the blocks. The barrel follows its line, and the headwalls
+    leave its water open, so the earthwork solves over them."""
+    flat = shaped((4, 3), lambda x, z: 0)
+    stream = STREAM.replace("[31, 0, 43]", "[29, 0, 43]").replace("width = 3", "width = 4")
+    path = ((31, 0, 13), (30, 0, 33))
+    with private_site(target) as site:
+        case = site_of(runtime, site, flat)
+        case.write("road.ae", road(5), ("street",), ROAD_FILES)
+        members = ("channel = stream", "crosses = [street]")
+        case.write("pipe.ae", culvert(path, *members), ("pipe",))
+        fits = ("street", "pipe", "stream")
+        case.write("grade.ae", banked(GRADED, fits) + stream, ("grade",), "solved")
+        case.build(CUTS)
+        assert_holds(case.now())
+
+
 def a_culvert_that_cannot_be_built_stops(runtime, target):
     """No water on the path, a barrel narrower than the channel, and a road too low for it."""
     for words, members, path, deck in (
@@ -610,6 +627,7 @@ CULVERT_CHECKS = (
     *(functools.partial(a_culvert_through_an_embankment, name) for name in SHAPES),
     functools.partial(on_a_water_body, False),
     functools.partial(on_a_water_body, True),
+    a_culvert_on_a_slanted_water_body,
     a_culvert_that_cannot_be_built_stops,
     a_culvert_over_water_plants,
     the_gate_case_of_a_culvert,

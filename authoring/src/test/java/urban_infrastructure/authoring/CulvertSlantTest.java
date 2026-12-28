@@ -7,6 +7,7 @@ import earthworks.authoring.Line;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -65,10 +66,12 @@ class CulvertSlantTest {
     assertTrue(stopped.size() * 10 <= slants.size(), String.join("\n", stopped));
   }
 
-  /// The barrel lies in the channel, and fills its width away from the two ends.
+  /// The barrel lies in the channel and fills its width away from the two ends, and nothing is
+  /// built in the channel's water, at Y 62 and 63.
   private static void assertInChannel(Slant slant, CulvertSite site, Solution solution) {
+    var planned = CulvertSite.planned(site.accept(solution));
     Set<Position> floor =
-        CulvertSite.planned(site.accept(solution)).entrySet().stream()
+        planned.entrySet().stream()
             .filter(cell -> cell.getValue().block().equals("minecraft:polished_andesite"))
             .map(cell -> at(cell.getKey().x(), cell.getKey().z()))
             .collect(Collectors.toSet());
@@ -86,6 +89,15 @@ class CulvertSlantTest {
         channel.stream()
             .filter(column -> column.z() >= first && column.z() <= last && !floor.contains(column))
             .toList();
+    var inWater =
+        planned.entrySet().stream()
+            .filter(cell -> cell.getKey().y() > 61 && cell.getKey().y() <= 63)
+            .filter(cell -> !cell.getValue().block().equals(CulvertSite.AIR.block()))
+            .filter(cell -> !cell.getValue().block().equals(CulvertSite.WATER.block()))
+            .map(Map.Entry::getKey)
+            .filter(at -> channel.contains(at(at.x(), at.z())))
+            .toList();
+    assertEquals(List.of(), inWater, slant + " builds in the water of its channel");
     assertEquals(List.of(), outside, slant + " has a floor outside its channel");
     assertEquals(List.of(), missed, slant + " leaves columns of its channel out");
   }

@@ -23,7 +23,8 @@ import urban_infrastructure.Wall;
 
 /// The headwall at each end of a culvert, laid by the code of walls from the `wall_type` that the
 /// culvert names. It stands across the last station of the path with its front out, and leaves the
-/// mouth of the barrel open.
+/// mouth of the barrel open. On a slant the straight wall reaches into the channel where that goes
+/// on past the end, and there it leaves the water open too.
 final class CulvertHeadwalls {
   /// How far a headwall reaches past the clear width on each side.
   private static final long BESIDE = 2;
@@ -61,10 +62,20 @@ final class CulvertHeadwalls {
     cells.putAll(lowered.cells());
     cells.forEach((cell, laid) -> {
       Optional<Part> part = laid.part();
-      if (part.isPresent() && !mouth.contains(cell)) {
+      if (part.isPresent() && !mouth.contains(cell) && !inOnwardWater(design, cell)) {
         plan.set().put(cell, Part.of(part.get().role(), part.get().tag(), laid.state()));
       }
     });
+  }
+
+  /// Whether a cell is water that the channel holds before the culvert or past it. Earthworks
+  /// refuses a structure's block there.
+  private static boolean inOnwardWater(CulvertDesign design, Position cell) {
+    return design.course().onward().contains(new Position(cell.x(), 0, cell.z()))
+        && design
+            .channel()
+            .map(body -> cell.y() > body.water().bed() && cell.y() <= body.water().level())
+            .orElse(false);
   }
 
   private static TypeLayout layout(CulvertDesign design, long height, List<Position> corners) {
