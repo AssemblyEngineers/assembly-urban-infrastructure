@@ -25,7 +25,7 @@ final class WallTerrain implements Ground {
   /// Whether the wall holds water. Such a wall goes a block into the ground at the least.
   private final boolean holds;
 
-  private final boolean crestBehind;
+  private final boolean facesBack;
 
   /// The lowest block of its own that the wall had in each column when it was last solved.
   private final Map<Position, Long> written;
@@ -40,14 +40,14 @@ final class WallTerrain implements Ground {
       Box site,
       long above,
       boolean holds,
-      boolean crestBehind,
+      boolean facesBack,
       Map<Position, Long> written) {
     this.world = world;
     this.natural = natural;
     this.site = site;
     this.above = above;
     this.holds = holds;
-    this.crestBehind = crestBehind;
+    this.facesBack = facesBack;
     this.written = written;
     this.rock = new SupportColumns(world, false);
     this.firm = new SupportColumns(world, true);
@@ -58,10 +58,15 @@ final class WallTerrain implements Ground {
     return bearing(x, z, Supports.Bearing.ROCK);
   }
 
+  /// Whether the wall holds ground at its back, including a choice that overrides the type.
+  boolean facesBack() {
+    return facesBack;
+  }
+
   /// Whether a top that follows the ground follows only the ground behind the wall, as for one that
   /// holds ground and water: the ground in front of it is dug out for the water.
   boolean crestBehind() {
-    return crestBehind;
+    return holds && facesBack;
   }
 
   /// As a buttress beside the wall stands: on the bearing under the surface of its column.

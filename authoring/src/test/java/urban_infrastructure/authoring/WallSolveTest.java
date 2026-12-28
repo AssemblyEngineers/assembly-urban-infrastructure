@@ -884,6 +884,53 @@ final class WallSolveTest {
   }
 
   @Test
+  void aWallCanHoldTheGroundOverAFreeFooting() {
+    assertFootingFace("none", "back", 1, "38 39 40");
+  }
+
+  @Test
+  void aWallCanExposeTheFootingOfARetainingType() {
+    assertFootingFace("back", "none", 0, "38 39 40 41");
+  }
+
+  /// The same wall has the same blocks and formation whether the face comes from its type or its
+  /// own members. The extra soil lies over a single column and a pair on both sides.
+  private static void assertFootingFace(
+      String original, String effective, int choice, String rear) {
+    BridgeSite byType = bentFooting(effective);
+    BridgeSite byWall = bentFooting(original);
+    byWall.bridge.put("faces", choice);
+
+    Solution expected = built(byType);
+    Solution actual = built(byWall);
+
+    assertEquals(byType.changes(), byWall.changes());
+    assertEquals(rows(expected), rows(actual));
+    for (long x : List.of(16L, 19L, 20L)) {
+      assertEquals(rear, column(byWall, x, 8));
+      assertEquals("38 39 40 41", column(byWall, x, 11));
+    }
+  }
+
+  private static BridgeSite bentFooting(String face) {
+    BridgeSite site =
+        terrace(new Position(6, 48, 13), new Position(12, 48, 10), new Position(32, 48, 10));
+    site.types +=
+        "wall_type bent { part = wall thick = 2 top = line returns = 0 footing = footing"
+            + " footing_out = 1 footing_deep = 3 faces = "
+            + face
+            + " }\n";
+    site.bridge.put("type", "bent");
+    for (long x : List.of(16L, 19L, 20L)) {
+      for (long z : List.of(8L, 11L)) {
+        site.blocks.put(new Position(x, GROUND, z), "minecraft:dirt");
+        site.blocks.put(new Position(x, GROUND + 1, z), "minecraft:grass_block");
+      }
+    }
+    return site;
+  }
+
+  @Test
   void theBearingOfATypeSaysWhatTheWallGoesDownTo() {
     // Six blocks of sand over the rock: rock bears from under it, firm ground is no sand, and
     // with no bearing asked the sand itself will do.

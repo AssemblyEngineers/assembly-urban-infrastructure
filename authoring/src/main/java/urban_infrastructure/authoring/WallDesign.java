@@ -99,7 +99,7 @@ record WallDesign(
             problem.bounds(),
             WallLayout.above(wall, choices),
             holds,
-            holds && faces,
+            faces,
             StructureRecord.lowestOfWall(problem));
     KeepOut keepOut = KeepOut.read(problem);
     var request =

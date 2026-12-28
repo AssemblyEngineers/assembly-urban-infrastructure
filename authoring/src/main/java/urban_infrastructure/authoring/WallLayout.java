@@ -32,6 +32,7 @@ import org.assemblyengine.extension.api.space.Position;
 final class WallLayout {
   private final Frame frame;
   private final TypeSpec.Wall wall;
+  private final boolean facesBack;
   private final long[] tops;
   private final long[] feet;
 
@@ -115,6 +116,10 @@ final class WallLayout {
   private WallLayout(Frame frame) {
     this.frame = frame;
     this.wall = frame.spec.wall();
+    this.facesBack =
+        frame.request.ground() instanceof WallTerrain terrain
+            ? terrain.facesBack()
+            : wall.facesBack();
     this.tops = new long[frame.length + 1];
     this.feet = new long[frame.length + 1];
     this.floors = new long[frame.length + 1];
@@ -629,7 +634,7 @@ final class WallLayout {
     Stack stack = stacks.get(column);
     // Behind a retaining face an earthwork can cover the footing. That ground is what the wall
     // holds, and solving over it must leave the footing as it was.
-    if (wall.facesBack() && stack.across() < frame.left) {
+    if (facesBack && stack.across() < frame.left) {
       return false;
     }
     Position along = Walk.step(frame.walk.facing(stack.station()));
