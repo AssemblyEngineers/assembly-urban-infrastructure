@@ -114,6 +114,13 @@ final class TypeSite {
   private static Lowering lines(List<Form> forms) {
     var laid = new LinkedHashMap<Position, LoweredCell>();
     for (Form form : forms) {
+      if (form instanceof Form.Cells cells) {
+        cells
+            .parts()
+            .forEach(
+                (at, part) -> laid.put(at, new LoweredCell(part.content(), Optional.of(part))));
+        continue;
+      }
       var sweep = (Form.Sweep) form;
       Position start = ((Anchor.At) sweep.path().getFirst()).position();
       Position end = ((Anchor.At) sweep.path().getLast()).position();

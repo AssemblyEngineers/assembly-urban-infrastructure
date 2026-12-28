@@ -21,15 +21,16 @@ d = body minecraft:iron_bars[east=true,north=false,south=false,waterlogged=false
 e = body minecraft:iron_bars[east=true,north=false,south=false,waterlogged=false,west=true]
 f = body minecraft:smooth_stone
 g = body minecraft:stone_bricks
-h = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
-i = deck minecraft:stone_bricks
-j = edge minecraft:stone_brick_wall[east=low,north=low,south=low,up=false,waterlogged=false,west=low]
-k = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
-l = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterlogged=false,west=none]
-m = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
-n = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=low]
-o = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=low]
-p = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
+h = deck minecraft:polished_andesite_slab[type=double,waterlogged=false]
+i = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
+j = deck minecraft:stone_bricks
+k = edge minecraft:stone_brick_wall[east=low,north=low,south=low,up=false,waterlogged=false,west=low]
+l = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
+m = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterlogged=false,west=none]
+n = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+o = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=low]
+p = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=low]
+q = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
 layer y -60
   5 ........aaa...........................aaa
   6 ........aaa...........................aaa
@@ -64,18 +65,18 @@ layer y -56
  10 ........gg.............................gg
 layer y -55
   5 ........ff.............................ff
-  6 ........hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
-  7 ........iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-  8 ........iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-  9 ........iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
- 10 ........hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+  6 ........hhiiiiiiiiiiiiiiiiiiiiiiiiiiiiihh
+  7 ........jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+  8 ........jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+  9 ........jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+ 10 ........hhiiiiiiiiiiiiiiiiiiiiiiiiiiiiihh
  11 ........ff.............................ff
 layer y -54
   5 .........f.............................f
-  6 ........ljmmnmmmnmmmnmmmnmmmnmmmnmmmnmmjp
+  6 ........mknnonnnonnnonnnonnnonnnonnnonnkq
   7 ........gg.............................gg
   9 ........gg.............................gg
- 10 ........kjmmnmmmnmmmnmmmnmmmnmmmnmmmnmmjo
+ 10 ........lknnonnnonnnonnnonnnonnnonnnonnkp
  11 .........f.............................f
 layer y -53
   5 .........ff...........................ff

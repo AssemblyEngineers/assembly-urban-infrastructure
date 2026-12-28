@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
@@ -143,6 +145,25 @@ class DeckReaderTest {
     }
 
     assertEquals(4, DeckReader.read(scenes.scene()).deck().bay());
+  }
+
+  @Test
+  void doublesOverSupportsDoNotChangeTheDeckRepeat() {
+    var top = new BlockState("minecraft:stone_slab", Map.of("type", "top"));
+    var doubled = new BlockState("minecraft:stone_slab", Map.of("type", "double"));
+    var scenes = new Scenes(0).deck(0, 39, 8, 10, 2).fill(0, 39, 8, 8, 8, 8, top);
+    for (long x = 0; x <= 39; x += 4) {
+      scenes.set(x, 8, 8, doubled).fill(x, x, 1, 7, 8, 8, Scenes.STONE);
+    }
+
+    var reading = DeckReader.read(scenes.scene());
+
+    assertEquals(1, reading.deck().bay());
+    assertEquals(top, reading.deck().section().get(new Spot(-2, 0)));
+    assertTrue(reading.differing().isEmpty());
+
+    scenes.set(1, 8, 8, doubled);
+    assertEquals(1, DeckReader.read(scenes.scene()).differing().size());
   }
 
   @Test

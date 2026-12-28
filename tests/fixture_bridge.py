@@ -185,13 +185,21 @@ def solve_and_accept(ae, site, inputs, designs):
     return {name: result["report"]["summary"] for name, result in results.items()}
 
 
-def planned(ae, site, inputs):
-    """Plan with no finding. Give each element's cells, the block a plan takes and the block it
-    writes by position, and each bridge's report. A cell that a plan only clears has no owner, so
-    it is given under None."""
+def plan(ae, site, inputs):
+    """Plan with no finding and give the plan's directory."""
     event = run(ae, site, "plan", *inputs)[-1]
     assert event["event"] == "finished" and event["findings"] == [], event
-    plan = site / event["path"]
+    return site / event["path"]
+
+
+def planned(ae, site, inputs):
+    return read_plan(plan(ae, site, inputs))
+
+
+def read_plan(plan):
+    """Give each element's cells, the block a plan takes and the block it
+    writes by position, and each bridge's report. A cell that a plan only clears has no owner, so
+    it is given under None."""
     cells = {}
     for page in sorted((plan / "cells").glob("*.json")):
         for cell in json.loads(page.read_bytes()):
@@ -298,7 +306,8 @@ def legs_in_an_s_curve(runtime, target):
         declared.write_text(declared.read_text().replace(narrow, "max = [175, 63, 79]"))
         inputs = selectors(site, block_at=flat, chunks_x=11, chunks_z=5)
         solve_and_accept(ae, site, inputs, {"arch": ("bridge.ae", BRIDGE_FILES)})
-        cells, reports = planned(ae, site, inputs)
+        directory = plan(ae, site, inputs)
+        cells, reports = read_plan(directory)
         report = reports["arch"]
 
         written = {at: to for at, (_, to) in cells["arch"].items()}
@@ -335,6 +344,58 @@ def legs_in_an_s_curve(runtime, target):
         for leg in squares:
             assert len({tops[at] for at in leg}) == 1, sorted(leg)
             assert any(written.get((x, tops[x, z] + 1, z)) == head for x, z in leg), sorted(leg)
+
+        blocks = {tuple(cell["at"]): cell["to"] for cell in planned_cells(directory)}
+        contacts = [
+            blocks[x, y + 1, z]
+            for (x, y, z), block in written.items()
+            if block == head and written.get((x, y + 1, z)) == "minecraft:smooth_stone_slab"
+        ]
+        assert len(contacts) == 76, len(contacts)
+        assert all(
+            state["properties"] == {"type": "double", "waterlogged": "false"}
+            for state in contacts
+        ), contacts
+
+
+def close_built_gaps(runtime, target):
+    """Build a bridge with the old single slabs, then solve again where they can double."""
+    ae = runtime / "ae"
+    design = own("arch", 16, "type = std_bents", height=DECK + 4)
+    designs = {"arch": ("bridge.ae", BRIDGE_FILES)}
+    with private_site(target) as site:
+        prepare(site, design)
+        inputs = selectors(site)
+        # The first solve needs a matching history. Give its slabs only their two single forms.
+        directory = site / ".ae/registry"
+        registry = json.loads((directory / (inputs[1] + ".json")).read_bytes())
+        slab = registry["blocks"]["minecraft:polished_andesite_slab"]
+        slab["states"]["properties"]["type"].remove("double")
+        slab["traits"]["sturdy"] = [
+            rule for rule in slab["traits"]["sturdy"] if rule["when"]["type"] != "double"
+        ]
+        single = ("--registry", save_capture(directory, registry), *inputs[2:])
+        summary = solve_and_accept(ae, site, single, designs)
+        built = {tuple(cell["at"]): cell["to"] for cell in planned_cells(plan(ae, site, single))}
+        gaps = {
+            (x, y, z): state
+            for (x, y, z), state in built.items()
+            if state["block"] == "minecraft:polished_andesite_slab" and (x, y - 1, z) in built
+        }
+        assert gaps
+        for at, state in gaps.items():
+            x, y, z = at
+            below = "minecraft:stone_bricks" if x in (2, 29) else "minecraft:polished_andesite"
+            assert built[x, y - 1, z]["block"] == below, at
+            assert state["properties"] == {"type": "top", "waterlogged": "false"}, at
+        inputs = with_hand_built(site, inputs, built)
+
+        assert solve_and_accept(ae, site, inputs, designs) == summary
+        changes = {tuple(cell["at"]): cell["to"] for cell in planned_cells(plan(ae, site, inputs))}
+        assert changes.keys() == gaps.keys(), (changes, gaps)
+        for at, state in changes.items():
+            assert state["block"] == gaps[at]["block"], at
+            assert state["properties"] == {"type": "double", "waterlogged": "false"}, at
 
 
 def carrying_a_road(runtime, target):
@@ -1662,6 +1723,7 @@ def a_road_that_climbs_between_supports(runtime, target):
 BRIDGE_CHECKS = (
     own_paths,
     legs_in_an_s_curve,
+    close_built_gaps,
     piers_in_wide_water,
     carrying_a_road,
     crossing_a_road,

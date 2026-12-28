@@ -22,16 +22,17 @@ e = body minecraft:gray_concrete
 f = body minecraft:light_gray_concrete
 g = body minecraft:white_concrete
 h = deck minecraft:light_gray_concrete
-i = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
-j = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=true,waterlogged=false,west=true]
-k = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=false,waterlogged=false,west=false]
-l = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=true,waterlogged=false,west=false]
-m = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=false]
-n = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
-o = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=false]
-p = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=true]
-q = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=true,waterlogged=false,west=false]
-r = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=true,waterlogged=false,west=true]
+i = deck minecraft:smooth_stone_slab[type=double,waterlogged=false]
+j = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
+k = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=true,waterlogged=false,west=true]
+l = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=false,waterlogged=false,west=false]
+m = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=true,waterlogged=false,west=false]
+n = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=false]
+o = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
+p = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=false]
+q = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=true]
+r = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=true,waterlogged=false,west=false]
+s = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=true,waterlogged=false,west=true]
 layer y -60
   1 ......eee
   2 ......eee
@@ -76,45 +77,45 @@ layer y -58
 layer y -57
   2 ......gggggggggggg
   3 .................gggg
-  4 ......iiiiiiiiiiii..gg
-  5 ......hhhhhhhhhhhiii.gg
-  6 ......hhhhhhhhhhhhhhi.gg
-  7 ......hhhhhhhhhhhhhhhi.gg
-  8 ......iiiiiiiiiiihhhhhi.g
-  9 ................iiihhhi.g
- 10 ......ggggggggggg.ihhhiigg
- 11 ................ggiihhhi.g
- 12 .................g.ihhhi.g
- 13 .................g.ihhhi.g
- 14 .................g.ihhhi.g
- 15 .................g.ihhhi.g
- 16 .................g.ihhhi.g
- 17 .................g.ihhhi.g
- 18 .................g.ihhhi.g
- 19 .................g.ihhhi.g
- 20 .................g.ihhhi.g
+  4 ......ijjjjjjjjjjj..gg
+  5 ......hhhhhhhhhhhjjj.gg
+  6 ......hhhhhhhhhhhhhhj.gg
+  7 ......hhhhhhhhhhhhhhhj.gg
+  8 ......ijjjjjjjjjjhhhhhj.g
+  9 ................jjjhhhj.g
+ 10 ......ggggggggggg.jhhhjjgg
+ 11 ................ggjjhhhj.g
+ 12 .................g.jhhhj.g
+ 13 .................g.jhhhj.g
+ 14 .................g.jhhhj.g
+ 15 .................g.jhhhj.g
+ 16 .................g.jhhhj.g
+ 17 .................g.jhhhj.g
+ 18 .................g.jhhhj.g
+ 19 .................g.jhhhj.g
+ 20 .................g.jhhhj.g
  21 .................g.ihhhi.g
 layer y -56
   2 ......ff...ffa
   3 .................fa
-  4 ......mnnnnnnnnnnrd
-  5 .................onj
-  6 ...................oj
-  7 ....................oj
-  8 ......mnnnnnnnnnj....oj
-  9 ................qnj...lcb
- 10 ......ff...fff..f.l...orf
- 11 .................fpj...l
- 12 ...................l...l
- 13 ...................l...l
- 14 .................f.l...l.b
- 15 .................f.l...l.f
- 16 .................f.l...l.f
- 17 ...................l...l
- 18 ...................l...l
- 19 ...................l...l
- 20 .................f.l...l.f
- 21 .................f.k...k.f
+  4 ......noooooooooosd
+  5 .................pok
+  6 ...................pk
+  7 ....................pk
+  8 ......noooooooook....pk
+  9 ................rok...mcb
+ 10 ......ff...fff..f.m...psf
+ 11 .................fqk...m
+ 12 ...................m...m
+ 13 ...................m...m
+ 14 .................f.m...m.b
+ 15 .................f.m...m.f
+ 16 .................f.m...m.f
+ 17 ...................m...m
+ 18 ...................m...m
+ 19 ...................m...m
+ 20 .................f.m...m.f
+ 21 .................f.l...l.f
 layer y -55
   2 .......f...f.ad
   3 .................f

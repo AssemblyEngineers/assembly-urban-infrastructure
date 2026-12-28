@@ -13,10 +13,11 @@ slot parapet_right: across 0, up 1, every 1
 a = body minecraft:gray_concrete
 b = body minecraft:light_gray_concrete
 c = deck minecraft:light_gray_concrete
-d = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
-e = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=false,waterlogged=false,west=true]
-f = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=false]
-g = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
+d = deck minecraft:smooth_stone_slab[type=double,waterlogged=false]
+e = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
+f = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=false,waterlogged=false,west=true]
+g = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=false]
+h = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
 layer y -60
   3 .....b....................b
   4 .....b.....aaaa..aaaa.....b
@@ -54,11 +55,11 @@ layer y -55
   6 .....b......bb....bb......b
   7 .....b....................b
 layer y -54
-  3 .....dddddddddddddddddddddd
+  3 .....deeeeeeeeeeeeeeeeeeeed
   4 .....cccccccccccccccccccccc
   5 .....cccccccccccccccccccccc
   6 .....cccccccccccccccccccccc
-  7 .....dddddddddddddddddddddd
+  7 .....deeeeeeeeeeeeeeeeeeeed
 layer y -53
-  3 .....fgggggggggggggggggggge
-  7 .....fgggggggggggggggggggge
+  3 .....ghhhhhhhhhhhhhhhhhhhhf
+  7 .....ghhhhhhhhhhhhhhhhhhhhf

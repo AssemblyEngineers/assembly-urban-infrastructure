@@ -28,8 +28,9 @@ e = body minecraft:stripped_spruce_log[axis=y]
 f = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
 g = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
 h = edge minecraft:stone_brick_wall[east=none,north=none,south=none,up=true,waterlogged=false,west=low]
-i = surface minecraft:polished_andesite_slab[type=top,waterlogged=false]
-j = surface minecraft:stone_bricks
+i = surface minecraft:polished_andesite_slab[type=double,waterlogged=false]
+j = surface minecraft:polished_andesite_slab[type=top,waterlogged=false]
+k = surface minecraft:stone_bricks
 layer y -47
   3 ........aaa...........................................aaa
   4 ........aaa...........................................aaa
@@ -204,11 +205,11 @@ layer y -31
  12 ........dd....c.....c.....c.....c.....c.....c.....c....dd
 layer y -30
   4 ........bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-  6 ........iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-  7 ........jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
-  8 ........jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
-  9 ........jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
- 10 ........iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+  6 ........ijjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjji
+  7 ........kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
+  8 ........kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
+  9 ........kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
+ 10 ........ijjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjji
  12 ........bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 layer y -29
   4 ........ee...eee...eee...eee...eee...eee...eee...eee...ee

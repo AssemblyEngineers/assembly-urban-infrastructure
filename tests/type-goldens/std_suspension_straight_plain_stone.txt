@@ -38,15 +38,16 @@ o = body minecraft:iron_bars[east=true,north=true,south=true,waterlogged=false,w
 p = body minecraft:iron_bars[east=true,north=true,south=true,waterlogged=false,west=true]
 q = body minecraft:polished_andesite
 r = body minecraft:stone_bricks
-s = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
-t = deck minecraft:stone_bricks
-u = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=low]
-v = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
-w = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterlogged=false,west=low]
-x = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterlogged=false,west=none]
-y = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
-z = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=low]
-A = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
+s = deck minecraft:polished_andesite_slab[type=double,waterlogged=false]
+t = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
+u = deck minecraft:stone_bricks
+v = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=low]
+w = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
+x = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterlogged=false,west=low]
+y = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterlogged=false,west=none]
+z = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+A = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=low]
+B = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
 layer y -60
   1 .................aaaaaaaaa...............aaaaaaaaa
   2 .........aaaaaaaaaaaaaaaaa...............aaaaaaaaaaaaaaaaa
@@ -129,13 +130,13 @@ layer y -55
   3 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
   4 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
   5 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
-  6 .........mnnqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqnng
-  7 .........sssssssssssssssssssssssssssssssssssssssssssssssss
-  8 .........ttttttttttttttttttttttttttttttttttttttttttttttttt
-  9 .........ttttttttttttttttttttttttttttttttttttttttttttttttt
- 10 .........ttttttttttttttttttttttttttttttttttttttttttttttttt
- 11 .........sssssssssssssssssssssssssssssssssssssssssssssssss
- 12 .........kllqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqlle
+  6 .........onnqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqnnh
+  7 .........sttttttttttttttttttttttttttttttttttttttttttttttts
+  8 .........uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu
+  9 .........uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu
+ 10 .........uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu
+ 11 .........sttttttttttttttttttttttttttttttttttttttttttttttts
+ 12 .........ollqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqllh
  13 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
  14 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
  15 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
@@ -144,8 +145,8 @@ layer y -54
   4 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
   5 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
   6 .........qpppqqqqqq......d...d...d...d...d......qqqqqqpppq
-  7 .........vuuuuuuuuuyyyyyyuyyyuyyyuyyyuyyyuyyyyyyuuuuuuuuuz
- 11 .........xwwwwwwwwwyyyyyywyyywyyywyyywyyywyyyyyywwwwwwwwwA
+  7 .........wvvvvvvvvvzzzzzzvzzzvzzzvzzzvzzzvzzzzzzvvvvvvvvvA
+ 11 .........yxxxxxxxxxzzzzzzxzzzxzzzxzzzxzzzxzzzzzzxxxxxxxxxB
  12 .........qpppqqqqqq......f...f...f...f...f......qqqqqqpppq
  13 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
  14 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq

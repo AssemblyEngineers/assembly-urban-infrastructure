@@ -23,6 +23,7 @@ final class SharedSolveTest {
           "BraceLayout",
           "DeckGaps",
           "DeckLayout",
+          "DeckSlabs",
           "DeckShares",
           "Frame",
           "Ground",

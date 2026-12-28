@@ -110,6 +110,10 @@ role `curb_step` beside `curb`, or a `_step` role beside any role of the deck's 
 kits draw the curb as a top slab and close the steps with a full block. [The edge of a
 step](docs/types.md#the-edge-of-a-step) says which blocks take it.
 
+Where a support, its cap or an abutment stands directly under a top slab of the bridge's own
+deck, the bridge lays a double slab of the same block. This also holds on a level deck and with a
+kit that gives no step role. A bridge that carries a road leaves its deck to the road.
+
 To change a kit, copy it into the site and name the copy, with `DIGEST` as
 [above](#copy-a-type).
 

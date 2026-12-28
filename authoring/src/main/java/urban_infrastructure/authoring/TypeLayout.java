@@ -208,7 +208,7 @@ public final class TypeLayout {
     var frame = new Frame(type.spec(), request);
     KitNames.require(frame);
     return switch (type.kind()) {
-      case BRIDGE -> bridge(frame);
+      case BRIDGE -> supportedDeck(frame);
       case WALL -> wall(frame);
       case TUNNEL -> tunnel(frame, ends);
     };
@@ -345,6 +345,19 @@ public final class TypeLayout {
   /// a bridge and a wall.
   public List<Position> clear() {
     return clear;
+  }
+
+  /// Closes the deck over the supports of the finished bridge, after steps, gaps and sections have
+  /// settled. The unbroken deck used to lay out a gap has its own supports.
+  private static TypeLayout supportedDeck(Frame frame) {
+    TypeLayout layout = bridge(frame);
+    if (!(frame.request.deck() instanceof TypeDeck.Own)) {
+      return layout;
+    }
+    List<SolvedCell> doubled = DeckSlabs.overSupports(frame, layout);
+    return doubled.isEmpty()
+        ? layout
+        : new TypeLayout(layout, StructureWater.with(layout.cells(), doubled));
   }
 
   private static TypeLayout bridge(Frame frame) {

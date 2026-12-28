@@ -163,6 +163,18 @@ draws the role it belongs to. A wall or another type with the same kit may name 
 stops all the same, so a role that only they use needs a name that does not end in `_step`. A section
 without the role is fine where another section of the kit has it.
 
+### Slabs over supports
+
+After the steps, gaps and sections are laid, each top slab of the bridge's own deck directly over
+a leg, cap or abutment takes `type=double` where the block has that state. It keeps its other
+states except that it holds no water. A bottom slab, a full block and a block with no double form
+stay as they are. The cell immediately below has to be part of the bridge's support. A guide,
+brace or the ground alone does not close the slab. This rule applies to level and climbing decks
+alike and leaves a carried deck to its owner.
+
+The Engine works out the connections of neighboring blocks from these finished faces. For
+example, an iron bar beside a double slab can now join it.
+
 ### Places along the line
 
 A fraction from 0 to 1 names a place along a structure: 0 is its first station, 1 its last, and the

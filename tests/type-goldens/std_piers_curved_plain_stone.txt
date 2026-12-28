@@ -16,14 +16,15 @@ slot parapet_right: across 0, up 1, every 1
   18,-53,20 s
 a = body minecraft:cobblestone
 b = body minecraft:stone_bricks
-c = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
-d = deck minecraft:stone_bricks
-e = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
-f = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
-g = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
-h = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=false,waterlogged=false,west=none]
-i = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=none]
-j = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
+c = deck minecraft:polished_andesite_slab[type=double,waterlogged=false]
+d = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
+e = deck minecraft:stone_bricks
+f = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
+g = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+h = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
+i = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=false,waterlogged=false,west=none]
+j = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=none]
+k = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
 layer y -60
   3 .....b
   4 .....b........aaaa
@@ -81,40 +82,40 @@ layer y -55
  10 ...................bb
  20 ..................bbbbb
 layer y -54
-  3 .....cccccccccccc
-  4 .....dddddddddddccc
-  5 .....dddddddddddddcc
-  6 .....ddddddddddddddcc
-  7 .....cccccccccccddddcc
-  8 ...............cccdddc
-  9 .................cdddcc
- 10 .................ccdddc
- 11 ..................cdddc
- 12 ..................cdddc
- 13 ..................cdddc
- 14 ..................cdddc
- 15 ..................cdddc
- 16 ..................cdddc
- 17 ..................cdddc
- 18 ..................cdddc
- 19 ..................cdddc
- 20 ..................cdddc
+  3 .....cddddddddddd
+  4 .....eeeeeeeeeeeddd
+  5 .....eeeeeeeeeeeeedd
+  6 .....eeeeeeeeeeeeeedd
+  7 .....cddddddddddeeeedd
+  8 ...............dddeeed
+  9 .................deeedd
+ 10 .................ddeeed
+ 11 ..................deeed
+ 12 ..................deeed
+ 13 ..................deeed
+ 14 ..................deeed
+ 15 ..................deeed
+ 16 ..................deeed
+ 17 ..................deeed
+ 18 ..................deeed
+ 19 ..................deeed
+ 20 ..................ceeec
 layer y -53
-  3 .....gffffffffffj
-  4 ................efj
-  5 ..................ej
-  6 ...................ej
-  7 .....gfffffffffj....ej
-  8 ...............efj...h
-  9 .................h...ej
- 10 .................ej...h
- 11 ..................h...h
- 12 ..................h...h
- 13 ..................h...h
- 14 ..................h...h
- 15 ..................h...h
- 16 ..................h...h
- 17 ..................h...h
- 18 ..................h...h
- 19 ..................h...h
- 20 ..................i...i
+  3 .....hggggggggggk
+  4 ................fgk
+  5 ..................fk
+  6 ...................fk
+  7 .....hgggggggggk....fk
+  8 ...............fgk...i
+  9 .................i...fk
+ 10 .................fk...i
+ 11 ..................i...i
+ 12 ..................i...i
+ 13 ..................i...i
+ 14 ..................i...i
+ 15 ..................i...i
+ 16 ..................i...i
+ 17 ..................i...i
+ 18 ..................i...i
+ 19 ..................i...i
+ 20 ..................j...j

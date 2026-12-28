@@ -25,17 +25,18 @@ slot post_right: across 0, up 1, every 4
 a = body minecraft:cobblestone
 b = body minecraft:dark_oak_planks
 c = body minecraft:stone_bricks
-d = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
-e = deck minecraft:stone_bricks
-f = edge minecraft:stone_brick_wall[east=low,north=low,south=low,up=false,waterlogged=false,west=low]
-g = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
-h = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterlogged=false,west=low]
-i = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
-j = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
-k = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=false,waterlogged=false,west=none]
-l = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=true,waterlogged=false,west=low]
-m = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=none]
-n = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
+d = deck minecraft:polished_andesite_slab[type=double,waterlogged=false]
+e = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
+f = deck minecraft:stone_bricks
+g = edge minecraft:stone_brick_wall[east=low,north=low,south=low,up=false,waterlogged=false,west=low]
+h = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
+i = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterlogged=false,west=low]
+j = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+k = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
+l = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=false,waterlogged=false,west=none]
+m = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=true,waterlogged=false,west=low]
+n = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=none]
+o = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
 layer y -60
   7 .........c
   8 .........c......aaaa
@@ -97,54 +98,54 @@ layer y -56
  29 ...........................ccccc
 layer y -55
   6 .........bbbbbbbbbbbbbbbb
-  7 .........dddddddddddddddd
-  8 .........eeeeeeeeeeeeeeeddd
-  9 .........eeeeeeeeeeeeeeeeeddd
- 10 .........eeeeeeeeeeeeeeeeeeedd
- 11 .........dddddddddddddddeeeeed
- 12 .........bbbbbbbbbbbbbbdddeeedd
- 13 .........................ddeeed
- 14 ..........................deeedd
- 15 ..........................ddeeed
- 16 ...........................deeed
- 17 ...........................deeed
- 18 ...........................deeed
- 19 ...........................deeed
- 20 ...........................deeed
- 21 ...........................deeed
- 22 ...........................deeed
- 23 ...........................deeed
- 24 ...........................deeed
- 25 ...........................deeed
- 26 ...........................deeed
- 27 ...........................deeed
- 28 ...........................deeed
- 29 ...........................deeed
+  7 .........deeeeeeeeeeeeeee
+  8 .........fffffffffffffffeee
+  9 .........fffffffffffffffffeee
+ 10 .........fffffffffffffffffffee
+ 11 .........deeeeeeeeeeeeeefffffe
+ 12 .........bbbbbbbbbbbbbbeeefffee
+ 13 .........................eefffe
+ 14 ..........................efffee
+ 15 ..........................eefffe
+ 16 ...........................efffe
+ 17 ...........................efffe
+ 18 ...........................efffe
+ 19 ...........................efffe
+ 20 ...........................efffe
+ 21 ...........................efffe
+ 22 ...........................efffe
+ 23 ...........................efffe
+ 24 ...........................efffe
+ 25 ...........................efffe
+ 26 ...........................efffe
+ 27 ...........................efffe
+ 28 ...........................efffe
+ 29 ...........................dfffd
 layer y -54
   6 ........................bbbb
-  7 .........jiiiiiiiiiiiiiil
-  8 ........................gin
-  9 ..........................gin
- 10 ............................gn
- 11 .........jiiiiiiiiiiiihn.....k
- 12 ......................bfin...gn
- 13 .......................b.gn...k
- 14 ..........................k...gn
- 15 ..........................gn...k
- 16 ...........................k...k
- 17 ...........................k...k
- 18 ...........................k...k
- 19 ...........................k...k
- 20 ...........................k...k
- 21 ...........................k...k
- 22 ...........................k...k
- 23 ...........................k...k
- 24 ...........................k...k
- 25 ...........................k...k
- 26 ...........................k...k
- 27 ...........................k...k
- 28 ...........................k...k
- 29 ...........................m...m
+  7 .........kjjjjjjjjjjjjjjm
+  8 ........................hjo
+  9 ..........................hjo
+ 10 ............................ho
+ 11 .........kjjjjjjjjjjjjio.....l
+ 12 ......................bgjo...ho
+ 13 .......................b.ho...l
+ 14 ..........................l...ho
+ 15 ..........................ho...l
+ 16 ...........................l...l
+ 17 ...........................l...l
+ 18 ...........................l...l
+ 19 ...........................l...l
+ 20 ...........................l...l
+ 21 ...........................l...l
+ 22 ...........................l...l
+ 23 ...........................l...l
+ 24 ...........................l...l
+ 25 ...........................l...l
+ 26 ...........................l...l
+ 27 ...........................l...l
+ 28 ...........................l...l
+ 29 ...........................n...n
 layer y -53
   6 ........................bbbb
   7 ...........................bb

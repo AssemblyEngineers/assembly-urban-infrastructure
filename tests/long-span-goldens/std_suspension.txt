@@ -45,8 +45,9 @@ v = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterl
 w = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
 x = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=low]
 y = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
-z = surface minecraft:polished_andesite_slab[type=top,waterlogged=false]
-A = surface minecraft:stone_bricks
+z = surface minecraft:polished_andesite_slab[type=double,waterlogged=false]
+A = surface minecraft:polished_andesite_slab[type=top,waterlogged=false]
+B = surface minecraft:stone_bricks
 layer y -55
   1 ................aaaaaaaaa...............aaaaaaaaa
   2 ................aaaaaaaaa...............aaaaaaaaa
@@ -399,13 +400,13 @@ layer y -30
   3 ........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
   4 ........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
   5 ........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
-  6 ........mnnqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqnng
-  7 ........zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz
-  8 ........AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
-  9 ........AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
- 10 ........AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
- 11 ........zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz
- 12 ........kllqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqlle
+  6 ........onnqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqnnh
+  7 ........zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAz
+  8 ........BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+  9 ........BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+ 10 ........BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+ 11 ........zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAz
+ 12 ........ollqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqllh
  13 ........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
  14 ........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
  15 ........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq

@@ -39,14 +39,15 @@ p = body minecraft:iron_bars[east=true,north=true,south=true,waterlogged=false,w
 q = body minecraft:light_gray_concrete
 r = body minecraft:white_concrete
 s = deck minecraft:light_gray_concrete
-t = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
-u = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=true,waterlogged=false,west=true]
-v = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=false,waterlogged=false,west=true]
-w = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
-x = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=true,waterlogged=false,west=false]
-y = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=true,waterlogged=false,west=true]
-z = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=false]
-A = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=true]
+t = deck minecraft:smooth_stone_slab[type=double,waterlogged=false]
+u = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
+v = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=true,waterlogged=false,west=true]
+w = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=false,waterlogged=false,west=true]
+x = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
+y = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=true,waterlogged=false,west=false]
+z = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=true,waterlogged=false,west=true]
+A = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=false]
+B = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=true]
 layer y -60
   1 .................bbbbbbbbb...............bbbbbbbbb
   2 .........bbbbbbbbbbbbbbbbb...............bbbbbbbbbbbbbbbbb
@@ -129,13 +130,13 @@ layer y -55
   3 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
   4 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
   5 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
-  6 .........mnnrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrnng
-  7 .........ttttttttttttttttttttttttttttttttttttttttttttttttt
+  6 .........onnrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrnnh
+  7 .........tuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuut
   8 .........sssssssssssssssssssssssssssssssssssssssssssssssss
   9 .........sssssssssssssssssssssssssssssssssssssssssssssssss
  10 .........sssssssssssssssssssssssssssssssssssssssssssssssss
- 11 .........ttttttttttttttttttttttttttttttttttttttttttttttttt
- 12 .........kllrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrlle
+ 11 .........tuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuut
+ 12 .........ollrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrllh
  13 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
  14 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
  15 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
@@ -144,8 +145,8 @@ layer y -54
   4 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
   5 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
   6 .........qpppqqqqqq......a...a...a...a...a......qqqqqqpppq
-  7 .........zAAAAAAAAAwwwwwwwwwwwwwwwwwwwwwwwwwwwwwAAAAAAAAAv
- 11 .........xyyyyyyyyywwwwwwwwwwwwwwwwwwwwwwwwwwwwwyyyyyyyyyu
+  7 .........ABBBBBBBBBxxxxxxxxxxxxxxxxxxxxxxxxxxxxxBBBBBBBBBw
+ 11 .........yzzzzzzzzzxxxxxxxxxxxxxxxxxxxxxxxxxxxxxzzzzzzzzzv
  12 .........qpppqqqqqq......a...a...a...a...a......qqqqqqpppq
  13 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
  14 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq

@@ -13,11 +13,12 @@ slot parapet_right: across 0, up 1, every 1
 a = body minecraft:cobblestone
 b = body minecraft:polished_andesite
 c = body minecraft:stone_bricks
-d = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
-e = deck minecraft:stone_bricks
-f = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
-g = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
-h = edge minecraft:stone_brick_wall[east=none,north=none,south=none,up=true,waterlogged=false,west=low]
+d = deck minecraft:polished_andesite_slab[type=double,waterlogged=false]
+e = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
+f = deck minecraft:stone_bricks
+g = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+h = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
+i = edge minecraft:stone_brick_wall[east=none,north=none,south=none,up=true,waterlogged=false,west=low]
 layer y -60
   3 .....c..................c
   4 .....aaa..............aaa
@@ -43,11 +44,11 @@ layer y -57
   6 .....bbbbbbbbbbbbbbbbbbbb
   7 .....c..................c
 layer y -56
-  3 .....dddddddddddddddddddd
-  4 .....eeeeeeeeeeeeeeeeeeee
-  5 .....eeeeeeeeeeeeeeeeeeee
-  6 .....eeeeeeeeeeeeeeeeeeee
-  7 .....dddddddddddddddddddd
+  3 .....deeeeeeeeeeeeeeeeeed
+  4 .....ffffffffffffffffffff
+  5 .....ffffffffffffffffffff
+  6 .....ffffffffffffffffffff
+  7 .....deeeeeeeeeeeeeeeeeed
 layer y -55
-  3 .....gffffffffffffffffffh
-  7 .....gffffffffffffffffffh
+  3 .....hggggggggggggggggggi
+  7 .....hggggggggggggggggggi

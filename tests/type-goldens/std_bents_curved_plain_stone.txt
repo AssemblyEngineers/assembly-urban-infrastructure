@@ -19,14 +19,15 @@ slot parapet_right: across 0, up 1, every 1
 a = body minecraft:cobblestone
 b = body minecraft:polished_andesite
 c = body minecraft:stone_bricks
-d = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
-e = deck minecraft:stone_bricks
-f = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
-g = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
-h = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
-i = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=false,waterlogged=false,west=none]
-j = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=none]
-k = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
+d = deck minecraft:polished_andesite_slab[type=double,waterlogged=false]
+e = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
+f = deck minecraft:stone_bricks
+g = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
+h = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+i = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
+j = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=false,waterlogged=false,west=none]
+k = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=none]
+l = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
 layer y -60
   4 ......c............aaaa
   5 ......c............aaaa
@@ -101,50 +102,50 @@ layer y -54
  13 ........................bbbbb
  26 ........................ccccc
 layer y -53
-  4 ......dddddddddddddddd
-  5 ......eeeeeeeeeeeeeeeddd
-  6 ......eeeeeeeeeeeeeeeeeddd
-  7 ......eeeeeeeeeeeeeeeeeeedd
-  8 ......dddddddddddddddeeeeed
-  9 ....................dddeeedd
- 10 ......................ddeeed
- 11 .......................deeedd
- 12 .......................ddeeed
- 13 ........................deeed
- 14 ........................deeed
- 15 ........................deeed
- 16 ........................deeed
- 17 ........................deeed
- 18 ........................deeed
- 19 ........................deeed
- 20 ........................deeed
- 21 ........................deeed
- 22 ........................deeed
- 23 ........................deeed
- 24 ........................deeed
- 25 ........................deeed
- 26 ........................deeed
+  4 ......deeeeeeeeeeeeddd
+  5 ......fffffffffffffffdee
+  6 ......fffffffffffffffffeee
+  7 ......fffffffffffffffffffee
+  8 ......deeeeeeeeeeeeddfffffe
+  9 ....................eeefffee
+ 10 ......................eefffe
+ 11 .......................efffdd
+ 12 .......................edfffd
+ 13 ........................dfffd
+ 14 ........................efffe
+ 15 ........................efffe
+ 16 ........................efffe
+ 17 ........................efffe
+ 18 ........................efffe
+ 19 ........................efffe
+ 20 ........................efffe
+ 21 ........................efffe
+ 22 ........................efffe
+ 23 ........................efffe
+ 24 ........................efffe
+ 25 ........................efffe
+ 26 ........................dfffd
 layer y -52
-  4 ......hggggggggggggggk
-  5 .....................fgk
-  6 .......................fgk
-  7 .........................fk
-  8 ......hgggggggggggggk.....i
-  9 ....................fgk...fk
- 10 ......................fk...i
- 11 .......................i...fk
- 12 .......................fk...i
- 13 ........................i...i
- 14 ........................i...i
- 15 ........................i...i
- 16 ........................i...i
- 17 ........................i...i
- 18 ........................i...i
- 19 ........................i...i
- 20 ........................i...i
- 21 ........................i...i
- 22 ........................i...i
- 23 ........................i...i
- 24 ........................i...i
- 25 ........................i...i
- 26 ........................j...j
+  4 ......ihhhhhhhhhhhhhhl
+  5 .....................ghl
+  6 .......................ghl
+  7 .........................gl
+  8 ......ihhhhhhhhhhhhhl.....j
+  9 ....................ghl...gl
+ 10 ......................gl...j
+ 11 .......................j...gl
+ 12 .......................gl...j
+ 13 ........................j...j
+ 14 ........................j...j
+ 15 ........................j...j
+ 16 ........................j...j
+ 17 ........................j...j
+ 18 ........................j...j
+ 19 ........................j...j
+ 20 ........................j...j
+ 21 ........................j...j
+ 22 ........................j...j
+ 23 ........................j...j
+ 24 ........................j...j
+ 25 ........................j...j
+ 26 ........................k...k

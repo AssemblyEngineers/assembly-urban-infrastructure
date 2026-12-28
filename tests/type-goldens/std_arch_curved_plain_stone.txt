@@ -37,18 +37,19 @@ l = body minecraft:stone_brick_wall[east=none,north=none,south=tall,up=true,wate
 m = body minecraft:stone_brick_wall[east=none,north=tall,south=none,up=true,waterlogged=false,west=none]
 n = body minecraft:stone_brick_wall[east=tall,north=none,south=none,up=true,waterlogged=false,west=none]
 o = body minecraft:stone_bricks
-p = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
-q = deck minecraft:stone_bricks
-r = edge minecraft:stone_brick_wall[east=low,north=low,south=low,up=true,waterlogged=false,west=none]
-s = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=low]
-t = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
-u = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterlogged=false,west=low]
-v = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
-w = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
-x = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=false,waterlogged=false,west=none]
-y = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=true,waterlogged=false,west=low]
-z = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=none]
-A = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
+p = deck minecraft:polished_andesite_slab[type=double,waterlogged=false]
+q = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
+r = deck minecraft:stone_bricks
+s = edge minecraft:stone_brick_wall[east=low,north=low,south=low,up=true,waterlogged=false,west=none]
+t = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=low]
+u = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
+v = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterlogged=false,west=low]
+w = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+x = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
+y = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=false,waterlogged=false,west=none]
+z = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=true,waterlogged=false,west=low]
+A = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=none]
+B = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
 layer y -60
   1 ........aaaaaaaa
   2 ........aaaaaaaa
@@ -330,71 +331,71 @@ layer y -46
 layer y -45
   4 ..............jjjj
   5 ........iiiiiijjjjiiiiiiiiiii
-  6 ........pppppppppppppppppppppiii
-  7 ........qqqqqqqqqqqqqqqqqqqqpppii
-  8 ........qqqqqqqqqqqqqqqqqqqqqqpppii
-  9 ........qqqqqqqqqqqqqqqqqqqqqqqqppii
- 10 ........ppppppppppppppppppppqqqqqppii
- 11 ........iiiiiijjjjiiiiiiiiipppqqqqppi
- 12 ..............jjjj.........iipppqqqppi
- 13 .............................iippqqqpii
- 14 ..............................iipqqqppi
- 15 ...............................ippqqqpi
- 16 ................................ipqqqppi
- 17 ................................ippqqqpi
- 18 .................................ipqqqpi
- 19 .................................ipqqqpi
- 20 .................................ipqqqpi
- 21 .................................ipqqqpi
- 22 .................................ipqqqpi
- 23 .................................ipqqqpi
- 24 .................................ipqqqpi
- 25 .................................ipqqqpi
- 26 .................................ipqqqpi
- 27 ................................jjpqqqpjj
- 28 ................................jjpqqqpjj
- 29 ................................jjpqqqpjj
- 30 ................................jjpqqqpjj
- 31 .................................ipqqqpi
- 32 .................................ipqqqpi
- 33 .................................ipqqqpi
- 34 .................................ipqqqpi
- 35 .................................ipqqqpi
- 36 .................................ipqqqpi
+  6 ........pqqqqqqqqqqqqqqqqqqqqiii
+  7 ........rrrrrrrrrrrrrrrrrrrrqqqii
+  8 ........rrrrrrrrrrrrrrrrrrrrrrqqqii
+  9 ........rrrrrrrrrrrrrrrrrrrrrrrrqqii
+ 10 ........pqqqqqqqqqqqqqqqqqqqrrrrrqqii
+ 11 ........iiiiiijjjjiiiiiiiiiqqqrrrrqqi
+ 12 ..............jjjj.........iiqqqrrrqqi
+ 13 .............................iiqqrrrqii
+ 14 ..............................iiqrrrqqi
+ 15 ...............................iqqrrrqi
+ 16 ................................iqrrrqqi
+ 17 ................................iqqrrrqi
+ 18 .................................iqrrrqi
+ 19 .................................iqrrrqi
+ 20 .................................iqrrrqi
+ 21 .................................iqrrrqi
+ 22 .................................iqrrrqi
+ 23 .................................iqrrrqi
+ 24 .................................iqrrrqi
+ 25 .................................iqrrrqi
+ 26 .................................iqrrrqi
+ 27 ................................jjqrrrqjj
+ 28 ................................jjqrrrqjj
+ 29 ................................jjqrrrqjj
+ 30 ................................jjqrrrqjj
+ 31 .................................iqrrrqi
+ 32 .................................iqrrrqi
+ 33 .................................iqrrrqi
+ 34 .................................iqrrrqi
+ 35 .................................iqrrrqi
+ 36 .................................iprrrpi
 layer y -44
   4 ...............jjj
   5 ...............jjj..d...d
-  6 ........wvvvvvvsssvvsvvvsvvvA
-  7 ............................tvA
-  8 ..............................tvA
-  9 ................................tue
- 10 ........wvvvvvvuuuvvuvvvuvvA.....ty
- 11 ...............jjj..f...f..tvA....tA
- 12 ...............jjj...........tuA...tA
- 13 ..............................hsA...x
- 14 ................................x...tA
- 15 ................................tA...x
- 16 .................................x...tA
- 17 .................................tA...x
- 18 ..................................x...x
- 19 ..................................x...x
- 20 .................................gy...rc
- 21 ..................................x...x
- 22 ..................................x...x
- 23 ..................................x...x
- 24 .................................gy...rc
- 25 ..................................x...x
- 26 ..................................x...x
- 27 ................................jjy...rjj
- 28 ................................jjy...rjj
- 29 ................................jjy...rjj
- 30 ..................................x...x
- 31 ..................................x...x
- 32 ..................................x...x
- 33 ..................................x...x
- 34 ..................................x...x
- 35 ..................................x...x
- 36 ..................................z...z
+  6 ........xwwwwwwtttwwtwwwtwwwB
+  7 ............................uwB
+  8 ..............................uwB
+  9 ................................uve
+ 10 ........xwwwwwwvvvwwvwwwvwwB.....uz
+ 11 ...............jjj..f...f..uwB....uB
+ 12 ...............jjj...........uvB...uB
+ 13 ..............................htB...y
+ 14 ................................y...uB
+ 15 ................................uB...y
+ 16 .................................y...uB
+ 17 .................................uB...y
+ 18 ..................................y...y
+ 19 ..................................y...y
+ 20 .................................gz...sc
+ 21 ..................................y...y
+ 22 ..................................y...y
+ 23 ..................................y...y
+ 24 .................................gz...sc
+ 25 ..................................y...y
+ 26 ..................................y...y
+ 27 ................................jjz...sjj
+ 28 ................................jjz...sjj
+ 29 ................................jjz...sjj
+ 30 ..................................y...y
+ 31 ..................................y...y
+ 32 ..................................y...y
+ 33 ..................................y...y
+ 34 ..................................y...y
+ 35 ..................................y...y
+ 36 ..................................A...A
 layer y -43
   4 ................jjj
   5 ................jjj.b...b

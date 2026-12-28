@@ -230,6 +230,8 @@ def plan_a_structure_of_each_kit(ae, site, inputs):
                 if edge:
                     expected[x, -59, z] = parapet(roles["parapet"], x)
                 if x in (3, 28):
+                    if edge:
+                        expected[x, -60, z]["properties"]["type"] = "double"
                     # Down to the bottom of the site, which the test kind takes for its bed.
                     expected.update({(x, y, z): whole(roles["anchorage"]) for y in range(-63, -60)})
         cells = assert_plan(ae, site, inputs)

@@ -357,7 +357,9 @@ final class DeckReader {
       var text = new StringBuilder();
       for (Spot spot : section.keySet()) {
         Cell cell = grid.get(station, spot.o(), spot.dy());
-        text.append(cell == null ? "." : Turned.written(cell.state())).append(' ');
+        text.append(
+                cell == null ? "." : Turned.written(sectionState(grid, cell, section.get(spot))))
+            .append(' ');
       }
       sections.add(text.toString());
     }
@@ -373,6 +375,22 @@ final class DeckReader {
     return 1;
   }
 
+  /// A double over a support is drawn from the top slab of the section. Its contact with the
+  /// support is no change of the section's repeat. A double with nothing under it still counts.
+  private static BlockState sectionState(Grid grid, Cell cell, BlockState usual) {
+    BlockState found = cell.state();
+    At at = cell.at();
+    if (!usual.property("type", "").equals("top")
+        || !found.property("type", "").equals("double")
+        || !usual.block().equals(found.block())
+        || grid.get(at.t(), at.o(), at.dy() - 1) == null) {
+      return found;
+    }
+    var properties = new TreeMap<>(found.properties());
+    properties.put("type", "top");
+    return new BlockState(found.block(), properties);
+  }
+
   /// Takes every block at a place of the cross-section, and gives those that are of another block
   /// than it has there.
   private static List<Position> take(Grid grid, Deck deck) {
@@ -381,7 +399,7 @@ final class DeckReader {
       BlockState held = deck.section().get(Spot.of(cell.at()));
       if (held != null) {
         grid.claim(cell.at());
-        if (!held.equals(cell.state())) {
+        if (!held.equals(sectionState(grid, cell, held))) {
           differing.add(cell.where());
         }
       }

@@ -16,10 +16,11 @@ a = body minecraft:gray_concrete
 b = body minecraft:light_gray_concrete
 c = body minecraft:white_concrete
 d = deck minecraft:light_gray_concrete
-e = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
-f = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=false,waterlogged=false,west=true]
-g = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=false]
-h = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
+e = deck minecraft:smooth_stone_slab[type=double,waterlogged=false]
+f = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
+g = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=false,waterlogged=false,west=true]
+h = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=false]
+i = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
 layer y -60
   1 ......aaa...................aaa
   2 ......aaa...................aaa
@@ -54,16 +55,16 @@ layer y -58
  10 ......bb....c.....c.....c....bb
 layer y -57
   2 ......ccccccccccccccccccccccccc
-  4 ......eeeeeeeeeeeeeeeeeeeeeeeee
+  4 ......efffffffffffffffffffffffe
   5 ......ddddddddddddddddddddddddd
   6 ......ddddddddddddddddddddddddd
   7 ......ddddddddddddddddddddddddd
-  8 ......eeeeeeeeeeeeeeeeeeeeeeeee
+  8 ......efffffffffffffffffffffffe
  10 ......ccccccccccccccccccccccccc
 layer y -56
   2 ......bb...bbb...bbb...bbb...bb
-  4 ......ghhhhhhhhhhhhhhhhhhhhhhhf
-  8 ......ghhhhhhhhhhhhhhhhhhhhhhhf
+  4 ......hiiiiiiiiiiiiiiiiiiiiiiig
+  8 ......hiiiiiiiiiiiiiiiiiiiiiiig
  10 ......bb...bbb...bbb...bbb...bb
 layer y -55
   2 .......b...b.b...b.b...b.b...b

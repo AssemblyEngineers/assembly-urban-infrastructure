@@ -22,17 +22,18 @@ e = body minecraft:spruce_stairs[facing=east,half=bottom,shape=straight,waterlog
 f = body minecraft:spruce_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
 g = body minecraft:stone_bricks
 h = body minecraft:stripped_spruce_log[axis=y]
-i = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
-j = deck minecraft:stone_bricks
-k = edge minecraft:stone_brick_wall[east=low,north=low,south=low,up=false,waterlogged=false,west=low]
-l = edge minecraft:stone_brick_wall[east=low,north=low,south=low,up=true,waterlogged=false,west=none]
-m = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=low]
-n = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
-o = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
-p = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
-q = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=false,waterlogged=false,west=none]
-r = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=none]
-s = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
+i = deck minecraft:polished_andesite_slab[type=double,waterlogged=false]
+j = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
+k = deck minecraft:stone_bricks
+l = edge minecraft:stone_brick_wall[east=low,north=low,south=low,up=false,waterlogged=false,west=low]
+m = edge minecraft:stone_brick_wall[east=low,north=low,south=low,up=true,waterlogged=false,west=none]
+n = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=low]
+o = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
+p = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+q = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
+r = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=false,waterlogged=false,west=none]
+s = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=none]
+t = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
 layer y -60
   1 ......aaa
   2 ......aaa
@@ -77,45 +78,45 @@ layer y -58
 layer y -57
   2 ......bbbbbbbbbbbb
   3 .................bbbb
-  4 ......iiiiiiiiiiii..bb
-  5 ......jjjjjjjjjjjiii.bb
-  6 ......jjjjjjjjjjjjjji.bb
-  7 ......jjjjjjjjjjjjjjji.bb
-  8 ......iiiiiiiiiiijjjjji.b
-  9 ................iiijjji.b
- 10 ......bbbbbbbbbbb.ijjjiibb
- 11 ................bbiijjji.b
- 12 .................b.ijjji.b
- 13 .................b.ijjji.b
- 14 .................b.ijjji.b
- 15 .................b.ijjji.b
- 16 .................b.ijjji.b
- 17 .................b.ijjji.b
- 18 .................b.ijjji.b
- 19 .................b.ijjji.b
- 20 .................b.ijjji.b
- 21 .................b.ijjji.b
+  4 ......ijjjjjjjjjjj..bb
+  5 ......kkkkkkkkkkkjjj.bb
+  6 ......kkkkkkkkkkkkkkj.bb
+  7 ......kkkkkkkkkkkkkkkj.bb
+  8 ......ijjjjjjjjjjkkkkkj.b
+  9 ................jjjkkkj.b
+ 10 ......bbbbbbbbbbb.jkkkjjbb
+ 11 ................bbjjkkkj.b
+ 12 .................b.jkkkj.b
+ 13 .................b.jkkkj.b
+ 14 .................b.jkkkj.b
+ 15 .................b.jkkkj.b
+ 16 .................b.jkkkj.b
+ 17 .................b.jkkkj.b
+ 18 .................b.jkkkj.b
+ 19 .................b.jkkkj.b
+ 20 .................b.jkkkj.b
+ 21 .................b.ikkki.b
 layer y -56
   2 ......hh...hhe
   3 .................he
-  4 ......pooooooooookd
-  5 .................nms
-  6 ...................ns
-  7 ....................ns
-  8 ......pooooooooos....ns
-  9 ................los...ldf
- 10 ......hh...hhh..h.q...nkh
- 11 .................hms...q
- 12 ...................q...q
- 13 ...................q...q
- 14 .................h.q...q.f
- 15 .................h.q...q.h
- 16 .................h.q...q.h
- 17 ...................q...q
- 18 ...................q...q
- 19 ...................q...q
- 20 .................h.q...q.h
- 21 .................h.r...r.h
+  4 ......qppppppppppld
+  5 .................ont
+  6 ...................ot
+  7 ....................ot
+  8 ......qpppppppppt....ot
+  9 ................mpt...mdf
+ 10 ......hh...hhh..h.r...olh
+ 11 .................hnt...r
+ 12 ...................r...r
+ 13 ...................r...r
+ 14 .................h.r...r.f
+ 15 .................h.r...r.h
+ 16 .................h.r...r.h
+ 17 ...................r...r
+ 18 ...................r...r
+ 19 ...................r...r
+ 20 .................h.r...r.h
+ 21 .................h.s...s.h
 layer y -55
   2 .......h...h.ed
   3 .................h

@@ -152,11 +152,14 @@ final class BridgeCheck {
 
   /// Whether a part holds the deck up rather than hanging from it: a support, its cap or an
   /// abutment.
-  private static boolean holding(Part part) {
+  static boolean holding(Part part) {
+    if (part.role().spatialClass() != SpatialClass.BODY) {
+      return false;
+    }
+    // A cap's tag ends in `c`, and a key of an odd station has tags one letter longer.
+    String tag = part.tag().replaceAll("c?x?$", "");
     for (int rank = PartClasses.ABUTMENT; rank <= PartClasses.SUPPORT; rank++) {
-      // A cap's tag ends in `c`, and a key of an odd station has tags one letter longer.
-      if (part.role().spatialClass() == SpatialClass.BODY
-          && part.tag().replaceAll("c?x?$", "").equals(PartClasses.tag(rank))) {
+      if (tag.equals(PartClasses.tag(rank))) {
         return true;
       }
     }

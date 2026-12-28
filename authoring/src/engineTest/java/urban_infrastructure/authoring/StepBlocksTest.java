@@ -24,12 +24,14 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.authoring.api.LoweringRefused;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.kit.KitReader;
 import org.assemblyengine.engine.plan.lower.EngineLowering;
 import org.assemblyengine.engine.plan.lower.KitView;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
+import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -115,6 +117,86 @@ final class StepBlocksTest {
           });
           assertFalse(changed.isEmpty(), which);
         });
+  }
+
+  @Test
+  void onlyTopSlabsDirectlyOverLegsDoubleAndLoseTheirWater() {
+    String type = EngineSite.builtIn("std_bents").replace(" cap = cap cap_deep = 2", "");
+    Kit kit =
+        variant(
+            "plain_stone",
+            "curb",
+            "curb = \"minecraft:smooth_stone_slab[type=top,waterlogged=true]\"");
+    Built built = build(type, EngineSite.straight(30, 0, 0), 5, kit, 1);
+
+    int contacts = 0;
+    for (var entry : built.cells.entrySet()) {
+      var state = entry.getValue().state();
+      if (!state.block().equals("minecraft:smooth_stone_slab")) {
+        continue;
+      }
+      Position at = entry.getKey();
+      LoweredCell below = built.cells.get(new Position(at.x(), at.y() - 1, at.z()));
+      if (below == null) {
+        assertEquals("top", state.properties().get("type"), at.toString());
+        assertEquals("true", state.properties().get("waterlogged"), at.toString());
+      } else {
+        assertEquals("minecraft:stone_bricks", below.state().block(), at.toString());
+        assertEquals("double", state.properties().get("type"), at.toString());
+        assertEquals("false", state.properties().get("waterlogged"), at.toString());
+        contacts++;
+      }
+    }
+    assertTrue(contacts > 0);
+  }
+
+  @Test
+  void aBlockWithoutADoubleFormStaysAsItWas() {
+    var types = TypeText.read(EngineSite.builtIn("std_bents"));
+    var type = StructureType.read(TypeSite.problem(types), new Name("std_bents"), BRIDGE);
+    Kit kit = ShippedKitTest.shipped("plain_stone");
+    var request =
+        new TypeRequest(
+            EngineSite.straight(30, 0, 0),
+            forms -> {
+              if (forms.size() == 1
+                  && forms.getFirst() instanceof Form.Cells cells
+                  && cells.parts().values().stream()
+                      .anyMatch(part -> part.content().property("type", "").equals("double"))) {
+                return new LoweringRefused(List.of("invalid state"));
+              }
+              return EngineLowering.lower(EngineSite.BOX, forms);
+            },
+            kit,
+            GROUND,
+            TypeSite.ROLES,
+            TypeDeck.section(new Name("deck_5")));
+
+    var layout = TypeLayout.lay(type, request);
+
+    var cells = EngineSite.lowered(layout.forms()).cells();
+    assertTrue(
+        cells.values().stream()
+            .filter(cell -> cell.state().block().equals(CURBS.get("plain_stone")))
+            .allMatch(cell -> cell.state().property("type", "").equals("top")));
+  }
+
+  @Test
+  void bottomSlabsAndStairsOverCapsStayAsWritten() {
+    for (String block :
+        List.of(
+            "minecraft:smooth_stone_slab[type=bottom]",
+            "minecraft:stone_brick_stairs[half=top,facing=east]")) {
+      Kit kit = variant("plain_stone", "curb", "curb = \"" + block + "\"");
+      Built built =
+          build(EngineSite.builtIn("std_bents"), EngineSite.straight(30, 0, 0), 5, kit, 1);
+
+      assertTrue(
+          built.cells.entrySet().stream()
+              .filter(entry -> Math.abs(entry.getKey().z()) == 2 && entry.getKey().y() == 100)
+              .allMatch(entry -> entry.getValue().state().equals(kit.role(new Name("curb")))),
+          block);
+    }
   }
 
   @Test
@@ -230,11 +312,13 @@ final class StepBlocksTest {
             List.of(0L, 12L, 1L, 0L));
 
     Built built = build(winding, 5, ShippedKitTest.shipped("modern_concrete"), 2);
+    Built plain = build(winding, 5, variant("modern_concrete", "curb_step", null), 2);
 
     var stepped =
         built.cells.entrySet().stream()
             .filter(cell -> "double".equals(cell.getValue().state().properties().get("type")))
             .map(Map.Entry::getKey)
+            .filter(at -> plain.is(at, CURBS.get("modern_concrete"), "top"))
             .toList();
     assertFalse(stepped.isEmpty());
     assertEquals(

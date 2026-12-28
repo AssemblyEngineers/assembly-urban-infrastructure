@@ -23,13 +23,14 @@ slot post_right: across 0, up 1, every 4
 a = body minecraft:cobblestone
 b = body minecraft:dark_oak_planks
 c = body minecraft:stone_bricks
-d = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
-e = deck minecraft:stone_bricks
-f = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=low]
-g = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterlogged=false,west=low]
-h = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
-i = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
-j = edge minecraft:stone_brick_wall[east=none,north=none,south=none,up=true,waterlogged=false,west=low]
+d = deck minecraft:polished_andesite_slab[type=double,waterlogged=false]
+e = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
+f = deck minecraft:stone_bricks
+g = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=low]
+h = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterlogged=false,west=low]
+i = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+j = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
+k = edge minecraft:stone_brick_wall[east=none,north=none,south=none,up=true,waterlogged=false,west=low]
 layer y -60
   7 .........c...............................c
   8 .........c........aaaa.......aaaa........c
@@ -62,17 +63,17 @@ layer y -56
  11 .........c...............................c
 layer y -55
   6 .........bbbbbbbbbbb
-  7 .........ddddddddddddddddddddddddddddddddd
-  8 .........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-  9 .........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
- 10 .........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
- 11 .........ddddddddddddddddddddddddddddddddd
+  7 .........deeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed
+  8 .........fffffffffffffffffffffffffffffffff
+  9 .........fffffffffffffffffffffffffffffffff
+ 10 .........fffffffffffffffffffffffffffffffff
+ 11 .........deeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed
  12 .........bbbbbbbbbbb
 layer y -54
   5 .....................bb
   6 ...................bbb
-  7 .........ihhhhhhhhhfffhhhhhhhhhhhhhhhhhhhj
- 11 .........ihhhhhhhhhggghhhhhhhhhhhhhhhhhhhj
+  7 .........jiiiiiiiiigggiiiiiiiiiiiiiiiiiiik
+ 11 .........jiiiiiiiiihhhiiiiiiiiiiiiiiiiiiik
  12 ...................bbb
  13 .....................bb
 layer y -53

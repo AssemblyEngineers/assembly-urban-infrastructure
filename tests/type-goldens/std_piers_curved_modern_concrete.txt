@@ -17,13 +17,14 @@ slot parapet_right: across 0, up 1, every 1
 a = body minecraft:gray_concrete
 b = body minecraft:light_gray_concrete
 c = deck minecraft:light_gray_concrete
-d = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
-e = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=true,waterlogged=false,west=true]
-f = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=false,waterlogged=false,west=false]
-g = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=true,waterlogged=false,west=false]
-h = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=false]
-i = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
-j = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=false]
+d = deck minecraft:smooth_stone_slab[type=double,waterlogged=false]
+e = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
+f = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=true,waterlogged=false,west=true]
+g = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=false,waterlogged=false,west=false]
+h = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=true,waterlogged=false,west=false]
+i = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=false]
+j = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
+k = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=false]
 layer y -60
   3 .....b
   4 .....b........aaaa
@@ -81,40 +82,40 @@ layer y -55
  10 ...................bb
  20 ..................bbbbb
 layer y -54
-  3 .....dddddddddddd
-  4 .....cccccccccccddd
-  5 .....cccccccccccccdd
-  6 .....ccccccccccccccdd
-  7 .....dddddddddddccccdd
-  8 ...............dddcccd
-  9 .................dcccdd
- 10 .................ddcccd
- 11 ..................dcccd
- 12 ..................dcccd
- 13 ..................dcccd
- 14 ..................dcccd
- 15 ..................dcccd
- 16 ..................dcccd
- 17 ..................dcccd
- 18 ..................dcccd
- 19 ..................dcccd
+  3 .....deeeeeeeeeee
+  4 .....ccccccccccceee
+  5 .....cccccccccccccee
+  6 .....ccccccccccccccee
+  7 .....deeeeeeeeeeccccee
+  8 ...............eeeccce
+  9 .................ecccee
+ 10 .................eeccce
+ 11 ..................eccce
+ 12 ..................eccce
+ 13 ..................eccce
+ 14 ..................eccce
+ 15 ..................eccce
+ 16 ..................eccce
+ 17 ..................eccce
+ 18 ..................eccce
+ 19 ..................eccce
  20 ..................dcccd
 layer y -53
-  3 .....hiiiiiiiiiie
-  4 ................jie
-  5 ..................je
-  6 ...................je
-  7 .....hiiiiiiiiie....je
-  8 ...............jie...g
-  9 .................g...je
- 10 .................je...g
- 11 ..................g...g
- 12 ..................g...g
- 13 ..................g...g
- 14 ..................g...g
- 15 ..................g...g
- 16 ..................g...g
- 17 ..................g...g
- 18 ..................g...g
- 19 ..................g...g
- 20 ..................f...f
+  3 .....ijjjjjjjjjjf
+  4 ................kjf
+  5 ..................kf
+  6 ...................kf
+  7 .....ijjjjjjjjjf....kf
+  8 ...............kjf...h
+  9 .................h...kf
+ 10 .................kf...h
+ 11 ..................h...h
+ 12 ..................h...h
+ 13 ..................h...h
+ 14 ..................h...h
+ 15 ..................h...h
+ 16 ..................h...h
+ 17 ..................h...h
+ 18 ..................h...h
+ 19 ..................h...h
+ 20 ..................g...g

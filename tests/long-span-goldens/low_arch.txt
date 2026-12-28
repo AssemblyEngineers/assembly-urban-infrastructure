@@ -35,8 +35,9 @@ l = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterl
 m = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
 n = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
 o = edge minecraft:stone_brick_wall[east=none,north=none,south=none,up=true,waterlogged=false,west=low]
-p = surface minecraft:polished_andesite_slab[type=top,waterlogged=false]
-q = surface minecraft:stone_bricks
+p = surface minecraft:polished_andesite_slab[type=double,waterlogged=false]
+q = surface minecraft:polished_andesite_slab[type=top,waterlogged=false]
+r = surface minecraft:stone_bricks
 layer y -47
   1 ........aaaaaaaa.................................aaaaaaaa
   2 ........aaaaaaaa.................................aaaaaaaa
@@ -250,11 +251,11 @@ layer y -31
 layer y -30
   4 ...........iii.....................................iii
   5 ........hhhiiihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhiiihhh
-  6 ........ppppppppppppppppppppppppppppppppppppppppppppppppp
-  7 ........qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq
-  8 ........qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq
-  9 ........qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq
- 10 ........ppppppppppppppppppppppppppppppppppppppppppppppppp
+  6 ........pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqp
+  7 ........rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+  8 ........rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+  9 ........rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+ 10 ........pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqp
  11 ........hhhiiihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhiiihhh
  12 ...........iii.....................................iii
 layer y -29
