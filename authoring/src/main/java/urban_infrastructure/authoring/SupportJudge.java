@@ -629,6 +629,11 @@ final class SupportJudge {
     }
 
     Verdict verdict(List<OptionalLong> footings) {
+      // The survey can also see the lining as a built block. That bar must not let a pier
+      // disappear when the tunnel leaves it no place.
+      if ("built".equals(fault)) {
+        return new Barred(fault, faulted, false, box(), Optional.empty());
+      }
       if (bar != null) {
         return new Barred(bar, crossed, true, box(), Optional.empty());
       }

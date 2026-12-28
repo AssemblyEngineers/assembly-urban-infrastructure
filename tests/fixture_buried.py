@@ -222,6 +222,24 @@ def no_place_for_a_pier(runtime, target):
     print("named the unbuilt tunnel that bars a fixed pier")
 
 
+def no_place_for_a_repeated_pier(runtime, target):
+    """Even a repeated pier has to move or stop when the tunnel lies under its footing."""
+    with private_site(target) as site:
+        ground = Ground(runtime, site, wide_valley)
+        ground.write(tunnel(4, x=30))
+        fixed = (
+            "bridge_type close {\n"
+            "  supports = [{ part = pier every = 8 least = 8 footing = footing }]\n}\n")
+        design = piers().replace("std_piers", "close")
+        ground.write(fixed + design, "over.ae")
+        event = run(ground.ae, site, "solve", "--stale", *ground.inputs, expect=1)[-1]
+        assert event["event"] == "refused", event
+        stops = event["result"]["report"]["stops"]
+        assert len(stops) == 2, stops
+        assert all("tube is in the way" in stop["reason"] for stop in stops), stops
+    print("named the tunnel that bars two repeated piers")
+
+
 def advice_for_an_unnamed_tunnel(runtime, target):
     """With a receipt the second solve can tell which element built the blocks in the way."""
     with private_site(target) as site:
@@ -243,6 +261,7 @@ BURIED_CHECKS = (
         for order in ("both", "bridge", "tunnel", "fits")),
     functools.partial(piers_across_a_tunnel, "bored", "guard"),
     no_place_for_a_pier,
+    no_place_for_a_repeated_pier,
     advice_for_an_unnamed_tunnel,
     *(
         functools.partial(a_beam_over_a_tunnel, method, first)
