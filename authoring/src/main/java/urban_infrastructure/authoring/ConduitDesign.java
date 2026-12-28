@@ -140,10 +140,7 @@ record ConduitDesign(
   /// @param own the line of the solve's target, which a stop is shown at
   /// @throws Refusal naming the first of them that cannot be read
   static List<ConduitDesign> others(Problem problem, StructureLine own) {
-    var types = new TreeMap<String, Element>();
-    for (Element type : problem.peers(TYPES)) {
-      types.put(type.name().text(), type);
-    }
+    var types = types(problem);
     var others = new ArrayList<ConduitDesign>();
     for (Element peer : problem.peers(Conduit.KIND)) {
       if (!peer.has(StructureMembers.PATH.name())
@@ -152,7 +149,7 @@ record ConduitDesign(
         continue;
       }
       try {
-        others.add(read(problem, peer, line(problem, peer), name -> type(types, name)));
+        others.add(readPeer(problem, peer, types));
       } catch (Refusal | IllegalArgumentException | LaidLine.Unlayable unread) {
         String reason =
             "The conduit "
@@ -165,6 +162,65 @@ record ConduitDesign(
       }
     }
     return others;
+  }
+
+  /// Conduits that may still need the element being taken out. A receipt can name it even after the
+  /// two have parted, where its blocks are still in the other's lining or passage. A peer that
+  /// cannot be read gives no assurance that deletion is safe, but does not prevent a take-out.
+  static List<String> dependents(Problem problem) {
+    List<Element> peers =
+        problem.peers(Conduit.KIND).stream()
+            .filter(peer -> !TakeOut.removed(peer) && !peer.has(StructureMembers.CARRIES.name()))
+            .toList();
+    if (peers.isEmpty()) {
+      return List.of();
+    }
+    var types = types(problem);
+    var names = new ArrayList<String>();
+    for (Element peer : peers) {
+      if (mayNeed(problem, peer, types)) {
+        names.add(peer.name().text());
+      }
+    }
+    return names;
+  }
+
+  /// The cells that the remaining conduit can claim, including the shaft up to the site ceiling.
+  private static boolean mayNeed(Problem problem, Element peer, TreeMap<String, Element> types) {
+    if (!peer.has(StructureMembers.PATH.name())) {
+      return true;
+    }
+    ConduitShape shape;
+    try {
+      shape = readPeer(problem, peer, types).shape(problem);
+    } catch (Refusal | IllegalArgumentException | LaidLine.Unlayable unread) {
+      return true;
+    }
+    var cells = new ArrayList<>(shape.lining().keySet());
+    cells.addAll(shape.clear());
+    // A junction can turn a shaft to another wall. Include every place the shaft could stand.
+    for (ConduitShape.Shaft shaft : shape.shafts()) {
+      for (ConduitShape.Shaft place : shape.places().apply(shaft.station())) {
+        long top = problem.bounds().max().y();
+        cells.addAll(place.inside(top));
+        cells.addAll(place.around(top));
+        cells.addAll(place.under());
+      }
+    }
+    return !problem.ownBlocks(cells).isEmpty();
+  }
+
+  private static TreeMap<String, Element> types(Problem problem) {
+    var types = new TreeMap<String, Element>();
+    for (Element type : problem.peers(TYPES)) {
+      types.put(type.name().text(), type);
+    }
+    return types;
+  }
+
+  private static ConduitDesign readPeer(
+      Problem problem, Element peer, TreeMap<String, Element> types) {
+    return read(problem, peer, line(problem, peer), name -> type(types, name));
   }
 
   private static Element type(TreeMap<String, Element> types, Name name) {

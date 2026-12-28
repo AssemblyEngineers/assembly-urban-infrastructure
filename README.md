@@ -1462,6 +1462,10 @@ old flow drain, capture again and solve. The next plan may lay the lining, and t
 writes nothing.
 
 A take-out reads the element's members and its store, and neither its type, its kit nor its line.
+A conduit's take-out also checks the receipts for its blocks in other conduits' passages and
+linings. If the summary names a conduit that still needs them, keep the element with
+`remove = yes`, its solved files and its store while that conduit stands. This also applies where
+the two have since parted.
 `ae` itself still reads the whole design, and refuses it where `type` or `kit` names something that
 is gone or cannot be read. Delete that line, and the take-out runs without it.
 

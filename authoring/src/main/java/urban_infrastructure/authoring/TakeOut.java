@@ -135,7 +135,22 @@ final class TakeOut extends StructureDesign {
 
   private String summary(List<SolvedCell> cells) {
     String taken = "Takes out the " + word() + " " + source.element().text() + ": ";
+    List<String> dependents = is(Conduit.KIND) ? ConduitDesign.dependents(problem) : List.of();
     long blocks = goingBack(cells);
+    if (!dependents.isEmpty()) {
+      String change =
+          blocks == 0
+              ? "there is nothing to give back."
+              : blocksGoing(blocks) + " back to what was there before it.";
+      return taken
+          + change
+          + " Keep "
+          + source.element().text()
+          + " with remove = yes, its solved files and its store while "
+          + String.join(", ", dependents)
+          + (dependents.size() == 1 ? " stands. It may" : " stand. They may")
+          + " still need the blocks this conduit built.";
+    }
     if (blocks == 0) {
       return taken + "there is nothing to give back, and the element can be deleted.";
     }

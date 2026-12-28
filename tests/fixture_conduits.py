@@ -999,7 +999,76 @@ def the_gate_case_of_a_sewer_network(ae_runtime, target):
     print("planned and settled the gate case of the sewer network")
 
 
+def a_drain_taken_out_beside_a_shaft(position, ae_runtime, target):
+    """The earlier name owns blocks in the shaft of a deeper main, well above its passage."""
+    designs = BESIDE_A_SHAFT["a drain beside the shaft of a deeper main"]
+    drain, members = designs["second"]
+    main, shafts = designs["first"]
+    with private_site(target) as directory:
+        ground = Applied(
+            ae_runtime, directory, terrain.sewers, chunks=(4, 4), top=15, uses=USES)
+        if position == "redirected":
+            # The branch takes the first wall, so the shaft stands on the other side.
+            drain = ((8, FLOOR, 13), (56, FLOOR, 13))
+            write(ground, c=conduit("c", ((32, UNDER, 16), (32, UNDER, 56))))
+        write(ground, a=conduit("a", drain, *members), b=conduit("b", main, *shafts))
+        ground.settle()
+        write(ground, a=conduit("a", drain, *members, "remove = yes"))
+        ground.settle()
+        for told in (ground.said["a"], ground.said_next["a"]):
+            assert "Keep a with remove = yes" in told and "while b stands" in told, told
+            assert "can be deleted" not in told, told
+
+
+def a_conduit_taken_out_near_others(kind, ae_runtime, target):
+    """The branch owns part of the main when both are built together, even after parting. Its
+    take-out must name just that dependency, on the first solve and after the plan is applied.
+    """
+    with private_site(target) as directory:
+        ground = on_a_field(ae_runtime, directory)
+        path = PARTED if kind == "unrelated" else JOINING
+        lay(ground, False, main=MAIN, distant=SOUTH, branch=path)
+        ground.settle()
+        if kind == "parted":
+            path = PARTED
+            lay(ground, False, branch=path)
+            ground.settle()
+
+        write(ground, branch=conduit("branch", path, "remove = yes"))
+        ground.settle()
+        for told in (ground.said["branch"], ground.said_next["branch"]):
+            if kind == "unrelated":
+                assert "the element can be deleted" in told, told
+            else:
+                assert "Keep branch with remove = yes" in told and "while main stands" in told, told
+                assert "can be deleted" not in told and "distant" not in told, told
+        if kind == "unrelated":
+            drop(ground, "branch")
+            ground.settle()
+            return
+
+        # The take-out can still run alone, even where the other conduit cannot be laid.
+        write(ground, main=conduit("main", MAIN, "shafts = [200]"))
+        result = run(ground.ae, directory, "solve", "branch", "--component",
+                     "urban_infrastructure", "--solver", "conduit", *ground.inputs)[-1]["result"]
+        assert result["outcome"] == "done", result
+        assert "while main stands" in result["report"]["summary"], result
+        write(ground, main=conduit("main", MAIN, "remove = yes"))
+        # A further plan puts the ground back where the old junction was.
+        ground.settle(further=True)
+        for name in ("branch", "main"):
+            assert "the element can be deleted" in ground.said[name], ground.said
+            assert "the element can be deleted" in ground.said_next[name], ground.said_next
+        drop(ground, "branch")
+        drop(ground, "main")
+        ground.settle()
+
+
 CONDUIT_CHECKS = (
+    *(functools.partial(a_drain_taken_out_beside_a_shaft, position)
+      for position in ("first", "redirected")),
+    *(functools.partial(a_conduit_taken_out_near_others, kind)
+      for kind in ("joined", "parted", "unrelated")),
     the_gate_case_of_a_sewer_network,
     functools.partial(a_conduit_going_on, 29, "a", "b"),
     functools.partial(a_conduit_going_on, 29, "b", "a"),
