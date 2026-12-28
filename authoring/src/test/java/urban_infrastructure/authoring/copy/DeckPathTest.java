@@ -33,6 +33,15 @@ class DeckPathTest {
   }
 
   @Test
+  void aDescentAtTheUpperFaceOfABlockNeedsAnotherPoint() {
+    // The grade from 10 to 8 passes exactly halfway at station 3. The bridge keeps
+    // height 10 there, so a surface that already dropped to 9 needs another point.
+    var path = points(10, 10, 10, 9, 9, 9, 9, 9, 9, 8, 8, 8, 8);
+
+    assertEquals(3, path.size());
+  }
+
+  @Test
   void slowClimbsStayOneGrade() {
     for (int run : List.of(6, 20)) {
       var heights = new int[3 * run + 1];

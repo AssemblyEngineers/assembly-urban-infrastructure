@@ -464,6 +464,7 @@ def humped_bridge(ae, site):
         shutil.rmtree(site / "data" / store, ignore_errors=True)
     built = with_hand_built(site, inputs, original)
     result = copy_style(ae, site, built, ((64, 45, 54), (80, 80, 116)), "crest")
+    assert result["outcome"] == "done", result
     kit, design = proposed(result, "crest")
     summary = result["report"]["summary"]
     first = summary.splitlines()[0]
