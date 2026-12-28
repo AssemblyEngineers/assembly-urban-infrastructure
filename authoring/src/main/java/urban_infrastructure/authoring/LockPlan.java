@@ -292,6 +292,22 @@ final class LockPlan {
     }
   }
 
+  /// The highest block of the floor in the row of a column, or at a gate of its sill.
+  long invert(Position column) {
+    long u = shape.along(column);
+    return shape.gateRow(u) ? side(u).bed() : design.floor();
+  }
+
+  /// The water block at the top in the row of a column, at a gate that of the water on its side.
+  long level(Position column) {
+    long u = shape.along(column);
+    return shape.gateRow(u) ? side(u).level() : design.chamberLevel();
+  }
+
+  private LockEnds.Water side(long gateRow) {
+    return gateRow < shape.gate() ? design.ends().upper() : design.ends().lower();
+  }
+
   /// The places of the slot of one gate: over its sill in each column of the opening, in the row
   /// that the path comes to first.
   List<SolvedSlotPoint> places(boolean upper) {

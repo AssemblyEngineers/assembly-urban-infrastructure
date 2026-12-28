@@ -2,9 +2,11 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.Line;
 import earthworks.authoring.VanillaTraits;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeSet;
 import org.assemblyengine.authoring.api.Lowered;
@@ -134,6 +136,17 @@ final class LockStructure extends StructureDesign {
     List<List<SolvedSlotPoint>> points = List.of(laid.places(true), laid.places(false));
     int stations = laid.stations().size();
     return new SolvedLine(stations, 0, stations - 1, sweep, points, List.of());
+  }
+
+  @Override
+  SolvedDrawing drawing(TypeLayout layout, Lowered lowered, ByteBuffer formation) {
+    LockPlan laid = laid();
+    StructureLine line = line();
+    return WaterDrawing.of(
+        line,
+        at -> OptionalLong.of(laid.invert(line.stations().get(at))),
+        at -> OptionalLong.of(laid.level(line.stations().get(at))),
+        formation);
   }
 
   /// The plants that grow over the site, which the plan gives back when the lock goes.

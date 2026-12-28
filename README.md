@@ -3483,15 +3483,16 @@ another version.
 | --- | --- | --- |
 | Clearance | The clear height over each road and water below, in the conflict color where it is less than the `clear_over_road` or `clear_over_water` that the design writes now, or, where it writes none, than the one the last solve used | Bridges |
 | Supports | A box on each leg. Moved and left out ones are told apart, and a click on one that was left out takes the camera to it | Bridges |
-| Faces | The line that an earthwork slopes away from | Bridges, tunnels, conduits, walls |
-| Openings | The outline of each box that the earthwork keeps empty | Tunnels, conduits |
+| Faces | The line that an earthwork slopes away from | Bridges, tunnels, conduits, walls, culverts, locks, weirs |
+| Openings | The outline of each box that the earthwork keeps empty | Tunnels, conduits, culverts |
 | Cover | A line on the ground over the lining, with the figure where there is least. A stretch with no block to spare over `min_cover` is dashed and has its own figure | Tunnels, conduits |
 | Protection | The dashed outline of the box that is proposed for a bore | Tunnels and conduits with `guard = bore` |
 
 Of a tunnel or conduit the profile shows the lining, the floor, the ground over it, the least ground
 it is to have, and a marker for each thin stretch, portal, rib, shaft and junction. Of a wall it
 shows the top, the footing and the ground in front and behind, at the height at which the wall
-holds it, so a side that the wall holds nothing on has no ground line. See into tunnel,
+holds it, so a side that the wall holds nothing on has no ground line. Of a culvert, lock or
+weir it shows the top of the floor or sill and the water along the line. See into tunnel,
 in the toolbar, opens the profile and lets the preview see through the ground to the selected one,
 until another structure is shown.
 

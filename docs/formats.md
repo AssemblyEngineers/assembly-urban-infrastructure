@@ -490,6 +490,13 @@ with nothing in the wall changing.
 | `ground_front` | The ground in front of the wall |
 | `ground_back` | The ground behind it |
 
+A culvert, a lock and a weir have these.
+
+| Kind | The height at a station |
+| --- | --- |
+| `invert` | The highest block of the floor or sill. A weir has it only where it lays blocks under the line |
+| `water` | The water block at the top. A lock gives each gate's row the level of the water on its side and every other row the level of its chamber. A weir gives the highest cell that its water may be in, and where it lays none, the level of the water on that side of the crest |
+
 #### Marks
 
 The one kind is `support`, one mark for each [support](#line) of the line, so one for each leg.

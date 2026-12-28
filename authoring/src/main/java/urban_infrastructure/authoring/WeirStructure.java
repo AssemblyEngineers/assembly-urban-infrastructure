@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.Line;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.VanillaTraits;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -133,6 +134,12 @@ final class WeirStructure extends StructureDesign {
             path, List.of(0L, 0L), Path.Laying.WALKED, List.of(), List.of(), keys, List.of());
     int stations = stations().size();
     return new SolvedLine(stations, 0, stations - 1, sweep, List.of(), List.of());
+  }
+
+  @Override
+  SolvedDrawing drawing(TypeLayout layout, Lowered lowered, ByteBuffer formation) {
+    WeirEnds ends = design.ends();
+    return WaterDrawing.weir(laid(), line(), ends.upper().level(), ends.lower().level(), formation);
   }
 
   /// Grass, flowers and snow over the channel and where the walls go. The record gives them back

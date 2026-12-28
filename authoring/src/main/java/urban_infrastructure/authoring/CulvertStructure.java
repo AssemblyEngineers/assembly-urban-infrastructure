@@ -1,9 +1,11 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.VanillaTraits;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.TreeSet;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
@@ -109,6 +111,16 @@ final class CulvertStructure extends StructureDesign {
             path, line.radii(), Path.Laying.WALKED, List.of(), List.of(), keys, List.of());
     int stations = line.stations().size();
     return new SolvedLine(stations, 0, stations - 1, sweep, List.of(), List.of());
+  }
+
+  @Override
+  SolvedDrawing drawing(TypeLayout layout, Lowered lowered, ByteBuffer formation) {
+    CulvertWater water = laid().water();
+    return WaterDrawing.of(
+        design.line(),
+        at -> OptionalLong.of(water.floors().get(at)),
+        at -> OptionalLong.of(water.levels().get(at)),
+        formation);
   }
 
   /// The plants that grow over the site, which the plan gives back when the culvert goes.

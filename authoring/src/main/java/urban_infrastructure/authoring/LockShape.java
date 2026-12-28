@@ -63,6 +63,11 @@ record LockShape(
     return alongX();
   }
 
+  /// The `u` of the row that a column is in.
+  long along(Position column) {
+    return (column.x() - origin.x()) * alongX() + (column.z() - origin.z()) * alongZ();
+  }
+
   /// The column at `u` and `v`, at height 0.
   Position column(long u, long v) {
     return new Position(

@@ -13,9 +13,10 @@ import org.assemblyengine.studio.api.Registration;
 
 /// The structure along its line: its deck, the ground, the roads and water below with the clear
 /// height over each, and its supports, of a tunnel or conduit its lining, the ground over it and
-/// what stands along it, or of a wall its top, its footing and the ground at both sides. Distances
-/// are blocks from the structure's first station, so that a station covers the block from its
-/// number less the first one.
+/// what stands along it, of a wall its top, its footing and the ground at both sides, or of a
+/// culvert, lock or weir its floor and the water along it. Distances are blocks from the
+/// structure's first station, so that a station covers the block from its number less the first
+/// one.
 ///
 /// Studio reads and subscribes on the event thread, where every change is made.
 final class StructureProfile implements ProfileSource {
@@ -41,6 +42,7 @@ final class StructureProfile implements ProfileSource {
       deck(next, drawnLines, drawnBands);
       bore(next, drawnLines, drawnBands);
       wall(next, drawnLines, drawnBands);
+      water(next, drawnLines);
       ground(next, drawnLines);
       crossings(next, drawnBands, drawnMarkers);
       supports(next.drawing(), drawnMarkers);
@@ -133,6 +135,13 @@ final class StructureProfile implements ProfileSource {
   private static boolean walled(Drawing drawing, int station) {
     return drawing.height("wall_top", station).isPresent()
         && drawing.height("footing", station).isPresent();
+  }
+
+  /// The top of the floor or sill of a culvert, lock or weir, and the water along it.
+  private static void water(ShownStructure shown, List<Line> lines) {
+    String label = shown.stale() ? "Invert, last solve" : "Invert";
+    level(shown, "invert", label, "text-primary", lines);
+    level(shown, "water", "Water", "cad-protection", lines);
   }
 
   /// A marker for each stretch with no block of cover to spare, from the lining to the ground.
