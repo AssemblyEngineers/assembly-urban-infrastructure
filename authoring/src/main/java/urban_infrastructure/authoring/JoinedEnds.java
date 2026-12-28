@@ -35,9 +35,6 @@ import urban_infrastructure.Wall;
 /// Giving columns up would leave holes on the other side of the same slant, so a structure also
 /// takes the columns of its own that the lines of its offsets reach only past its end.
 final class JoinedEnds {
-  /// How many stations to either side of a joint are compared.
-  private static final int COMPARED = 48;
-
   /// How far from a joint, in blocks, a column can be given up or taken up, so that a road that
   /// turns back on itself does not count.
   private static final long NEAR = 32;
@@ -111,15 +108,13 @@ final class JoinedEnds {
       boolean bored,
       String named) {
     if (other.first() == line.last() + 1) {
-      int low = line.last();
-      int from = Math.max(line.first(), low - COMPARED + 1);
-      int to = Math.min(other.last(), low + COMPARED);
-      joints.add(new TypeRequest.Joint(from, low, to, true, tunnel, bored, named));
+      joints.add(
+          new TypeRequest.Joint(
+              line.first(), line.last(), other.last(), true, tunnel, bored, named));
     } else if (other.last() == line.first() - 1) {
-      int low = other.last();
-      int from = Math.max(other.first(), low - COMPARED + 1);
-      int to = Math.min(line.last(), low + COMPARED);
-      joints.add(new TypeRequest.Joint(from, low, to, false, tunnel, bored, named));
+      joints.add(
+          new TypeRequest.Joint(
+              other.first(), other.last(), line.last(), false, tunnel, bored, named));
     }
   }
 

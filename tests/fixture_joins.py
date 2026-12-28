@@ -15,6 +15,7 @@ LINES = {
     "shallow": (((4, 24), (59, 32)), (), 28, (1, 0, 28)),
     "slant2": (((8, 10), (54, 33)), (), 34, (2, 1, 83)),
     "bend": (((6, 36), (30, 36), (30, 6)), (14,), 26, (0, -1, -31)),
+    "hairpin": (((4, 10), (60, 10), (60, 28), (4, 28)), (8, 8), 30, (0, 1, 19)),
 }
 TYPES = {"bridge": "  type = std_bents\n", "tunnel": "  type = std_covered\n", "wall": "",
          "arch": "  type = std_arch\n", "truss": "  type = std_truss\n"}
@@ -126,6 +127,21 @@ def both_at_once(line, kinds, runtime, target):
     print("built at once:", line, kinds)
 
 
+def doubled_back(runtime, target):
+    """A leg that comes back beside the joint is built as with its own structure alone, however far
+    along the road it is."""
+    worlds = []
+    for built in ((0, 1), (1,)):
+        with private_site(target) as site:
+            ground = site_of(runtime, site, "hairpin", "bridge-bridge")
+            for which in built:
+                ground.write(structure("hairpin", "bridge-bridge", which), NAMES[which] + ".ae")
+            now = planned(ground, GAP if built == (1,) else ())
+        worlds.append({at: block for at, block in now.items() if at[2] >= 22})
+    assert worlds[0] == worlds[1], differences(*worlds)[:8]
+    print("built as alone beside the joint")
+
+
 def planned(ground, expected):
     """Solve, and put what the plan would build into the world without applying it, since a road
     that nothing carries somewhere blocks an apply."""
@@ -229,6 +245,7 @@ JOIN_CHECKS = (
     functools.partial(both_at_once, "slant8", "tunnel-truss"),
     functools.partial(both_at_once, "slant2", "arch-tunnel"),
     functools.partial(refused, "slant2", "truss-tunnel"),
+    doubled_back,
     functools.partial(one_after_the_other, "axis", "tunnel-tunnel"),
     functools.partial(moved_away, "axis", "tunnel-bridge", 0),
     functools.partial(moved_away, "axis", "tunnel-bridge", 1),

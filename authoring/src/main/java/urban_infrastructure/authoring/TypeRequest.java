@@ -141,9 +141,9 @@ public record TypeRequest(
   /// A joint between this structure and another of its road, which begins at the station after this
   /// one's last or ends at the station before its first.
   ///
-  /// @param from the first station of the two structures that is compared
+  /// @param from the first station of the earlier of the two
   /// @param low the last station before the joint
-  /// @param to the last station that is compared
+  /// @param to the last station of the later one
   /// @param lower whether this structure is the one before the joint
   /// @param tunnel whether the other is a tunnel
   /// @param bored whether this structure is one

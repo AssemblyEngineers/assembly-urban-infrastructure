@@ -1789,8 +1789,7 @@ structure finds the other from the road that both carry.
   supports of a `std_arch`, or the portal walls of a tunnel beside `std_bents`.
 * A `std_arch` bridge that solves there can still show gaps under its deck near the joint, where a
   post or a part of an abutment had an end in the other's columns.
-* Only the 48 stations on each side of the joint, and the columns within 32 blocks of it, are shared
-  out. A [lock](#locks) takes no part.
+* Only the columns within 32 blocks of the joint are shared out. A [lock](#locks) takes no part.
 * A structure cannot take over blocks that another has built. A structure added beside one that
   stands already on a slant or a curve, or a joint moved between two that stand, can stop the solve
   on those blocks, which it takes for somebody's own. [Take the built structures
