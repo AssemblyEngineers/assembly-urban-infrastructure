@@ -11,7 +11,7 @@ earthwork grade {
     { box = { min = [0, -16, 8] max = [204, 36, 56] } }
   ]
   pads = [
-    { box = { min = [38, -16, 20] max = [62, 36, 22] } level = 16 }
+    { box = { min = [38, -16, 21] max = [62, 36, 23] } level = 16 }
   ]
   cut_slope = 12
   fill_slope = 12

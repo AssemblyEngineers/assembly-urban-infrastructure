@@ -1924,6 +1924,13 @@ for something else, it may end in a step against it. The wall's own cells are cl
 earthwork solved by itself once the wall is built gives the same answer. After the wall is solved
 again, as `ae solve --stale` does, the answer holds another digest of it and the plan stays empty.
 
+A wall can stand right beside a road, with its footing under the edge of the deck. An earthwork that
+fits both gives the ground there the height the road asks for. Leave one column free between the
+front of the wall and the deck: a batter that starts at the deck has blocks in its way, and the
+solve stops. Where the road lies below the ground, build it with its earthwork first and add the wall
+after that. In one plan the footing stands level with the ground the road asks for, and the
+earthwork stops.
+
 A wall declares a box: the columns of its stretch, widened by how far its thickness, batter,
 footing, coping, returns and added shape reach, from the bottom of the world to the top of the site.
 

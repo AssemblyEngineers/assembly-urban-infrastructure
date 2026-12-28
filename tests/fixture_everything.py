@@ -42,7 +42,9 @@ LAMPS = {"deck_lamps": (8, "crossing"), "street_lamps": (4, None)}
 SEWER_X, SEWER_FLOOR, SEWER_Z = 110, -8, (14, 50)
 HATCH = "minecraft:spruce_trapdoor"
 # The bank that the earthwork raises between the wall's returns, up to the wall's top.
-BANK = {(x, 16, z) for x in range(38, 63) for z in range(20, 23)}
+BANK = {(x, 16, z) for x in range(38, 63) for z in range(21, 24)}
+# From the bank to the front of the wall no trench is left at that height.
+BEHIND_THE_WALL = [(x, 16, z) for x in range(38, 63) for z in range(21, 27)]
 AIR, WATER = "minecraft:air", "minecraft:water"
 # The stream in its culvert under the road, as the terrain and culvert.ae give it.
 STREAM_X, STREAM_Z, STREAM_FLOOR = range(22, 25), range(26, 39), -4
@@ -282,6 +284,8 @@ def everything_on_one_site(runtime, target):
         assert_stream_passes(finished)
         assert_canal_holds(finished)
         assert BANK <= finished.of(EARTHWORK), sorted(BANK - finished.of(EARTHWORK))[:8]
+        trench = [at for at in BEHIND_THE_WALL if finished.block(at) == AIR]
+        assert not trench, trench[:8]
     print("solved, planned and built every kind on one site")
 
 
