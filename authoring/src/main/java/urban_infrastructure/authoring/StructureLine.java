@@ -134,10 +134,14 @@ public record StructureLine(
     }
 
     requireMembersOfItsLine(problem, own);
-    Optional<Rational> limit = graded ? Optional.of(maxGrade(problem)) : Optional.empty();
+    // A written max_grade is read also where it does not hold the line, so that one below 0 stops.
+    Optional<Rational> limit =
+        graded || structure.has(MAX_GRADE) ? Optional.of(maxGrade(problem)) : Optional.empty();
 
     Stretch stretch = own ? own(problem) : carried(problem);
-    limit.ifPresent(most -> requireGrades(structure, own, stretch, most));
+    if (graded) {
+      requireGrades(structure, own, stretch, limit.orElseThrow());
+    }
 
     LaidLine laid = stretch.laid();
     return new StructureLine(

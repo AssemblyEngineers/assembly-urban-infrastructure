@@ -638,6 +638,19 @@ final class WallSolveTest {
   }
 
   @Test
+  void aMaxGradeBelow0StopsWhereTheTopFollowsTheGroundToo() {
+    BridgeSite site = wall();
+    site.bridge.put("max_grade", new Rational(-1, 1));
+
+    assertStop(
+        stopped(site),
+        "The max_grade of arch is below 0. Write 0 for a line that stays level, or a grade such as"
+            + " 1/6.",
+        ARCH,
+        "max_grade");
+  }
+
+  @Test
   void topUpBesideATopSetFromTheLineStops() {
     BridgeSite line = wall();
     line.bridge.put("top", 1);
