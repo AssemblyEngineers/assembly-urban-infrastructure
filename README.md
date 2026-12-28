@@ -1313,6 +1313,7 @@ ranges, and these.
 | `type` | Element | The [structure type](docs/types.md) the structure is made like. Left out, it is the default that the kind names |
 | `kit` | Data file | The kit the structure is built of, such as `"kits/brick.aekit"`. Left out, it is the default that the kind names |
 | `section` | Name | A section of the kit, for the kinds that read one |
+| `remove` | Word | `yes` [takes the built structure out](#taking-a-structure-out). Left out, it is `no` |
 | `solved` | Data file | What the structure's solver saved. The solver writes it |
 
 A [solved file](docs/formats.md) records the digest of the structure's own members, of its type,
@@ -1386,6 +1387,84 @@ built-in tunnel types give no `clear_width`, so with one of them it needs `carri
 the [check](#check) and keeps no record of what it built. `planTest` plans a tunnel
 whose portals a kit section draws and one with lights along both walls, in
 [`tests/fixture_tunnels.py`](tests/fixture_tunnels.py), and expects no finding.
+
+## Taking a structure out
+
+Deleting an element from the design leaves its blocks in the world. Every kind of structure and
+[fixtures](#fixtures) have the member `remove`, "Take out" in Studio, which gives the ground back
+first. Take a built structure out in this order:
+
+1. Write `remove = yes` on the element. Keep the element, its solved files and its store.
+2. Run `ae solve --stale`. The structure lays nothing, and its summary says how many blocks go
+   back. An earthwork that lists it in `fits` is solved in the same run.
+3. Plan, read the plan and apply it.
+4. Run `ae solve --stale` and `ae plan` once more. The plan writes nothing.
+5. Delete the element, take its name out of every `fits`, and delete
+   `data/solved/<name>.solved`, `data/solved/<name>.formation` and
+   `data/stores/urban_infrastructure/<name>/`.
+
+A plan that leaves out an element whose blocks still stand is blocked with `AE5009`, which says to
+set `remove = yes`. To delete the element and leave its blocks on purpose, write
+`downgrade <name> { code = "AE5009" reason = "..." }`. While a receipt of the site is not merged
+into the ownership index, and where a block equals the one that a take-out puts back, the Engine
+cannot tell that a block is gone and may still give the finding after a take-out.
+
+A take-out gives back each cell as a move gives back the ground where a structure stood: the ground,
+the water and the plants that the store holds. What a move does not bring back stays away, such as a
+[felled tree, a cut leaf or a plant cleared from over a deck](#trees-plants-and-the-ground-under-a-bridge)
+that no earthwork felled. A block that somebody built since in a cell of the structure stops the
+solve, which names it. Blocks beside the structure stay, and the summary tells what would lose its
+hold. A solve without the store, or with that of another element, stops: what was there before is
+never guessed. A structure that was never built writes nothing.
+
+Water that flows into a cell which the structure kept empty, as in an open lock, stops nothing: the
+take-out writes what was there before. Where that was air, the water may run there again, as it did
+before the structure. A source that somebody set in such a cell stops the solve.
+
+A take-out reads the element's members and its store, and neither its type, its kit nor its line.
+`ae` itself still reads the whole design, and refuses it where `type` or `kit` names something that
+is gone or cannot be read. Delete that line, and the take-out runs without it.
+
+Fixtures whose carried structure has `remove = yes` lay nothing and give back what they built, so
+one `ae solve --stale` and one plan take out a bridge with its lamps. Delete them together with the
+structure, since they name it in `carries`. A structure that carries a road with `remove = yes`
+stops until it is taken out too. A lock's take-out leaves the blocks that a part of another kind
+built in its gate slots.
+
+Setting `remove` back to `no`, before the plan is applied or after it, builds the structure as it is
+designed.
+
+A road that stays while the bridge or tunnel that carries it is taken out stands on nothing, so the
+plan is blocked with `AE4173` at the road. Write
+`downgrade road { code = "AE4173" reason = "..." }`, then plan and apply. The road's blocks get no
+write, and in a tunnel the rock comes back over them. Change the road, set `remove` back to `no`,
+delete the downgrade, and the carrier is built on the road as it then stands. The checks do this with
+[the stand-in road](#the-stand-in-road), which can be widened and cannot be moved once it is built.
+Whether another road can be moved is up to the component that lays it.
+
+### Fixtures deleted while they stand
+
+Take lamps out before you delete them. Where they are deleted already and their blocks stand,
+`ae plan` names them with `AE5009`. Other solves can stop at those blocks, and neither of these stops
+says which element built them. A tunnel with lamps in its bore becomes stale, and its solve stops
+with `This block changed since the Saved solution was accepted`. An earthwork that had them in
+`fits` stops at a lamp as at any block that somebody built.
+
+Where you can bring back their solved files and store, from version control for instance:
+
+1. Write the element into the design again as it was, with `remove = yes`, and name it in `fits`
+   again.
+2. Bring back `data/solved/<name>.solved`, `data/solved/<name>.formation` and
+   `data/stores/urban_infrastructure/<name>/`.
+3. Go on from step 2 above.
+
+Both the solved files and the store are needed. Without them the take-out has nothing to give back,
+and the blocks stay. In that case leave the element deleted:
+
+1. Break its blocks in the world and take a new snapshot.
+2. Run `ae solve --stale`.
+3. `ae plan` still gives `AE5009` where a broken block left what a take-out would have put there.
+   Add `downgrade <name> { code = "AE5009" reason = "..." }`, plan and apply, then delete that line.
 
 ## Bridges
 
@@ -1708,9 +1787,8 @@ The same holds for each other element that was solved for the plan, as
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks#move-or-remove-a-built-structure)
 says of its own. Keeping `data/` in version control is the simplest way to do it.
 
-A plan is only made of the elements in the design, so deleting a built bridge leaves its blocks. To
-take one away, roll back the plans that built it, or move it elsewhere first, which gives back the
-ground where it stood.
+A plan is only made of the elements in the design, so deleting a built bridge leaves its blocks.
+[Take it out](#taking-a-structure-out) first, which gives back the ground where it stood.
 
 ## Walls
 
@@ -1874,7 +1952,8 @@ behind a dam. A dam has a solid crest.
 
 The review gives the level the wall holds, and how many cells held flowing water where it stands.
 Deleting a wall that holds water from the design leaves its blocks standing, so they go on holding
-the water. When you move such a wall, move the edge of its lake with it.
+the water. [Taking it out](#taking-a-structure-out) removes them. When you move such a wall, move
+the edge of its lake with it.
 
 ## Locks
 
@@ -1934,9 +2013,9 @@ The lock takes the grass, flowers, snow and other plants where it stands, and th
 moves off them.
 
 Deleting a lock from the design leaves its blocks in the world, and an earthwork over them then stops
-at them as at anything built. To take a built lock out, roll back the plan that built it with
-`ae rollback` first, and delete it then. That does not work for an open lock that water already runs
-through, as [below](#gate-slots).
+at them as at anything built. [Take a built lock out](#taking-a-structure-out) before you delete it.
+That works for an open lock that water already runs through, where `ae rollback` fails, as
+[below](#gate-slots).
 
 The walls, sills and gates seal in the formation, so an earthwork that lists the lock and both bodies
 in `fits` takes them as the banks between the two waters. The check reads `chamber_closed`,
@@ -2074,8 +2153,8 @@ A solve stops for these, and names the block or the stations:
 The solver records what it cuts in
 `data/stores/urban_infrastructure/<name>/ground.aeground`, as for a
 [bridge](#trees-plants-and-the-ground-under-a-bridge), with the same files to put back after a
-rollback. Deleting a tunnel leaves its blocks. Move it elsewhere first, which gives back the ground,
-or roll back the plans that built it.
+rollback. Deleting a tunnel leaves its blocks. [Take it out](#taking-a-structure-out) first, which
+gives back the ground.
 
 The tunnel keeps the cells of its clear space. A part that a [fixtures](#fixtures) element places
 inside the bore belongs there when the element names the tunnel in `carries`: one more solve of the
@@ -2544,6 +2623,7 @@ fixtures lamps {
 | `road_within` | Integer | When parts face the road, how far from a place a roadway may be to count, 1 to 64 and 8 when left out. When they face the line it is not read, and the summary says so |
 | `link` | Name | A role of the kit for a run of blocks between neighboring parts, such as a wire. Left out, there is none |
 | `keep` | Boxes | Boxes that no part and no run enters |
+| `remove` | Word | `yes` [takes the built fixtures out](#taking-a-structure-out). Left out, it is `no` |
 | `solved` | Data file | What the solver saved. The solver writes it |
 | `formation` | Data file | What an earthwork that lists the fixtures in `fits` reads. The solver writes it |
 
@@ -2844,9 +2924,8 @@ says which slots there are. A slot that the file has with no place stops it too,
 slot has no places. A host without the file, a road for example, can still be followed with
 `side` and `offset`, for which it declares what any [host](#members-of-a-host) declares.
 
-Once a slot has no place left, the solve of a built row at it stops, so its parts stay. Take such a
-row out while the slot still has places: give the element a `keep` box over the whole row, solve,
-plan and apply, and then delete the element and its solved files.
+Once a slot has no place left, the solve of a built row at it stops, so its parts stay.
+[Take such a row out](#taking-a-structure-out) with `remove = yes`.
 
 `HostSlots.read` in the Engine part reads such a file without knowing what it was made from. It gives
 the slots with their places, each a station, a position and the way the structure faces there, the
@@ -3486,7 +3565,7 @@ python3 -E -B tests/gate.py run post
 | `portal-bents` | Applies a viaduct on portal bents over the road and river of a valley, and rolls it back | Passes with an empty water diff |
 | `road-below` | Applies a viaduct that leaves out the bent that would stand in a wide road, and rolls it back | Passes with an empty water diff |
 | `low-soffit`, `low-soffit-setting` | Applies a low viaduct over a road that the line one block higher, or a site that asks for 3 clear blocks, lets through, and rolls it back | Passes with an empty water diff |
-| `deleted-bridge` | Applies a road on a bridge, takes the bridge out of the design, plans and tries to apply, and rolls back | Passes when the plan without the bridge is blocked with the one error for the road's uncarried span, `ae apply` refuses it, no cell changes and the water diff is empty |
+| `deleted-bridge` | Applies a road on a bridge, takes the bridge out of the design, plans and tries to apply, and rolls back | Passes when the plan without the bridge is blocked with `AE5009` for the bridge's standing blocks and the one error for the road's uncarried span, `ae apply` refuses it, no cell changes and the water diff is empty |
 | `through-arch` | Applies an arch of the type `std_arch` from bank to bank of a strait 108 blocks wide, and rolls it back | Passes with an empty water diff |
 | `truss` | Applies a bridge of the type `std_truss` over a channel 60 wide, and rolls it back | Passes with an empty water diff |
 | `suspension` | Applies a bridge of the type `std_suspension` over the strait, with its two towers in the water, and rolls it back | Passes when the cells of the towers' legs and footings alone lose their water, no water moves and the rollback gives back every cell |
