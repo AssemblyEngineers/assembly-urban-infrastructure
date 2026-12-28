@@ -100,7 +100,7 @@ record BridgeDesign(
                 choices(structure, line, type),
                 kitPath)
             .keeping(keepOut)
-            .beside(JoinedEnds.of(problem, line));
+            .beside(JoinedEnds.of(problem, line, false));
     // A deck of its own decides where the line takes its steps, so this comes before anything
     // measures from a height. A carried line has its host's heights already.
     if (deck instanceof TypeDeck.Own) {

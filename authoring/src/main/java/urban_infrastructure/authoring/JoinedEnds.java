@@ -2,10 +2,11 @@ package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Predicate;
+import java.util.Set;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
@@ -20,10 +21,13 @@ import urban_infrastructure.Wall;
 /// Who takes each column of blocks where a structure meets another of its road end to end.
 ///
 /// A structure lays its stations along the line of each offset. On a slant or a bend the lines of
-/// two offsets reach one column at different stations, so two structures that meet both reach it. A
-/// column there goes to the one whose stretch holds the column's nearest station, the lower station
-/// at a tie. Each side comes to that from the line and the two stretches, and reads nothing of the
-/// other's solution.
+/// two offsets reach one column at different stations, so two structures that meet both reach it.
+///
+/// Where one of the two is a tunnel, it stays whole: a column that the line of some offset reaches
+/// at the tunnel's end station or one just before it, or between those at its end face, is the
+/// tunnel's. Any other column goes to the one whose stretch holds the column's nearest station, the
+/// lower station at a tie. Each side comes to that from the line and the two stretches, and reads
+/// nothing of the other's solution.
 ///
 /// Giving columns up would leave holes on the other side of the same slant, so a structure also
 /// takes the columns of its own that the lines of its offsets reach only past its end.
@@ -35,18 +39,24 @@ final class JoinedEnds {
   /// turns back on itself does not count.
   private static final long NEAR = 32;
 
+  /// How many stations before a tunnel's end its lines are read at, and how many past it a column's
+  /// nearest station can be for the column still to be one that they reach.
+  private static final int ABREAST = 4;
+
   private final List<TypeRequest.Joint> joints;
+  private final TypeRequest request;
   private final List<Position> stations;
+
+  /// The ends of the tunnels at the joints, by joint, each made at the first column near it.
+  private final Map<Integer, End> ends = new HashMap<>();
 
   /// For each joint, whether each column asked about so far goes to the other structure.
   private final List<Map<Position, Boolean>> asked;
 
-  /// The blocks of a portal's face, which stands whole across the line at an end.
-  private Predicate<Position> face = _ -> false;
-
-  JoinedEnds(List<TypeRequest.Joint> joints, List<Position> stations) {
-    this.joints = joints;
-    this.stations = stations;
+  JoinedEnds(TypeRequest request) {
+    this.joints = request.joints();
+    this.request = request;
+    this.stations = request.line().stations();
     this.asked = joints.stream().<Map<Position, Boolean>>map(_ -> new HashMap<>()).toList();
   }
 
@@ -55,7 +65,8 @@ final class JoinedEnds {
   /// each begins and ends, so the answer is the same before and after they are built.
   ///
   /// @param line the line of the solved structure, with the stretch its design asks for
-  static List<TypeRequest.Joint> of(Problem problem, StructureLine line) {
+  /// @param bored whether the solved structure is a tunnel
+  static List<TypeRequest.Joint> of(Problem problem, StructureLine line, boolean bored) {
     Name carries = StructureMembers.CARRIES.name();
     Element structure = problem.element();
     boolean whole = line.first() == 0 && line.last() == line.stations().size() - 1;
@@ -68,7 +79,7 @@ final class JoinedEnds {
       for (Element other : problem.peers(kind)) {
         if (other.has(carries) && other.element(carries).equals(road) && !TakeOut.removed(other)) {
           StretchEnds.asked(other, line.stations())
-              .ifPresent(stretch -> add(joints, line, stretch, kind.equals(Tunnel.KIND)));
+              .ifPresent(stretch -> add(joints, line, stretch, kind.equals(Tunnel.KIND), bored));
         }
       }
     }
@@ -79,17 +90,18 @@ final class JoinedEnds {
       List<TypeRequest.Joint> joints,
       StructureLine line,
       StretchEnds.Stations other,
-      boolean tunnel) {
+      boolean tunnel,
+      boolean bored) {
     if (other.first() == line.last() + 1) {
       int low = line.last();
       int from = Math.max(line.first(), low - COMPARED + 1);
       int to = Math.min(other.last(), low + COMPARED);
-      joints.add(new TypeRequest.Joint(from, low, to, true, tunnel));
+      joints.add(new TypeRequest.Joint(from, low, to, true, tunnel, bored));
     } else if (other.last() == line.first() - 1) {
       int low = other.last();
       int from = Math.max(other.first(), low - COMPARED + 1);
       int to = Math.min(line.last(), low + COMPARED);
-      joints.add(new TypeRequest.Joint(from, low, to, false, tunnel));
+      joints.add(new TypeRequest.Joint(from, low, to, false, tunnel, bored));
     }
   }
 
@@ -107,16 +119,9 @@ final class JoinedEnds {
     return false;
   }
 
-  /// Whether this structure leaves a block of a stretch to another. It keeps the face of a portal
-  /// whole, with the end of the lining that stands in it.
-  boolean gives(Position block) {
-    return !face.test(block) && theirs(block);
-  }
-
-  /// Whether a solved cell is one that this structure leaves to another. The blocks of a portal
-  /// under its face stay too.
+  /// Whether a solved cell is one that this structure leaves to another.
   boolean leaves(SolvedCell cell) {
-    return (cell.part() == null || !portal(cell.part())) && gives(cell.at());
+    return theirs(cell.at());
   }
 
   private static boolean portal(Part part) {
@@ -129,9 +134,79 @@ final class JoinedEnds {
     return near(met, block)
         && asked
             .get(joint)
-            .computeIfAbsent(
-                new Position(block.x(), 0, block.z()),
-                column -> nearest(met, column) <= met.low() != met.lower());
+            .computeIfAbsent(new Position(block.x(), 0, block.z()), column -> goes(joint, column));
+  }
+
+  private boolean goes(int joint, Position column) {
+    TypeRequest.Joint met = joints.get(joint);
+    int nearest = nearest(met, column);
+    boolean goes = nearest <= met.low() != met.lower();
+    // Only a column that the nearest station gives to the one that is no tunnel is in question.
+    if (met.mouth()
+        && goes == met.bored()
+        && Math.abs(nearest - met.face()) <= ABREAST
+        && reached(joint, column)) {
+      return !met.bored();
+    }
+    return goes;
+  }
+
+  /// Whether the lines of a tunnel reach a column at its end.
+  private boolean reached(int joint, Position column) {
+    TypeRequest.Joint met = joints.get(joint);
+    Position at = stations.get(met.face());
+    double out = Math.hypot(column.x() - at.x(), column.z() - at.z());
+    return ends.computeIfAbsent(joint, _ -> new End(met))
+        .holds(column, Math.min(NEAR, (long) Math.ceil(out) + 1));
+  }
+
+  /// The columns at a tunnel's end, as far to either side of its line as has been asked. A line is
+  /// read no farther out than that, since one that leaves the site cannot be read.
+  private final class End {
+    private final int face;
+    private final int sign;
+    private final int first;
+    private final int last;
+    private final Walk walk;
+    private final Set<Position> columns = new HashSet<>();
+    private long reach = -1;
+    private long left;
+    private long right;
+
+    private End(TypeRequest.Joint joint) {
+      this.face = joint.face();
+      boolean lower = face == joint.low();
+      this.sign = lower ? 1 : -1;
+      this.first = lower ? Math.max(joint.from(), face - ABREAST) : face;
+      this.last = lower ? face : Math.min(joint.to(), face + ABREAST);
+      this.walk = Walk.of(request.line(), request.lower(), request.roles(), first, last);
+    }
+
+    private boolean holds(Position column, long out) {
+      if (out > reach) {
+        for (long across = reach + 1; across <= out; across++) {
+          add(across);
+          add(-across);
+        }
+        reach = out;
+        TunnelFace.gaps(walk, face, sign, 0, 0, left, right)
+            .keySet()
+            .forEach(between -> columns.add(new Position(between.x(), 0, between.z())));
+      }
+      return columns.contains(column);
+    }
+
+    private void add(long across) {
+      if (walk.fitsAt(across)) {
+        for (int station = first; station <= last; station++) {
+          for (Position at : walk.stretch(across, station)) {
+            columns.add(new Position(at.x(), 0, at.z()));
+          }
+        }
+        left = Math.min(left, across);
+        right = Math.max(right, across);
+      }
+    }
   }
 
   private boolean near(TypeRequest.Joint joint, Position block) {
@@ -195,7 +270,6 @@ final class JoinedEnds {
     if (joints.isEmpty()) {
       return clear;
     }
-    face = tunnel::onRim;
     var space = new LinkedHashSet<>(clear);
     for (int joint = 0; joint < joints.size(); joint++) {
       int met = joint;
@@ -230,7 +304,7 @@ final class JoinedEnds {
     if (met.isEmpty()) {
       return List.of();
     }
-    var joined = new JoinedEnds(met, request.line().stations());
+    var joined = new JoinedEnds(request.beside(met));
     var beyond = new ArrayList<Position>();
     for (Position at : own(request, clear)) {
       for (Position next : faces(at)) {
@@ -255,7 +329,7 @@ final class JoinedEnds {
   /// The cells of a tunnel's clear space in the columns that are its own, which are the ones that
   /// it lines and whose cover it answers for.
   static List<Position> own(TypeRequest request, List<Position> clear) {
-    var joined = new JoinedEnds(request.joints(), request.line().stations());
+    var joined = new JoinedEnds(request);
     return clear.stream().filter(block -> !joined.theirs(block)).toList();
   }
 }

@@ -233,7 +233,7 @@ final class TunnelStructure extends StructureDesign {
                 choices,
                 kitPath)
             .keeping(keepOut)
-            .beside(JoinedEnds.of(problem, line));
+            .beside(JoinedEnds.of(problem, line, true));
     return new TunnelStructure(
         problem,
         line,

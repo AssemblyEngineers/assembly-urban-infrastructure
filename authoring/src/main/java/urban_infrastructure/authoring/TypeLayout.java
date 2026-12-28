@@ -724,14 +724,13 @@ public final class TypeLayout {
   }
 
   /// Whether a stretch reaches a block that is not the structure's to set, one in a column of a
-  /// structure it meets, or one that a single block of a higher rank is set in by itself. A portal
-  /// stands whole across the line, so it keeps the columns of the structure it meets.
+  /// structure it meets, or one that a single block of a higher rank is set in by itself.
   private static boolean givenUp(Frame frame, long across, int station, int height) {
     int rank = frame.columns.rank(across, station, height);
     return frame.blocks(across, station, height).stream()
         .anyMatch(block ->
             frame.reserved.contains(block)
-                || rank != PartClasses.PORTAL && frame.joined.gives(block)
+                || frame.joined.theirs(block)
                 || frame.loose.containsKey(block) && frame.loose.get(block).rank() > rank);
   }
 

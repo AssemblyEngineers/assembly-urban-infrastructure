@@ -76,12 +76,22 @@ final class Walk implements Supports.Walked {
 
   /// The walk of a structure's line, at the height of its first corner.
   static Walk of(StructureLine line, Function<List<Form>, Lowering> lower, TypeRoles roles) {
+    return of(line, lower, roles, line.first(), line.last());
+  }
+
+  /// The same line, read for other stations than the structure's own.
+  static Walk of(
+      StructureLine line,
+      Function<List<Form>, Lowering> lower,
+      TypeRoles roles,
+      int first,
+      int last) {
     long base = line.corners().getFirst().y();
     List<Position> corners =
         line.corners().stream().map(at -> new Position(at.x(), base, at.z())).toList();
     var stone = new BlockState("minecraft:stone", Map.of());
     var probe = Part.of(roles.body(), PartClasses.tag(PartClasses.DECK), stone);
-    return new Walk(corners, line.radii(), lower, probe, line.first(), line.last());
+    return new Walk(corners, line.radii(), lower, probe, first, last);
   }
 
   /// The cell of each station of the line, and the way the Engine says it faces.

@@ -102,7 +102,7 @@ record WallDesign(
     var request =
         new TypeRequest(line, problem::lower, kit, terrain, roles, deck, choices, kitPath)
             .keeping(keepOut)
-            .beside(JoinedEnds.of(problem, line));
+            .beside(JoinedEnds.of(problem, line, false));
     return new WallDesign(
         problem,
         line,

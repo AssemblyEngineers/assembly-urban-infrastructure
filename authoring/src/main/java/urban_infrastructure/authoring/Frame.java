@@ -110,7 +110,7 @@ final class Frame {
     this.length = line.last() - line.first();
     this.walk = Walk.of(line, request.lower(), request.roles());
     this.site = around(line.stations());
-    this.joined = new JoinedEnds(request.joints(), line.stations());
+    this.joined = new JoinedEnds(request);
   }
 
   private static Box around(List<Position> cells) {
