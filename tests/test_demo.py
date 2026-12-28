@@ -4,16 +4,20 @@ from itertools import combinations
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "demo"))
 
+import everything  # noqa: E402
 import gate  # noqa: E402
 import gate_rules  # noqa: E402
 import gate_sandbox  # noqa: E402
+import land  # noqa: E402
 import recorder  # noqa: E402
 import tour  # noqa: E402
 
@@ -44,6 +48,17 @@ class TourTest(unittest.TestCase):
             yaw, pitch = tour.angles(tour.View("", (0, 0, 0), look))
             self.assertEqual((abs(yaw - wanted[0]), abs(pitch - wanted[1])), (0, 0), look)
 
+    def test_a_view_of_a_night_stop_sets_midnight_and_every_other_view_noon(self):
+        made = tour.functions("abc1234")
+        self.assertTrue(any(stop.night for stop in tour.STOPS))
+        self.assertIn("time set noon", made["join"])
+        for number, stop in enumerate(tour.STOPS, 1):
+            wanted = "time set midnight" if stop.night else "time set noon"
+            for place in range(1, len(stop.views) + 1):
+                commands = made[f"view{tour.view_number(number, place)}"]
+                set_to = [command for command in commands if command.startswith("time ")]
+                self.assertEqual(set_to, [wanted], (stop.title, place))
+
     def test_every_click_the_chat_offers_does_something(self):
         made = tour.functions("abc1234")
         handled = []
@@ -65,6 +80,112 @@ class TourTest(unittest.TestCase):
         self.assertEqual(len(marked), 1)
         self.assertIn(first, marked[0])
         self.assertNotIn('"  new"', "".join(tour.functions("v")["list"]))
+
+
+class EverythingTest(unittest.TestCase):
+    def test_every_coordinate_moves_and_all_else_stays_as_written(self):
+        design = """
+road street {
+  line = [[28, 4, 32], [200, 4, 32]]
+  width = 9 # not [1, 2, 3]
+}
+conduit sewer {
+  path = [[110, -8, 14]]
+  shafts = [0, 36]
+}
+fixtures lamps {
+  from_at = [36, 4, 32]
+  to_at = [64, 4, 32]
+  offset = 6
+}
+water_body head_water {
+  points = [[31, 0, 48]]
+  level = -2
+  depth = 2
+}
+earthwork grade {
+  areas = [{ box = { min = [0, -16, 8] max = [204, 36, 56] } }]
+  pads = [{ box = { min = [38, -16, 21] max = [62, 36, 23] } level = 16 }]
+  cut_slope = 12
+}
+"""
+        wanted = """
+road street {
+  line = [[128, 14, 1032], [300, 14, 1032]]
+  width = 9 # not [1, 2, 3]
+}
+conduit sewer {
+  path = [[210, 2, 1014]]
+  shafts = [0, 36]
+}
+fixtures lamps {
+  from_at = [136, 14, 1032]
+  to_at = [164, 14, 1032]
+  offset = 6
+}
+water_body head_water {
+  points = [[131, 10, 1048]]
+  level = 8
+  depth = 2
+}
+earthwork grade {
+  areas = [{ box = { min = [100, -6, 1008] max = [304, 46, 1056] } }]
+  pads = [{ box = { min = [138, -6, 1021] max = [162, 46, 1023] } level = 26 }]
+  cut_slope = 12
+}
+"""
+        with mock.patch.object(everything, "MOVE", (100, 10, 1000)):
+            self.assertEqual(everything.moved(design), wanted)
+
+    def test_a_form_it_does_not_know_stops_the_build(self):
+        for written in (
+            "at = [1, 2, 3]",
+            "from_at = [1, 2]",
+            "from_at = [1.5, 2, 3]",
+            "path = [[1, 2, 3], 4]",
+            "level = [1]",
+            "width = [1, 2, 3]",
+            "shafts = [[1, 2, 3]]",
+            "areas = [[1, 2, 3]]",
+            "box = { near = [1, 2, 3] }",
+        ):
+            with self.subTest(written), self.assertRaisesRegex(ValueError, "cannot move"):
+                everything.moved(f"road street {{ {written} }}")
+        with self.assertRaisesRegex(ValueError, "cannot read"):
+            everything.moved("road street { width = 1 + 2 }")
+
+    def test_the_proofs_designs_move_beside_the_demos_own(self):
+        proof = sorted(everything.DESIGNS.glob("*.ae"))
+        own = sorted((everything.DEMO / "designs").glob("*.ae"))
+        with tempfile.TemporaryDirectory() as folder:
+            written = everything.write(Path(folder))
+            self.assertEqual(len(written), len(proof) - 1)
+            self.assertEqual(everything.names(written), everything.names(proof))
+            self.assertFalse(everything.names(written) & everything.names(own))
+
+    def test_a_name_the_demo_already_has_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            designs = Path(folder) / "designs"
+            designs.mkdir()
+            shutil.copy(everything.DEMO / "designs/site.ae", designs)
+            (designs / "own.ae").write_text("road street {\n}\n")
+            with mock.patch.object(everything, "DEMO", Path(folder)):
+                with self.assertRaisesRegex(ValueError, "both declare"):
+                    everything.write(Path(folder) / "moved")
+
+    def test_its_ground_lies_past_the_first_thirteen_stops_and_inside_the_world(self):
+        columns = set()
+
+        class Laid:
+            def column(self, x, z, low, high, content):
+                columns.add((x, z))
+
+        everything.ground(Laid())
+        xs, zs = zip(*columns, strict=True)
+        width, depth = (16 * chunks for chunks in land.CHUNKS)
+        past = max(stop.plot[3] for stop in tour.STOPS[:13])
+        self.assertTrue(0 <= min(xs) and max(xs) < width, (min(xs), max(xs)))
+        self.assertTrue(past < min(zs) and max(zs) < depth, (min(zs), max(zs)))
 
 
 def in_demo(code):

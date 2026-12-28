@@ -4685,6 +4685,12 @@ seen, asks a question about it and takes the answer. The bar at the top names th
 in, with its kit, its issue and the commit the world was built from, so a screenshot says what it
 shows. A stop that nobody has answered for yet is marked as new.
 
+Stops 14 to 19 are the parts of one site with every kind of structure, `tests/proof/everything`, on
+the ground of the proof case `everything-together`. `demo/everything.py` reads both when the world is
+built and moves them past the other plots, so the demo follows a change to either. A key that it does
+not know stops the build, because it may hold a coordinate. Opening a view of the night stop sets the
+time to midnight, and opening any other view sets it to noon. The time is the same for every player.
+
 What players answer and type is kept in `~/.local/state/urban-infrastructure-demo/record`, with the
 stop, the position and the commit. `down` does not remove it.
 

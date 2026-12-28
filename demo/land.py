@@ -5,9 +5,10 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
 
+import everything  # noqa: E402
 from proof.terrain import Land, block_state, plain  # noqa: E402
 
-CHUNKS = (17, 29)
+CHUNKS = (17, 34)
 BASE = 7
 RIVER = (166, 233)
 STREAM = (190, 205)
@@ -87,6 +88,7 @@ def shape(land):
     land.water(RIVER, (58, 102), 0, lambda x, _z: -2 - min(5, x - RIVER[0], RIVER[1] - x))
     land.water(STREAM, (106, 133), 0, lambda x, _z: -2)
     land.water(LAKE, (138, 166), 3, lambda _x, _z: 0)
+    everything.ground(land)
 
 
 def world():

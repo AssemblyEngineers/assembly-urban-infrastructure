@@ -35,6 +35,7 @@ from gate import pinned_runtime  # noqa: E402
 from gate_engine import Session, build_fixture, prepare_site  # noqa: E402
 from gate_mod import sync_mod  # noqa: E402
 from gate_save import world_archive  # noqa: E402
+import everything  # noqa: E402
 import land  # noqa: E402
 import tour  # noqa: E402
 
@@ -114,7 +115,8 @@ def build(sandbox, online, engine_source):
     work = HOME / "work"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir()
-    prepare_site(work / "site", sorted((DEMO / "designs").glob("*.ae")))
+    designs = sorted((DEMO / "designs").glob("*.ae"))
+    prepare_site(work / "site", [*designs, *everything.write(work / "moved")])
     shutil.copyfile(DEMO / "designs/timber.aekit", work / "site/data/kits/timber.aekit")
 
     gate_sandbox.compose_file = lambda directory, game, sync: compose_file(

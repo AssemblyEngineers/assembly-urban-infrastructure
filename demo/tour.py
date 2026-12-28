@@ -27,7 +27,8 @@ class View:
 
 @dataclass(frozen=True)
 class Stop:
-    """One plot. `plot` is its first and last x and z, and holds every view."""
+    """One plot. `plot` is its first and last x and z, and holds every view. Going to a view of a
+    `night` stop sets the time to midnight, and going to any other view sets it to noon."""
 
     title: str
     kit: str
@@ -35,6 +36,7 @@ class Stop:
     plot: tuple
     question: str
     views: tuple
+    night: bool = False
 
 
 STOPS = (
@@ -183,6 +185,79 @@ STOPS = (
             View("inside", (190, 8, 408), (215, 10, 408), True),
         ),
     ),
+    # From here on the plots are parts of one site, the proof's with every kind of structure.
+    Stop(
+        "Road past the cut wall",
+        "every kind",
+        "ASS-572",
+        (62, 103, 480, 519),
+        "Do the cut wall, the lamps and the road up to the bridge look as if they belong together?",
+        (
+            View("from the air", (63, 24, 519), (86, 9, 509)),
+            View("on the road", (64, 8, 512), (108, 12, 512), True),
+            View("on top of the wall", (76, 21, 506), (94, 9, 514), True),
+        ),
+    ),
+    Stop(
+        "Bridge into the tunnel",
+        "every kind",
+        "ASS-572",
+        (104, 155, 480, 519),
+        "Can you walk over the truss bridge into the tunnel with no step or gap on the way?",
+        (
+            View("from the valley", (106, 17, 488), (124, 8, 512)),
+            View("on the bridge", (108, 8, 512), (152, 11, 512), True),
+            View("in the mouth", (153, 8, 512), (180, 10, 512), True),
+        ),
+    ),
+    Stop(
+        "Canal, lock and weir",
+        "every kind",
+        "ASS-572",
+        (62, 103, 520, 543),
+        "Does each stretch of the canal hold its own level, with a lock and a weir that look right?",
+        (
+            View("from the side", (83, 18, 543), (81, 3, 528)),
+            View("on the lock wall", (72, 9, 531), (92, 2, 528), True),
+            View("below the weir", (100, 9, 535), (87, 2, 528)),
+        ),
+    ),
+    Stop(
+        "Culvert under the road",
+        "every kind",
+        "ASS-572",
+        (0, 61, 480, 543),
+        "Does the stream run through under the road, and are both mouths and the bank tidy?",
+        (
+            View("the south mouth", (55, 4, 529), (55, 1, 518)),
+            View("the north mouth", (55, 4, 495), (55, 1, 506)),
+            View("on the road above", (48, 8, 512), (70, 8, 512), True),
+        ),
+    ),
+    Stop(
+        "Sewer and its shafts",
+        "every kind",
+        "ASS-572",
+        (104, 155, 520, 543),
+        "Is there room to walk the sewer, and can you climb the ladder and open the hatch?",
+        (
+            View("inside", (142, -4, 527), (142, -3, 500), True),
+            View("a shaft from above", (143, 10, 532), (141, 7, 530)),
+        ),
+    ),
+    Stop(
+        "Lamps and tunnel at night",
+        "every kind",
+        "ASS-572",
+        (156, 271, 480, 543),
+        "Do the lamps light the road and the bridge well, and can you see your way in the tunnel?",
+        (
+            View("the lamps from above", (157, 28, 498), (104, 9, 514)),
+            View("out of the tunnel", (158, 8, 512), (108, 14, 512), True),
+            View("inside the tunnel", (196, 8, 512), (160, 10, 512), True),
+        ),
+        True,
+    ),
 )
 START = View("start", (-12, 70, 136), (110, 10, 136))
 # One trigger carries every click. A view is 10 * stop + view, and these are below the first.
@@ -221,9 +296,15 @@ def angles(view):
     return round(yaw, 1), round(pitch, 1)
 
 
-def go(view):
+def go(view, night=False):
+    """Take the player to the view. The server's daylight cycle stands still, so the time that is set
+    here stays until another view is opened, and it is the same for every player."""
     mode = "adventure" if view.walk else "spectator"
-    return [f"gamemode {mode} @s", " ".join(map(str, ("tp @s", *view.at, *angles(view))))]
+    return [
+        f"time set {'midnight' if night else 'noon'}",
+        f"gamemode {mode} @s",
+        " ".join(map(str, ("tp @s", *view.at, *angles(view)))),
+    ]
 
 
 def bar_name(number, stop, version):
@@ -345,7 +426,7 @@ def functions(version, seen=()):
         for place, view in enumerate(stop.views, 1):
             value = view_number(number, place)
             made[f"view{value}"] = [
-                *go(view),
+                *go(view, stop.night),
                 f"scoreboard players set @s demo_stop {number}",
                 f"function demo:stop{number}",
             ]
