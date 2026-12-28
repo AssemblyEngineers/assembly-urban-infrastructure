@@ -1791,6 +1791,8 @@ structure finds the other from the road that both carry. One that is
 * A `std_arch` bridge that solves there can still show gaps under its deck near the joint, where a
   post or a part of an abutment had an end in the other's columns.
 * Only the columns within 32 blocks of the joint are shared out. A [lock](#locks) takes no part.
+* A structure of only two stations between two others can stop the solve with `AE3004`, since the
+  outer two are not compared. Give the middle one at least three stations.
 * A structure cannot take over blocks that another has built. A structure added beside one that
   stands already on a slant or a curve, or a joint moved between two that stand, can stop the solve
   on those blocks, which it takes for somebody's own. [Take the built structures
