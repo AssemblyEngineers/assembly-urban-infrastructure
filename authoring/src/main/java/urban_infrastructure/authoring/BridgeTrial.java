@@ -70,6 +70,7 @@ public final class BridgeTrial {
       List<Position> corners,
       List<Integer> surface,
       Terrain terrain) {
+    /// Copies the lists.
     public Proposal {
       corners = List.copyOf(corners);
       surface = List.copyOf(surface);

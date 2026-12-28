@@ -24,7 +24,41 @@ tasks.named('javadoc', Javadoc) {
     options.addBooleanOption('Werror', true)
     options.addBooleanOption('Xdoclint:all,-missing', true)
 }
-tasks.named('check') { dependsOn tasks.named('javadoc') }
+// A public name without a comment fails the build too. Doclint counts that together with parameters
+// that have no line of their own, which the types here explain in words, so its output is read.
+def commentCheck = tasks.register('commentCheck', Exec) {
+    group = 'verification'
+    description = 'Checks that every public type, constructor, method and constant has a comment.'
+    def sources = sourceSets.main.allJava
+    def libraries = tasks.named('javadoc', Javadoc).get().classpath
+    def tool = javaToolchains.javadocToolFor(java.toolchain)
+    def pages = temporaryDir
+    inputs.files(sources, libraries)
+    def report = layout.buildDirectory.file('reports/comment-check.txt')
+    outputs.file(report)
+    def output = new ByteArrayOutputStream()
+    standardOutput = output
+    errorOutput = output
+    doFirst {
+        executable = tool.get().executablePath.asFile
+        args('-quiet', '-Xdoclint:missing', '-Xmaxwarns', '100000', '-encoding', 'UTF-8',
+            '-classpath', libraries.asPath, '-d', pages)
+        args(sources.files.sort())
+    }
+    doLast {
+        def said = output.toString('UTF-8').readLines()
+        def found = said.findAll { it =~ /warning: (no comment|use of default constructor)/ }
+        report.get().asFile.text = found.join('\n')
+        // Without a parameter's warning the tool's words have changed, and this check reads nothing.
+        if (!said.any { it.contains('warning: no @param') }) {
+            throw new GradleException('The output of javadoc is not the one this check reads')
+        }
+        if (found) {
+            throw new GradleException('These need a comment:\n' + found.join('\n'))
+        }
+    }
+}
+tasks.named('check') { dependsOn tasks.named('javadoc'), commentCheck }
 
 // Every jar carries the license, and the version, since component.json has no field for it.
 tasks.withType(Jar).configureEach {

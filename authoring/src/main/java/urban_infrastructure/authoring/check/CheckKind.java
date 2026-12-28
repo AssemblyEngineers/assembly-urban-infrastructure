@@ -7,7 +7,9 @@ import java.util.stream.Stream;
 /// each structure, and the kind's own. A slice that adds a kind writes its rows in a list of their
 /// own and names that list here.
 public enum CheckKind {
+  /// A deck on supports, held to its layout and to the clear height under it.
   BRIDGE(BridgeRows.ROWS, List.of()),
+  /// A wall that holds no water.
   WALL(WallRows.ROWS, List.of()),
   /// A wall that holds water.
   HOLDING_WALL(WallSealRows.ROWS, List.of()),
