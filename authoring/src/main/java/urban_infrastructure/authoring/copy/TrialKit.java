@@ -90,11 +90,9 @@ record TrialKit(
     drawn
         .get(section.text())
         .forEach((spot, role) ->
-            cells.add(
-                new Section(
-                    spot.o(),
-                    spot.dy(),
-                    painter.paint(new Name(role), blocks.get(role)).orElseThrow())));
+            painter
+                .paint(new Name(role), blocks.get(role))
+                .ifPresent(part -> cells.add(new Section(spot.o(), spot.dy(), part))));
     return cells;
   }
 

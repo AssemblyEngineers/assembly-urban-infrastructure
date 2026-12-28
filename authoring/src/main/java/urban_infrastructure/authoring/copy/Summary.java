@@ -48,7 +48,7 @@ final class Summary {
     summary.steps(shape.reading().steps());
     notes.stream().distinct().forEach(summary.lines::add);
     summary.curved(shape);
-    summary.differing(shape, text.inDeck());
+    summary.differing(shape, text.inDeck(), compared);
     summary.others(shape);
     summary.aside(shape, compared);
     summary.unplaced(shape, compared);
@@ -319,8 +319,16 @@ final class Summary {
   }
 
   /// @param drawn the blocks of the deck that a section of the type draws as they are
-  private void differing(Shape shape, List<Position> drawn) {
+  private void differing(Shape shape, List<Position> drawn, BridgeComparison compared) {
     var covered = new java.util.HashSet<>(drawn);
+    if (shape.points().size() > 2) {
+      // A step role can draw a different block from the ordinary section at this place.
+      for (Cell cell : shape.reading().grid().all()) {
+        if (compared.same(cell)) {
+          covered.add(cell.where());
+        }
+      }
+    }
     List<Position> differing =
         shape.reading().differing().stream().filter(at -> !covered.contains(at)).toList();
     if (!differing.isEmpty()) {

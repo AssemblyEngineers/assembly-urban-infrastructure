@@ -60,6 +60,7 @@ final class SharedSolveTest {
           "BoxReader",
           "CopyStyle",
           "Deck",
+          "DeckPath",
           "DeckReader",
           "KindFinder",
           "Shape",

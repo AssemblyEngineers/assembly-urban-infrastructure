@@ -442,7 +442,7 @@ final class DeckReader {
   }
 
   /// Only a matching top slab in the section explains the double. A deck of doubles keeps them.
-  private static BlockState sectionState(Grid grid, Cell cell, BlockState usual) {
+  static BlockState sectionState(Grid grid, Cell cell, BlockState usual) {
     return usual.equals(asTop(grid, cell)) ? usual : cell.state();
   }
 

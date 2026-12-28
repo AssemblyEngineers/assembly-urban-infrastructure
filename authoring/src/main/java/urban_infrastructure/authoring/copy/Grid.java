@@ -51,6 +51,13 @@ final class Grid {
     return surface[station];
   }
 
+  /// Whether the deck steps down from this station to a neighbor.
+  boolean stepsDown(int station) {
+    int height = surface[station];
+    return station > 0 && surface[station - 1] < height
+        || station < length && surface[station + 1] < height;
+  }
+
   /// The block at a place, taken or not, or null.
   Cell get(int t, int o, int dy) {
     return all.get(new At(t, o, dy));

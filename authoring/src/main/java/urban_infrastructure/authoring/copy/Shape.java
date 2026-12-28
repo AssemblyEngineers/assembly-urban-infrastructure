@@ -69,11 +69,7 @@ record Shape(
   /// draws the joins itself. Keep the reading of a single grade as before.
   private static void takeJoins(Grid grid, Deck deck) {
     for (int station = 0; station <= grid.length(); station++) {
-      int height = grid.surface(station);
-      boolean higher =
-          station > 0 && grid.surface(station - 1) < height
-              || station < grid.length() && grid.surface(station + 1) < height;
-      if (!higher) {
+      if (!grid.stepsDown(station)) {
         continue;
       }
       for (var entry : deck.section().entrySet()) {

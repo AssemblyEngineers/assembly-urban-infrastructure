@@ -472,16 +472,23 @@ def humped_bridge(ae, site):
     assert learned.count("[") == 5, learned
     assert "braces: 0" in summary and "braces =" not in design, (summary, design)
     assert "finial" not in design, design
+    assert "curb_step" in kit, kit
+    assert "Blocks of the deck that are not" not in summary, summary
     assert deck_width(kit) == 7, kit
     accept(result)
 
     members = ("type = crest", 'kit = "kits/crest.aekit"')
     copied = draw(learned, *members)
     matched = sum(copied.get(at) == state for at, state in original.items())
-    assert matched * 100 >= 99 * len(original), (matched, len(original), summary)
-    assert draw(path, *members) == copied
+    assert matched == len(original), (matched, len(original), summary)
+    assert copied.keys() == original.keys()
+    assert f"draws {matched} of the {len(original)} blocks" in summary, summary
+    if learned != path:
+        assert draw(path, *members) == copied
     flat = draw(level, *members)
     assert all((72, 67, z) in flat for z in range(54, 117))
+    assert all(flat[69, 67, z]["block"] == "minecraft:polished_andesite_slab"
+               for z in range(54, 117))
 
 
 # Boxes that propose nothing, and the same box twice.

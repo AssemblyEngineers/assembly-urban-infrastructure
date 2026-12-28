@@ -135,13 +135,31 @@ class CopyFieldsTest {
   void aLineSteeperThanABridgeAllowsByItselfSaysWhatToWrite() {
     var site = ground();
     for (int x = 0; x <= 40; x++) {
+      int y = 8 + (13 * x + 20) / 40;
+      site.fill(box(x, y, -2, x, y, 2), "smooth_stone");
+    }
+    for (int x : new int[] {13, 26}) {
+      site.fill(box(x, 1, -1, x + 1, 7 + (13 * x + 20) / 40, 0), "stone_bricks");
+    }
+
+    says(site, "so a new bridge on it also writes max_grade = 13/40.");
+  }
+
+  @Test
+  void aStaircaseThatRoundsDownNeedsALevelStartBeforeItsClimb() {
+    var site = ground();
+    for (int x = 0; x <= 40; x++) {
       site.fill(box(x, 8 + x / 3, -2, x, 8 + x / 3, 2), "smooth_stone");
     }
     for (int x : new int[] {13, 26}) {
       site.fill(box(x, 1, -1, x + 1, 7 + x / 3, 0), "stone_bricks");
     }
 
-    says(site, "so a new bridge on it also writes max_grade = 13/40.");
+    // The end heights alone used to give 13/40. That grade steps at station 2,
+    // while the first step here is at station 3.
+    String summary = proposal(site).summary();
+    assertTrue(summary.contains("path = [[0, 8, 0], [1, 8, 0], [40, 21, 0]]"), summary);
+    assertTrue(summary.contains("so a new bridge on it also writes max_grade = 13/39."), summary);
   }
 
   @Test

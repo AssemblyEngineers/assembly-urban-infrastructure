@@ -183,7 +183,45 @@ final class BridgeProposal {
                   : spot.dy() == 0 && edge && !state.equals(middle) ? "curb" : "deck";
           cells.put(spot, roles.of(word, state));
         });
+    if (shape.points().size() > 2) {
+      stepRoles(cells);
+    }
     kit.section("deck_" + deck.width(), cells, deck.bay());
+  }
+
+  /// A curb can use a different block at the higher side of a step. Give it a step role only where
+  /// the same block occurs at every such place and the ordinary curb holds elsewhere. A level copy
+  /// then draws the ordinary curb at every station.
+  private void stepRoles(Map<Spot, String> cells) {
+    Grid grid = shape.reading().grid();
+    var steps = new TreeMap<String, BlockState>();
+    var inconsistent = new java.util.TreeSet<String>();
+    for (var entry : cells.entrySet()) {
+      Spot spot = entry.getKey();
+      String role = entry.getValue();
+      if (!role.startsWith("curb")) {
+        continue;
+      }
+      for (int station = 0; station <= grid.length(); station++) {
+        Cell cell = grid.get(station, spot.o(), spot.dy());
+        if (cell == null) {
+          inconsistent.add(role);
+        } else if (grid.stepsDown(station)) {
+          BlockState previous = steps.putIfAbsent(role, cell.state());
+          if (previous != null && !previous.equals(cell.state())) {
+            inconsistent.add(role);
+          }
+        } else if (!DeckReader.sectionState(grid, cell, deck.section().get(spot))
+            .equals(deck.section().get(spot))) {
+          inconsistent.add(role);
+        }
+      }
+    }
+    steps.forEach((role, state) -> {
+      if (!inconsistent.contains(role) && !roles.all().get(role).equals(Turned.written(state))) {
+        roles.of(role + "_step", state);
+      }
+    });
   }
 
   /// Adds to the crossheads what goes up into the deck at a support of a fixed spacing: the blocks
