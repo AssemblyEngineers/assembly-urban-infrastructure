@@ -8,6 +8,9 @@ import static urban_infrastructure.authoring.CulvertSite.DIRT;
 import static urban_infrastructure.authoring.CulvertSite.STONE;
 import static urban_infrastructure.authoring.CulvertSite.WATER;
 
+import earthworks.authoring.Formation;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -120,6 +123,96 @@ final class CulvertSolveTest {
     Solution solution = site.solved();
 
     assertTrue(solution.summary().contains("floor at Y 61 falling to Y 60"), solution.summary());
+  }
+
+  /// A channel 5 wide turns a corner while its bed falls twice, so that columns two steps apart
+  /// meet inside the bend. No cell of the barrel may have the rock of the bed beside it.
+  @Test
+  void theFaceOfAStepInsideABendIsLined() {
+    int apart = 0;
+    for (long first = 8; first <= 12; first++) {
+      for (long second = first + 1; second <= first + 4; second++) {
+        CulvertSite site = turning(first, second);
+        if (!(site.solve() instanceof Solution solution)) {
+          continue;
+        }
+        Solved solved = site.accept(solution);
+        site.build(solved);
+        Map<Position, Long> floors = floors(site, solved);
+        for (var floor : floors.entrySet()) {
+          Position column = floor.getKey();
+          for (Position beside : beside(column)) {
+            apart += floors.getOrDefault(beside, floor.getValue()) - floor.getValue() == 2 ? 1 : 0;
+          }
+          for (long y = floor.getValue() + 1; !isLining(site, at(column.x(), y, column.z())); y++) {
+            for (Position next : beside(at(column.x(), y, column.z()))) {
+              assertFalse(
+                  site.now(next).equals(STONE),
+                  "steps at " + first + " and " + second + " leave rock at " + next);
+            }
+          }
+        }
+      }
+    }
+    assertTrue(apart > 0, "no bend has two neighboring floors two steps apart");
+  }
+
+  private static CulvertSite turning(long first, long second) {
+    var site = new CulvertSite();
+    site.path(at(0, 63, 0), at(12, 63, 0), at(12, 63, 16));
+    for (long x = -20; x <= 14; x++) {
+      for (long z = -2; z <= 30; z++) {
+        if (z <= 2 || x >= 10) {
+          // How far along the path the nearest station is: 12 blocks of x, then those of z.
+          long along = x > 12 - z ? 12 + Math.max(z, 0) : Math.min(x, 12);
+          long bed = along < first ? 61 : along < second ? 60 : 59;
+          site.water.put(at(x, 0, z), new CulvertSite.Water(bed, bed + 2));
+        }
+      }
+    }
+    return site;
+  }
+
+  /// The y of the invert of each column of the barrel, by its x and z at y 0.
+  private static Map<Position, Long> floors(CulvertSite site, Solved solved) {
+    var floors = new HashMap<Position, Long>();
+    for (Position cell : CulvertSite.planned(solved).keySet()) {
+      Position over = at(cell.x(), cell.y() + 1, cell.z());
+      if (site.now(cell).block().equals("minecraft:polished_andesite") && !isLining(site, over)) {
+        floors.put(at(cell.x(), 0, cell.z()), cell.y());
+      }
+    }
+    return floors;
+  }
+
+  private static boolean isLining(CulvertSite site, Position cell) {
+    String block = site.now(cell).block();
+    return block.equals("minecraft:polished_andesite") || block.equals("minecraft:stone_bricks");
+  }
+
+  private static List<Position> beside(Position cell) {
+    return List.of(
+        at(cell.x() - 1, cell.y(), cell.z()),
+        at(cell.x() + 1, cell.y(), cell.z()),
+        at(cell.x(), cell.y(), cell.z() - 1),
+        at(cell.x(), cell.y(), cell.z() + 1));
+  }
+
+  @Test
+  void theLiningSealsUpToTheWaterAndNoHigher() {
+    Solution solution = CulvertSite.straight().solved();
+
+    var sealed = new HashSet<Position>();
+    for (var claim : Formation.decode(solution.others().getFirst().data()).claims()) {
+      for (long y = claim.fromY(); claim.sealing() && y <= claim.toY(); y++) {
+        sealed.add(at(claim.x(), y, claim.z()));
+      }
+    }
+
+    assertTrue(sealed.contains(at(5, 61, 0)), "the invert seals");
+    assertTrue(sealed.contains(at(5, 63, -2)), "a wall seals at the water's level");
+    assertTrue(sealed.contains(at(5, 63, 2)), "the other wall seals at the water's level");
+    assertTrue(sealed.stream().allMatch(cell -> cell.y() <= 63), "nothing seals over the water");
   }
 
   @Test
