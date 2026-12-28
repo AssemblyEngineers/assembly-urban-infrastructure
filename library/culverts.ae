@@ -1,0 +1,8 @@
+// The stock culvert type. A culvert names no kit of it: it takes the barrel's blocks from the
+// section "culvert" of its own kit, and its headwalls from a wall type.
+
+// Three blocks of clear space each way, wider and higher where the channel asks for more.
+culvert_type std_culvert {
+    clear_width = 3
+    clear_height = 3
+}

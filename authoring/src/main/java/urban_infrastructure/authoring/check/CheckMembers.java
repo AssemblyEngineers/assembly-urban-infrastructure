@@ -27,7 +27,8 @@ public record CheckMembers(
     List<Support> supports,
     Asked asked,
     Optional<Wall> wall,
-    Optional<CheckLock> lock) {
+    Optional<CheckLock> lock,
+    Optional<CheckCulvert> culvert) {
   /// Copies the lists.
   public CheckMembers {
     guides = List.copyOf(guides);
@@ -36,6 +37,7 @@ public record CheckMembers(
     Objects.requireNonNull(asked, "a check needs what is asked");
     Objects.requireNonNull(wall, "a check needs a wall or none");
     Objects.requireNonNull(lock, "a check needs a lock or none");
+    Objects.requireNonNull(culvert, "a check needs a culvert or none");
   }
 
   public CheckMembers(
@@ -44,13 +46,31 @@ public record CheckMembers(
       List<Support> supports,
       Asked asked,
       Optional<Wall> wall) {
-    this(guides, braces, supports, asked, wall, Optional.empty());
+    this(guides, braces, supports, asked, wall, Optional.empty(), Optional.empty());
   }
 
   /// What the check is told of a lock, which has none of the rest.
   public static CheckMembers of(CheckLock lock) {
     return new CheckMembers(
-        List.of(), List.of(), List.of(), Asked.DEFAULT, Optional.empty(), Optional.of(lock));
+        List.of(),
+        List.of(),
+        List.of(),
+        Asked.DEFAULT,
+        Optional.empty(),
+        Optional.of(lock),
+        Optional.empty());
+  }
+
+  /// What the check is told of a culvert, which has none of the rest.
+  public static CheckMembers of(CheckCulvert culvert) {
+    return new CheckMembers(
+        List.of(),
+        List.of(),
+        List.of(),
+        Asked.DEFAULT,
+        Optional.empty(),
+        Optional.empty(),
+        Optional.of(culvert));
   }
 
   /// The members of a structure that is no wall.

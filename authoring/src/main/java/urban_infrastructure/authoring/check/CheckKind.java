@@ -18,6 +18,8 @@ public enum CheckKind {
   STRUCTURE(List.of(CheckSupports.KEPT_SIZE), List.of()),
   /// A lined bore, held to its clear space, its cover and what may get into it.
   TUNNEL(List.of(), TunnelRows.ROWS),
+  /// A culvert, held to the clear space of its barrel and to the water that runs through it.
+  CULVERT(List.of(), CulvertRows.ROWS),
   /// A lock, whose own rows stand in place of the one that no water changes, one of them under its
   /// name.
   LOCK(List.of(), LockRows.ROWS);

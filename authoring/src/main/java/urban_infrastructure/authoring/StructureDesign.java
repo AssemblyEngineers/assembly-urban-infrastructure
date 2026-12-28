@@ -233,6 +233,12 @@ public abstract class StructureDesign {
     return List.of();
   }
 
+  /// The cells of water that stand where the structure lets water through. The record claims each
+  /// with the block that is in it, so the plan writes nothing there.
+  List<Position> keptWater() {
+    return List.of();
+  }
+
   /// Whether water may run through the structure's cells once it is built.
   boolean runsWater() {
     return false;

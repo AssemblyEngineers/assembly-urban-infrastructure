@@ -6,6 +6,7 @@ import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.extension.api.Name;
 import urban_infrastructure.Bridge;
+import urban_infrastructure.Culvert;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.Lock;
 import urban_infrastructure.Tunnel;
@@ -40,11 +41,17 @@ public final class Library implements Authoring {
             new Name("lock"),
             List.of(Lock.KIND),
             new StructureSolver(Lock.KIND, LockStructure::read)));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("culvert"),
+            List.of(Culvert.KIND),
+            new StructureSolver(Culvert.KIND, CulvertStructure::read)));
     BridgeTool.register(registry);
     WallTool.register(registry);
     TunnelTool.register(registry);
     FixturesTool.register(registry);
     LockTool.register(registry);
+    CulvertTool.register(registry);
     CopyStyle.register(registry);
   }
 }

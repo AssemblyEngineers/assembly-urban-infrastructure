@@ -73,4 +73,12 @@ public final class StructureFormation {
     formation.opening(x, z, fromY, toY);
     return this;
   }
+
+  /// Asks the earthwork to neither fill nor clear the cells `fromY` through `toY` of a column, each
+  /// of which the structure holds, as for a barrel that water already runs through. Water that is
+  /// in them stays.
+  StructureFormation keepOpen(int x, int z, int fromY, int toY) {
+    formation.keepOpen(x, z, fromY, toY);
+    return this;
+  }
 }

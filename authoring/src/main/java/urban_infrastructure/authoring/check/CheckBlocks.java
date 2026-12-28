@@ -246,11 +246,14 @@ final class CheckBlocks {
   }
 
   /// Whether a cell of a wall may stand where water is: one of its body as a column, and of a wall
-  /// that holds water also any other part that can be waterlogged, which then has to be.
+  /// that holds water also any other part that can be waterlogged, which then has to be. Each part
+  /// of a culvert may.
   private static boolean standsInWater(CheckCells cells, Position at, BlockState is) {
     return switch (cells.request().kind()) {
       case WALL -> cells.wall(at);
       case HOLDING_WALL -> cells.wall(at) || CheckWater.canHold(is);
+      // The lining and the headwalls take the cells of the bank that they need, water or not.
+      case CULVERT -> true;
       default -> false;
     };
   }

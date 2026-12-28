@@ -40,7 +40,7 @@ final class CulvertType {
                 .unit(BLOCKS)
                 .defaultValue(3)
                 .group(SHAPE),
-            2,
+            1,
             32));
     return ElementKind.dataOnly(new Name("culvert_type"), TypeMember.members(declarations))
         .withPresentation(
