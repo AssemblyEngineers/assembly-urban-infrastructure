@@ -2598,6 +2598,10 @@ place while it holds air or flowing water. Once the water has run, the next plan
 `ae check` lists no drift there, and `ae rollback` expects the water that it finds. A source block
 or any other block in such a cell is a change. A solid lock has no open waterway.
 
+A dam that already stands in a lake is the exception. Adding a spillway to it, or making its
+spillway wider, leaves water sources in the new opening, since the dam's solve gives its lake back
+there. The next solve and plan take them out.
+
 Where a weir or an open lock moves or is taken out, a water source that somebody set and that then
 hangs on nothing stays, as a block does. Flowing water that loses its support goes.
 
