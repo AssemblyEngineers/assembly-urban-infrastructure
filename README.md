@@ -1,31 +1,390 @@
 # Urban Infrastructure
 
-Urban Infrastructure is an Assembly Engine extension for the things a city needs that aren't
-buildings, such as bridges, tunnels, retaining walls and sewers. It builds on
-[Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks), which shapes the
-ground around them. A design can hold structure types today (`bridge_type`, `wall_type`,
-`tunnel_type`, `lock_type`, `culvert_type` and `weir_type`), and [the library](#the-library) has
-18 of them.
-The kinds of structure that build from them include the [`bridge`](#bridges), on piers, bents
-or a beam, on an arch, between trusses or hung from cables, the [`wall`](#walls), which holds a cut, closes around
-the end of a passage, stands free or, as a quay or a dam, [holds
-water](#walls-that-hold-water), the [`tunnel`](#tunnels), bored through rock or built as
-a covered box, and lined, and the [`conduit`](#conduits), a sewer, a service tunnel or a drain.
-The Engine part also holds [the members every kind of structure
-shares](#the-members-of-a-structure), and the authoring part [lays a type
-out](#laying-out-a-structure-type) for such a kind. The entry class of the authoring worker
-registers the solvers of these kinds, the tools that place them and the survey that [copies the
-style](#copy-style) of a built bridge, and [that of Studio](#in-studio) the items a builder
-draws and solves with.
+Urban Infrastructure is for the things a city needs that aren't buildings, in a Minecraft world.
+You write in a text file where a structure goes. [Assembly
+Engine](https://github.com/AssemblyEngineers/assembly-engine), which this is an extension of, works
+out its blocks from the ground that is there, shows you the plan, and changes the world only when
+you apply it. [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks) shapes the
+ground around the structures.
 
-A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
-blocks that stay clear over a road and over water across its full width. The Engine shows editors
-their range of 0 to 64 and does not enforce it, so a bridge's solver stops on a value outside it. 0
-asks for no room.
+There are eight kinds of structure. A [`bridge`](#bridges) stands on piers, bents or a beam, on an
+arch, between trusses or hangs from cables. A [`wall`](#walls) holds a cut, closes around the end of
+a passage, stands free or, as a quay or a dam, [holds water](#walls-that-hold-water). A
+[`tunnel`](#tunnels) is bored through rock or built as a covered box, and lined. A
+[`conduit`](#conduits) is a sewer, a service tunnel or a drain. A [`lock`](#locks) steps a canal
+down, a [`culvert`](#culverts) lets water through an embankment and a [`weir`](#weirs) lets water
+fall to a lower level. [`fixtures`](#fixtures) are things such as lamps, pylons and bollards set out
+again and again.
 
-[Structure types](docs/types.md) is the contract for the elements that say how a bridge, a wall, a
-tunnel or a conduit is made. [Saved formats](docs/formats.md) is the contract for the file a solver saves its answer
-in.
+A type says what a structure is made like, such as how far apart its piers stand. A kit says which
+blocks its parts are. [The library](#the-library) has 18 types and two kits, so you need neither of
+your own to start.
+
+* **Builders** start with [Your first bridge](#your-first-bridge) and read [Limits](#limits) before
+  planning something large. Then [write your own type](docs/your-own-type.md) or [copy the
+  style](#copy-style) of a bridge built by hand.
+* **Extension developers** can [build and check](#build-and-check) the component, [call its
+  API](#api-for-other-extensions) and read the two contracts, for [structure
+  types](docs/types.md) and for the [saved formats](docs/formats.md), the files a solver saves its
+  answer in.
+* **Maintainers** can run the [offline checks](#offline-checks) and the [live
+  gates](#live-gates).
+
+## Your first bridge
+
+This section takes you from nothing to a stone arch over a valley in your own world, then changes
+it, takes it out and rolls that back. `ae` is the Engine's command line program. The sync mod is what
+lets `ae` read and change a running server. A site is a folder of design files that describe one
+part of a world.
+
+You need:
+
+* a Minecraft 1.20.1 server on your own computer, with Fabric Loader 0.16.10 or newer
+* a world you can afford to break, such as a copy of your own
+* [Assembly Studio](https://github.com/AssemblyEngineers/assembly-studio), to accept what the solver
+  proposes. It has an app for Macs with Apple silicon. On other computers you run it from its source
+* a valley or a dry ditch with flat banks at the same height on both sides
+
+### Install ae and the sync mod
+
+Get `ae` and the sync mod from the Engine's release
+[`ae-0.5.0`](https://github.com/AssemblyEngineers/assembly-engine/releases/tag/ae-0.5.0). Its notes
+say how to install both. Then check `ae`.
+
+```sh
+ae --version
+```
+
+It prints `ae 0.5.0`. If your shell can't find `ae`, add the folder that the installer named to your
+`PATH`.
+
+Make a folder for this tutorial with a folder `jars` in it. Download `earthworks-0.1.8.jar` from the
+[Earthworks releases](https://github.com/AssemblyEngineers/assembly-earthworks/releases) and
+`urban_infrastructure.jar` from the [releases of this
+repository](https://github.com/AssemblyEngineers/assembly-urban-infrastructure/releases) into
+`jars`.
+
+Put the sync mod in the `mods` folder of your server. Before you start the server, make the file
+`config/assembly-sync.properties` in the server folder.
+
+```properties
+key = change-this-key
+backup_schedule = daily
+```
+
+Choose a key of your own from letters, digits, `-` and `_`. `backup_schedule` is your own note of
+when the world is backed up. The mod does not start without both lines. Start the server. Players
+need no mod.
+
+### Make a site
+
+Find your place first. In the game, press F3. `Block` shows the block your feet are in, so the
+ground under you is one lower in Y. This section uses a valley with its banks at Y 72, so you would
+stand at Y 73. The valley runs from X 14 to X 49, it is about 14 blocks deep, it may have water in
+the bottom, and the bridge crosses it along X at Z 16. Your place has other numbers. Change them
+everywhere as you go.
+
+Next to `jars`, make a folder for the site.
+
+```sh
+mkdir river_crossing
+cd river_crossing
+```
+
+Make the file `site.ae` in it.
+
+```text
+site river_crossing {
+  language = 1
+  uses = ["earthworks", "urban_infrastructure"]
+  dimension = "minecraft:overworld"
+  bounds = { min = [0, -64, 0] max = [63, 319, 31] }
+}
+```
+
+`bounds` is the box that the site may change. Keep it on whole chunks: make each X and Z of `min` a
+multiple of 16, and each X and Z of `max` one less than a multiple of 16. Run every command from
+this folder.
+
+### Add the components
+
+```sh
+ae component add \
+  --file ~/.local/share/assembly-engine/ae-0.5.0-*/packs/vanilla-1.20.1/vanilla-1.20.1.jar \
+  --file ../jars/earthworks-0.1.8.jar \
+  --file ../jars/urban_infrastructure.jar
+```
+
+It prints an `added:` line for `vanilla_1_20_1`, `earthworks` and `urban_infrastructure`, and writes
+`ae.lock`. The first of the three files came with `ae`.
+
+If it stops with `AE8006 unknown_requirement`, one of the three jars is missing from the command.
+
+### Fetch the world
+
+Make the file `servers.json` in the site folder.
+
+```json
+{
+  "sandbox": {
+    "port": 28741,
+    "key": "change-this-key",
+    "sandbox": true,
+    "sites": ["/full/path/to/river_crossing"]
+  }
+}
+```
+
+Use the key of your server, and for `sites` what `pwd` prints. `"sandbox": true` says that this is a
+world for trying things, so `ae apply` does not first ask what you looked at. The file holds your
+key, so don't share it.
+
+```sh
+ae info --servers servers.json --server sandbox
+ae fetch registry --servers servers.json --server sandbox
+ae fetch snapshot --servers servers.json --server sandbox --dimension minecraft:overworld \
+  --cx 0 --cz 0 --count-x 4 --count-z 2
+```
+
+`info` prints the game, mod and protocol versions and the dimensions. Each `fetch` prints `stored:`
+and the name of a file. The registry is the list of the server's blocks. The snapshot is a copy of
+the ground. `--cx` and `--cz` are the chunk of the site's lowest corner, which is its X and Z divided
+by 16 and rounded down. `--count-x` and `--count-z` are how many chunks wide the site is.
+
+If it stops with `ConnectException`, the server is not running or the port is wrong. If it stops with
+`unauthorized`, the two keys differ.
+
+The next commands name the two files by the first characters of their names. Keep them in two shell
+variables, with your own characters.
+
+```sh
+SNAPSHOT=3eb66e
+REGISTRY=be2130
+```
+
+### Draw the bridge and solve it
+
+Make the file `bridge.ae`.
+
+```text
+bridge river_bridge {
+  path = [[6, 72, 16], [57, 72, 16]]
+  width = 5
+  type = std_arch
+}
+
+earthwork banks {
+  areas = [
+    { box = { min = [0, 56, 8] max = [13, 88, 24] } },
+    { box = { min = [50, 56, 8] max = [63, 88, 24] } }
+  ]
+  fits = [river_bridge]
+}
+```
+
+`path` runs from one bank to the other, a few blocks onto each. Its Y is the Y of the ground on the
+banks. `width` is the width of the deck. `std_arch` is one of the built-in types. The `earthwork`
+shapes the ground where the bridge lands, because it `fits` the bridge. Its two boxes are the ends of
+the bridge and stop short of the valley.
+
+```sh
+ae solve --stale --snapshot $SNAPSHOT --registry $REGISTRY
+```
+
+```text
+solved: river_bridge, proposal in .ae/jobs/<job>/result.json
+solved: banks, proposal in .ae/jobs/<job>/result.json
+review set: accept or refuse these proposals together in a client
+```
+
+Give both `--snapshot` and `--registry`. Without them the command prints `nothing to solve`.
+
+If it stops with `The solve for banks cannot finish: stopped`, the output does not say why. Run the
+same command with `--json` before `solve` and look for `reason`.
+
+```sh
+ae --json solve --stale --snapshot $SNAPSHOT --registry $REGISTRY | grep -o '"reason":"[^"]*"'
+```
+
+`The slopes cannot meet here` most often means that the Y of the path is lower than the ground, or
+that a box of the earthwork reaches into water. `a support would stand in water`, or too few blocks
+`clear over water`, means that an end of the arch is too close to the water. Move the ends of the
+path back onto dry ground.
+
+A proposal changes nothing until someone accepts it, and `ae` can't accept one. Open the site folder
+in Studio. It asks you once to allow the module of this extension. Run `Solve everything out of date`
+from the command palette, press Solve, then press Accept in Review. Studio writes what the solver
+saved under `data/`.
+
+### Plan it and look
+
+```sh
+ae plan --snapshot $SNAPSHOT --registry $REGISTRY
+```
+
+It prints `planned: .ae/plans/p-<id>`. Nothing in the world has changed yet. To see the plan in 3D,
+use Plan in Studio. For the counts of the bridge, read its report.
+
+```sh
+cat .ae/plans/p-<id>/reports/urban_infrastructure.bridge.json
+```
+
+If it stops with `Planning is waiting for a solve`, the proposals were not accepted, or you changed
+the design or fetched the world again since. Solve and accept again.
+
+### Apply it
+
+```sh
+ae apply p-<id> --servers servers.json --server sandbox --dry-run
+ae apply p-<id> --servers servers.json --server sandbox
+```
+
+The first command checks that the plan still fits the world and changes nothing. It prints
+`dry run passed`. The second builds the bridge and prints `applied: receipts/r-000000000001`. The
+receipt records what was changed. Go and look.
+
+If it stops with `expectation_failed`, someone changed a block since the snapshot. Fetch the
+snapshot again, set `SNAPSHOT`, and solve, accept, plan and apply.
+
+### Change it
+
+Fetch the world again, since it has a bridge in it now, and set `SNAPSHOT` to the new name.
+
+```sh
+ae fetch snapshot --servers servers.json --server sandbox --dimension minecraft:overworld \
+  --cx 0 --cz 0 --count-x 4 --count-z 2
+```
+
+In `bridge.ae`, change `type = std_arch` to `type = std_truss`. Then solve, accept in Studio, plan
+and apply as before. The arch is replaced by a bridge between trusses. The plan may warn
+`AE5008 block_not_listed`: the earthwork left some blocks alone that it may not replace. The plan
+is still written.
+
+### Take it out
+
+Fetch the world again and set `SNAPSHOT`. First make a copy of the design and of what was saved,
+which you will need to roll back.
+
+```sh
+mkdir ../before
+cp -R data bridge.ae ../before/
+```
+
+In `bridge.ae`, add `remove = yes` to the bridge.
+
+```text
+  remove = yes
+```
+
+Solve, accept, plan and apply. The solve says how many blocks go back to what was there before.
+
+After that, fetch, solve, accept and plan once more. It writes nothing, and only then is it safe to
+delete the element. [Taking a structure out](#taking-a-structure-out) says what else to delete.
+Deleting it with its blocks still standing stops the next plan. Don't delete it yet if you go on to
+the next step.
+
+### Roll it back
+
+A rollback undoes one apply. Roll back the one that took the bridge out, and the bridge stands
+again. Use the number that the apply which took it out printed.
+
+```sh
+ae rollback r-000000000003 --servers servers.json --server sandbox
+```
+
+It prints `rolled back: receipts/r-000000000004`. Give the receipt as `r-` and its number, without
+`receipts/`.
+
+A rollback gives back blocks, not files. Put your copy back, so that the design says again what
+stands in the world.
+
+```sh
+cp -R ../before/. .
+```
+
+Without it the next solve stops, because it finds a bridge that the files say was taken out. With
+it, fetch, solve, accept and plan again: the plan says `AE5007 nothing_written`, so the files and the
+world agree. Instead of copies you can keep the site folder under version control, without
+`servers.json`.
+
+A rollback only takes back blocks that are still as the apply wrote them. In a sandbox one changed
+block stops all of it.
+
+## Limits
+
+What each kind can't do. Each group links the section that explains it.
+
+Lines, curves and grades, for [every structure along a line](#a-structures-line-and-stretch):
+
+* A path has 2 to 1,024 corners, all inside the site.
+* Corners are sharp unless you give them a `radius`.
+* A run climbs at most 1 block in 6, unless you raise `max_grade`.
+* Steeper than about 1 in 4, a deck can sit [several blocks off the even grade](#steps-of-a-climbing-line).
+
+[Bridges](#bridges):
+
+* A deck is an odd width from 1 to 33. The plain stone kit draws 5, 7 and 9.
+* No shipped bridge type paints road markings.
+* A road under the bridge has to be named in `crosses`. Anything else built under the deck stops it.
+* A suspension bridge needs 10 stations and an arch needs 6. Both look [heavy when short](#arch-truss-and-suspension-bridges).
+* [Some bends](#arch-truss-and-suspension-bridges) stop a type whose supports or hangers can't go round them.
+
+[Walls](#walls):
+
+* A wall adds no ground behind it. An earthwork does that.
+* A wall takes no `section` from a kit.
+* Its top can't step more than `max_step` blocks from one station to the next.
+* A [wall that holds water](#walls-that-hold-water) only sees walls that are built, so build the one it ties into first.
+
+[Tunnels](#tunnels):
+
+* A bored station needs `min_cover` of ground over it, except on the approach to a mouth.
+* A tunnel can't run where water or lava would get into it.
+* A tunnel passes under a road named in `crosses`, never through it.
+* Deep sand or gravel, steep fill slopes and steep [covered lines](#covered-tunnels) can stop the earthwork.
+
+[Conduits](#conduits):
+
+* A conduit places no water.
+* A tunnel and a conduit that meet are not joined.
+* A conduit that follows a road or other element is joined to nothing.
+* Moving or deleting built conduits that are joined can leave air behind or stop the others.
+* A type with guides, points, sections, braces or slots stops a conduit.
+
+[Locks](#locks):
+
+* The gates don't move. Working gates are for another extension to add.
+* A lock is straight. A bend stops it.
+* The ground has to hold the water on both sides and carry the chamber floor.
+
+[Culverts](#culverts):
+
+* A culvert is a short passage, and it carries no road itself. The earthwork does.
+* The bed may not rise along the flow, or drop more than one block at a time.
+* A road over it needs 2 blocks of ground between the culvert's roof and the ground under the road.
+* In a long embankment that already stands, the middle of the passage may stay dry.
+* An earthwork keeps one opening in each column, so culverts can't lie one over another.
+
+[Weirs](#weirs):
+
+* A weir has no gate and no moving part, so it can't stop the water.
+* A weir is straight. It can't follow the line of a road or bridge.
+* A dam it spills over has to be [level, straight and along x or z](#a-dams-spillway) where they cross.
+* Rolling back a plan [over running water](#open-waterways) can fail. Take the weir or lock out of the design instead.
+
+[Fixtures](#fixtures):
+
+* On a diagonal line, [parts face](#where-parts-stand) only one of two ways.
+* A part that would stand outside the site, or on too tight a bend, is left out without a stop.
+
+Kits and [Copy style](#copy-style):
+
+* A structure can't place a block that holds data, such as a sign, a barrel or a bed, so no kit has one.
+* Copy style reads bridges, walls and tunnels, and only a straight stretch along x or z.
+* It takes natural blocks such as stone, logs and leaves for ground, even when somebody built with them.
+* It can't recover signs, barrels, beds or track rails, or a tunnel's niches and side rooms.
+* It can't copy a deck wider than 33, a support longer than 64 or more than 64 braces.
+* It judges nothing about looks.
 
 ## The library
 
@@ -46,6 +405,9 @@ A structure that names no type has the default of its kind.
 
 A kind declares its default on its `type` member, so the
 solver [finds it without the site naming it](docs/types.md#the-structure-and-its-type).
+
+A design can also hold types of its own, as elements: `bridge_type`, `wall_type`, `tunnel_type`,
+`lock_type`, `culvert_type` and `weir_type`. A conduit uses a `tunnel_type`.
 
 The elements of a library share one set of names with the site's own, which is why the types begin
 with `std_`. A site element with the name of one of them is `AE2005` `duplicate_name`, reported at
@@ -232,6 +594,12 @@ Before using a runtime, the build checks its `.installed` record against the pin
 every listed jar's hash, the launcher's hash, the executables and the physics pack.
 
 ## API for other extensions
+
+The Engine part holds [the members every kind of structure shares](#the-members-of-a-structure),
+and the authoring part [lays a type out](#laying-out-a-structure-type) for a kind. The entry class of
+the authoring worker registers the solvers of the kinds of structure, the tools that place them and
+the survey that [copies the style](#copy-style) of a built bridge, and [that of
+Studio](#in-studio) the items a builder draws and solves with.
 
 A component that declares a kind of structure requires `urban_infrastructure` and calls these.
 The [test structure](#the-test-structure) has a solver of its own that calls them, and the
@@ -1539,6 +1907,11 @@ carries. It takes [the members of a structure](#the-members-of-a-structure) and 
 such as [a copy](#copy-a-type) of one. A wall or tunnel type stops the solve. No shipped type has
 markings, so no part of a bridge takes the `overlay` role. `kit` left out is the shipped plain
 stone.
+
+A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
+blocks that stay clear over a road and over water across its full width. The Engine shows editors
+their range of 0 to 64 and does not enforce it, so a bridge's solver stops on a value outside it. 0
+asks for no room.
 
 On its own path the bridge builds its deck from the kit's section that `section` names, or `deck_`
 and the width, so plain stone draws widths 5, 7 and 9. A section has to be as wide as `width` where
