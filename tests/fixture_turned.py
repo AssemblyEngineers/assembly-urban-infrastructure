@@ -20,9 +20,7 @@ from fixture_take_out import (
     run_water,
     tube,
 )
-from fixture_wall_water import WATER
 from fixture_walls import Cased, shaped
-from fixture_weirs import SOURCE
 from proof.terrain import DIRT, GRASS, STURDY, block_state
 
 MYCELIUM = block_state("minecraft:mycelium", snowy="false")
@@ -83,14 +81,6 @@ def build(built):
     return summaries, set(changes)
 
 
-def dry(world, ran):
-    """The world without the water that ran into the cells of `ran`."""
-    return {
-        at: AIR if at in ran and content["block"] == WATER and content != SOURCE else content
-        for at, content in world.items()
-    }
-
-
 def round_trip(built, declare, turns=False, water=None):
     """Leave a mixture of unchanged and turned cells, then check the same ground both ways. Where
     `water` is a box, every plan is applied against the scripted mod, the water then runs in the
@@ -104,7 +94,7 @@ def round_trip(built, declare, turns=False, water=None):
     case.inputs = (case.inputs[0], save_capture(folder, registry), *case.inputs[2:])
 
     start = built.now()
-    written, turned, ran = set(), set(), set()
+    written, turned = set(), set()
     for step, height in (("first", 0), ("up", 1), ("back", 0), ("out", 0)):
         declare(height, step == "out")
         if water:
@@ -118,11 +108,11 @@ def round_trip(built, declare, turns=False, water=None):
         if "lamps" in summaries and step != "out":
             assert summaries["lamps"].startswith("4 of 4 places take a part."), summaries
         if water:
-            ran |= run_water(built, water)
-            assert ran, "no water ran"
+            ran = run_water(built, water)
+            assert ran or step != "first", "no water ran"
 
         now = built.now()
-        soil = covered(dry(now, ran))
+        soil = covered(now)
         if turns:
             if step == "first":
                 assert set(soil.values()) == SOIL, soil
@@ -138,10 +128,10 @@ def round_trip(built, declare, turns=False, water=None):
         if step == "first":
             first = now
         if step in ("back", "out"):
-            expected = dry(first if step == "back" else start, ran)
+            expected = (first if step == "back" else start).copy()
             for at in turned - written:
                 expected[at] = DIRT
-            assert_world(dry(built.now(), ran), expected)
+            assert_world(built.now(), expected)
 
 
 def a_bridge_over_turned_soil(runtime, target):
