@@ -66,6 +66,33 @@ class CulvertSlantTest {
     assertTrue(stopped.size() * 10 <= slants.size(), String.join("\n", stopped));
   }
 
+  @Test
+  void aPathThatDoesNotRunAlongItsChannelStopsAtThePath() {
+    assertStopsAtPath("runs across stream", new Position(28, 63, 20), new Position(32, 63, 21));
+    assertStopsAtPath(
+        "leaves stream at X 33",
+        new Position(30, 63, 10),
+        new Position(34, 63, 20),
+        new Position(30, 63, 30));
+    assertStopsAtPath(
+        "turns back along stream at X 28, Z 30",
+        new Position(28, 63, 10),
+        new Position(28, 63, 30),
+        new Position(32, 63, 30),
+        new Position(32, 63, 20));
+  }
+
+  private static void assertStopsAtPath(String said, Position... path) {
+    var site = new CulvertSite();
+    site.path(path);
+    site.body(at(30, FIRST_Z), at(30, LAST_Z), 5, 63, 2);
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(stopped.summary().contains(said), stopped.summary());
+    assertEquals("path", stopped.stops().getFirst().subject().orElseThrow().member().text());
+  }
+
   /// The barrel lies in the channel and fills its width away from the two ends, and nothing is
   /// built in the channel's water, at Y 62 and 63.
   private static void assertInChannel(Slant slant, CulvertSite site, Solution solution) {
