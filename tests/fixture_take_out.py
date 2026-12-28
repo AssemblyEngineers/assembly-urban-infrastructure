@@ -519,7 +519,8 @@ def stopped_take_outs(name, runtime, target):
             apply_damage()
             built.declare(removed(spec.built), one)
             event = run(built.ae, built.site, "solve", "--stale", *built.case.inputs, expect=1)[-1]
-            print(f"{name}: a store that is {damage}: {event}"[:400])
+            found = {finding["name"] for finding in event["findings"]}
+            assert spec.element in found, (damage, event)
             for file in stores:
                 file.unlink(missing_ok=True)
             built.restore(saved)
@@ -569,68 +570,193 @@ def a_bridge_with_lamps_in_one_plan(runtime, target):
             assert "AE5009" not in built.deleted()
 
 
+# The canal of every lock here has its two channels, which the lock stands between.
+WATERS = ("head_water", "tail_water")
+
+
+def dig(built, fits):
+    """Declare the earthwork that digs the canal, fitted to what `fits` names."""
+    (built.site / "ground.ae").write_text(earthwork("grade", *built.area, fits=fits))
+    built.case.designs["grade"] = ("ground.ae", "solved")
+
+
+def dug_canal(runtime, site):
+    """A canal that is dug and filled, which a lock can then be put into."""
+    canal = fixture_locks.Canal(runtime, site)
+    area = ((0, -20, 0), (63, 12, 31))
+    built = Standing(canal.case, "grade", area, ())
+    built.declare(canal.waters(), ())
+    dig(built, list(WATERS))
+    built.settle()
+    return canal, built
+
+
+def locked(canal, start=24, members=(), name="step"):
+    """The canal's waters and a lock between them."""
+    lines = ("upper = head_water", "lower = tail_water")
+    waters = canal.waters(upper_end=start - 1)
+    return waters + fixture_locks.lock(name, canal.path(start), *lines, *members)
+
+
+def declare_lock(built, text, remove=False, name="step"):
+    if remove:
+        at = text.index(f"lock {name}")
+        text = text[:at] + removed(text[at:])
+    built.fits = (name, *WATERS)
+    built.text, built.elements = text, (name,)
+    built.case.write("design.ae", text, built.elements, STRUCTURE_FILES)
+    dig(built, list(built.fits))
+
+
 def a_lock_on_a_canal(runtime, target):
     """A lock is moved, given another kit and taken out, and the canal with its water is as it was
     before the lock."""
-    lines = ("upper = head_water", "lower = tail_water")
-
-    def canal_of(site):
-        canal = fixture_locks.Canal(runtime, site)
-        area = ((0, -20, 0), (63, 12, 31))
-        built = Standing(canal.case, "grade", area, ("step", "head_water", "tail_water"))
-        return canal, built
-
-    def design(canal, start=24, members=()):
-        waters = canal.waters(upper_end=start - 1)
-        return waters + fixture_locks.lock("step", canal.path(start), *lines, *members)
-
-    def declare(built, text, remove=False):
-        locks = ("step",)
-        if remove:
-            at = text.index("lock step")
-            text = text[:at] + removed(text[at:])
-        built.text, built.elements = text, locks
-        built.case.write("design.ae", text, locks, STRUCTURE_FILES)
-        fits = ["step", "head_water", "tail_water"]
-        (built.site / "ground.ae").write_text(earthwork("grade", *built.area, fits=fits))
-        built.case.designs["grade"] = ("ground.ae", "solved")
 
     def built_alone(start=24, members=()):
         with private_site(target) as site:
-            canal, built = canal_of(site)
-            declare(built, design(canal, start, members))
+            canal, built = dug_canal(runtime, site)
+            declare_lock(built, locked(canal, start, members))
             built.settle()
             return built.now()
 
     for gates in ((), ("gates = none",)):
         with private_site(target) as site:
-            canal, built = canal_of(site)
-            # The canal is dug and filled first, which the lock is then put into.
-            built.declare(canal.waters(), ())
-            fits = ["head_water", "tail_water"]
-            (built.site / "ground.ae").write_text(earthwork("grade", *built.area, fits=fits))
-            built.settle()
+            canal, built = dug_canal(runtime, site)
             start = built.now()
 
-            declare(built, design(canal, members=gates))
+            declare_lock(built, locked(canal, members=gates))
             built.settle()
             first = built.now()
             if not gates:
                 for moved, members in ((23, gates), (24, (fixture_locks.CONCRETE,))):
-                    declare(built, design(canal, moved, members))
+                    declare_lock(built, locked(canal, moved, members))
                     built.settle()
                     assert_world(built.now(), built_alone(moved, members))
-                    declare(built, design(canal))
+                    declare_lock(built, locked(canal))
                     built.settle()
                     assert_world(built.now(), first)
 
-            declare(built, design(canal, members=gates), remove=True)
+            declare_lock(built, locked(canal, members=gates), remove=True)
             summary = built.settle()["step"]
             assert " back to what was there before it." in summary, summary
             assert_world(built.now(), start)
-            declare(built, design(canal, members=gates))
+            declare_lock(built, locked(canal, members=gates))
             built.settle()
             assert_world(built.now(), first)
+
+
+def what_holds_up_a_lock(runtime, target):
+    """What the other kinds are checked for, on a lock: an edit without a solve, deleting it, a
+    block that somebody built in one of its cells, a damaged store and plans applied in part."""
+    with private_site(target) as site:
+        canal, built = dug_canal(runtime, site)
+        start = built.now()
+        text = locked(canal)
+        declare_lock(built, text)
+        built.settle()
+        first = built.now()
+
+        declare_lock(built, locked(canal, start=23))
+        event, codes, _ = built.compile(expect=1)
+        assert event["event"] == "refused" and "AE3005" in codes, event
+        declare_lock(built, text)
+        assert "AE5009" in built.deleted()
+        declare_lock(built, text)
+
+        taken = structural(first, start)
+        built.put({taken: BRICKS})
+        declare_lock(built, text, remove=True)
+        event = run(built.ae, built.site, "solve", "--stale", *built.case.inputs, expect=1)[-1]
+        (stop,) = event["result"]["report"]["stops"]
+        assert "captured minecraft:bricks" in stop["reason"], stop
+        built.put({taken: first[taken]})
+        declare_lock(built, text)
+        built.case.solve()
+
+        saved = built.saved()
+        stores = sorted(
+            file for file in (built.site / "data/stores").glob("*/step/**/*") if file.is_file()
+        )
+        assert stores, "no store"
+        others = {}
+        for damage, name in (("of another build", "step"), ("of another element", "neighbour")):
+            with private_site(target) as other:
+                elsewhere_canal, elsewhere = dug_canal(runtime, other)
+                moved = locked(elsewhere_canal, 23, name=name)
+                declare_lock(elsewhere, moved, name=name)
+                elsewhere.settle()
+                others[damage] = {
+                    built.site
+                    / str(file.relative_to(elsewhere.site)).replace(f"/{name}/", "/step/"): held
+                    for file, held in elsewhere.saved().items()
+                    if "stores" in file.parts and name in file.parts
+                }
+            assert set(others[damage]) == set(stores), (others[damage].keys(), stores)
+            assert all(others[damage][file] != saved[file] for file in stores)
+        damages = {
+            "missing": lambda: [file.unlink() for file in stores],
+            "cut short": lambda: [
+                file.write_bytes(file.read_bytes()[: file.stat().st_size // 2]) for file in stores
+            ],
+            "of another build": lambda: built.restore(others["of another build"]),
+            "of another element": lambda: built.restore(others["of another element"]),
+        }
+        for damage, apply_damage in damages.items():
+            apply_damage()
+            declare_lock(built, text, remove=True)
+            event = run(built.ae, built.site, "solve", "--stale", *built.case.inputs, expect=1)[-1]
+            assert "step" in {found["name"] for found in event["findings"]}, (damage, event)
+            for file in stores:
+                file.unlink(missing_ok=True)
+            built.restore(saved)
+
+        declare_lock(built, text, remove=True)
+        built.settle()
+        assert_world(built.now(), start)
+        assert "AE5009" not in built.deleted()
+
+        # A build that was applied in part is taken out.
+        declare_lock(built, text)
+        built.half()
+        declare_lock(built, text, remove=True)
+        built.settle()
+        assert_world(built.now(), start)
+
+        # A take-out that was applied in part is set back to `no`.
+        declare_lock(built, text)
+        built.settle()
+        declare_lock(built, text, remove=True)
+        built.half()
+        declare_lock(built, text)
+        built.settle()
+        assert_world(built.now(), first)
+
+
+def beside_a_lock(runtime, target):
+    """A block that somebody placed against a lock stays through its take-out. The earthwork that
+    dug the canal is out of the design first, since it stops at a block built in its Area."""
+    with private_site(target) as site:
+        canal, built = dug_canal(runtime, site)
+        start = built.now()
+        for file in (built.site / "data/solved").glob("grade.*"):
+            file.unlink()
+        for folder in (built.site / "data/stores").glob("*/grade"):
+            shutil.rmtree(folder)
+        del built.case.designs["grade"]
+        (built.site / "ground.ae").write_text("")
+
+        def declare(remove=False):
+            declare_lock(built, locked(canal), remove=remove)
+            del built.case.designs["grade"]
+            (built.site / "ground.ae").write_text("")
+
+        declare()
+        built.settle()
+        against = beside(built.now(), start, (0, 0, -1))
+        built.put({against: PLANKS})
+        declare(remove=True)
+        built.settle()
+        assert_world(built.now(), start | {against: PLANKS})
 
 
 # A tunnel type with a verge along each wall, which carries lamps.
@@ -893,6 +1019,8 @@ TAKE_OUT_CHECKS = (
     *(functools.partial(stopped_take_outs, name) for name in KINDS),
     a_bridge_with_lamps_in_one_plan,
     a_lock_on_a_canal,
+    what_holds_up_a_lock,
+    beside_a_lock,
     *(functools.partial(lamps_deleted_while_they_stand, host) for host in ("tube", "span")),
     *(functools.partial(a_carrier_taken_out_from_under_its_road, name) for name in CARRIERS),
 )
