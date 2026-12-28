@@ -1,8 +1,11 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.Refusal;
+import java.util.ArrayList;
 import java.util.List;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
+import urban_infrastructure.Solved;
 import urban_infrastructure.StructureMembers;
 
 /// The blocks of a weir that is the spillway of a dam.
@@ -117,6 +120,7 @@ final class WeirDamPlan {
     }
     requireFed();
     requirePool(thick - 1 + k);
+    requireClearLanding(k);
     laid.landing = k;
   }
 
@@ -233,6 +237,117 @@ final class WeirDamPlan {
                 + " dam's face, as wide as the weir.");
       }
     }
+  }
+
+  /// The landing is read from the pool's design, but the dam's footing stands on the ground of the
+  /// world. Where the pool is still to be dug, the courses past the foot or the ground held over
+  /// them can stand in the place of its water, even level with it, so the fall runs sideways.
+  private void requireClearLanding(long landing) {
+    TypeSpec.Wall wall = dam.type();
+    var pool = design.ends().lower().body();
+    if (pool.isEmpty() || wall.footing().isEmpty() || wall.footingOut() == 0) {
+      return;
+    }
+    var body = pool.get();
+    for (long v = 0; v < spillway.width(); v++) {
+      long foot = foot(v);
+      long floor = bearing(foot, v, dam.top() - wall.leastCourses());
+      boolean held = !dam.facesBack() || dam.crossing().right() != ahead;
+      for (long k = foot + 1; k <= foot + wall.footingOut(); k++) {
+        long base = bearing(k, v, floor);
+        if (base == NONE) {
+          continue;
+        }
+        long top = Math.min(dam.top(), base + wall.footingDeep());
+        Position toe = column(thick - 1 + k, v);
+        if (body.covers(toe) && (top >= lower || held && groundAtWater(toe))) {
+          throw blocked(body, toe);
+        }
+        if (k == foot + 1) {
+          requireClearJoin(body, landing, foot, v, top, held);
+        }
+      }
+    }
+    requireClearBuiltLanding(body, landing);
+  }
+
+  /// The first course joins every step of the batter above its bearing, even if the toe is past the
+  /// pool. Check the steps from the landing to the foot, including the ground held over them.
+  private void requireClearJoin(
+      WaterAt.Body pool, long landing, long foot, long v, long top, boolean held) {
+    for (long k = landing; k <= foot; k++) {
+      Position step = column(thick - 1 + k, v);
+      if (pool.covers(step) && (top >= lower || held && groundAtWater(step))) {
+        throw blocked(pool, step);
+      }
+    }
+  }
+
+  /// A dam already built can hide its own ground. Ask who built the blocks at the pool's surface
+  /// beyond the batter, where a footing of the existing dam still stands in the way.
+  private void requireClearBuiltLanding(WaterAt.Body pool, long landing) {
+    var occupied = new ArrayList<Position>();
+    for (long k = landing; k <= landing + dam.type().footingOut(); k++) {
+      for (long v = 0; v < spillway.width(); v++) {
+        Position column = column(thick - 1 + k, v);
+        if (pool.covers(column)) {
+          occupied.add(at(column, lower));
+        }
+      }
+    }
+    if (occupied.isEmpty()) {
+      return;
+    }
+    design
+        .problem()
+        .builders(occupied)
+        .forEach((cell, builder) -> {
+          if (builder.element().equals(dam.name())) {
+            throw blocked(pool, cell);
+          }
+        });
+  }
+
+  /// A block over the pool, such as one under a plant, need not be ground at the water level.
+  private boolean groundAtWater(Position column) {
+    return design.terrain().solid(at(column, lower));
+  }
+
+  private Refusal blocked(WaterAt.Body pool, Position column) {
+    return design.refuse(
+        StructureMembers.PATH.name(),
+        "The footing of "
+            + dam.name().text()
+            + " would keep water out of "
+            + pool.name().text()
+            + " at "
+            + StructureBlocks.told(at(column, lower))
+            + ". Dig the pool first, apply that plan, then solve the dam and its spillway.");
+  }
+
+  /// Along the straight crossing, the batter reaches as far as its last step above bearing, as in
+  /// [WallLayout]. The footing widens that step, or the face itself where the batter is absent.
+  private long foot(long v) {
+    long floor = dam.top() - dam.type().leastCourses();
+    long out = 0;
+    while (out < Solved.MAX_OFFSET && down.compareTo(Ratio.ZERO) > 0) {
+      long next = bearing(out + 1, v, floor);
+      if (next == NONE || height(out + 1, down) <= next) {
+        break;
+      }
+      out++;
+    }
+    return out;
+  }
+
+  /// The bearing under a column of the dam, no higher than one block under the ground it holds.
+  private long bearing(long k, long v, long floor) {
+    Position column = column(thick - 1 + k, v);
+    var ground = design.terrain();
+    long surface = ground.surface(column.x(), column.z());
+    return ground
+        .bearing(column.x(), column.z(), dam.type().bearing(), Math.min(floor, surface - 1))
+        .orElse(NONE);
   }
 
   /// Whether the dam fills a cell once it is built.

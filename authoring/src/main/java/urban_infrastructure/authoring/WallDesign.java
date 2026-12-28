@@ -73,10 +73,7 @@ record WallDesign(
             ? structure.choice(Wall.HOLDS.name()) == 1
             : wall.holdsWater();
     OptionalLong waterLevel = waterLevel(structure, line, type, holds);
-    boolean faces =
-        structure.has(Wall.FACES.name())
-            ? structure.choice(Wall.FACES.name()) == 1
-            : wall.facesBack();
+    boolean faces = facesBack(structure, wall);
 
     boolean carries = structure.has(StructureMembers.CARRIES.name());
     TypeDeck deck =
@@ -117,6 +114,13 @@ record WallDesign(
         waterLevel,
         declared(problem.bounds(), line, type.spec(), choices),
         world);
+  }
+
+  /// A wall's own choice of face takes precedence over the choice in its type.
+  static boolean facesBack(Element structure, TypeSpec.Wall wall) {
+    return structure.has(Wall.FACES.name())
+        ? structure.choice(Wall.FACES.name()) == 1
+        : wall.facesBack();
   }
 
   /// Whether the top is set from the line and does not follow the ground, as under what the wall

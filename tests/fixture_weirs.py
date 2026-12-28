@@ -16,7 +16,7 @@ from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_tunnels import block
 from fixture_wall_gate import answers, solve_by_name
-from fixture_wall_water import CUTS, WATER, Wet, applied, water_of
+from fixture_wall_water import CUTS, WATER, Wet, applied, grade, water_body, water_of
 from fixture_walls import differences, shaped
 from gate_cases import CASES
 from gate_engine import Plan, planned_elements
@@ -938,7 +938,146 @@ def same_waterway(dry, wet, kind):
     )
 
 
+def a_spillway_over_a_dug_pool(runtime, target):
+    """A footing at or above the lower water would take the place of the pool at the landing.
+    Digging the pool first leaves the footing below its water. A deep valley needs no such step.
+    """
+    def ground(x, z):
+        return min(6, max(0, abs(x - 32) - 5, 13 - z))
+
+    design = """wall dam {
+  path = [[11, 6, 32], [53, 6, 32]]
+  type = std_dam
+  water_level = 4
+}
+weir spill {
+  path = [[32, 4, 26], [32, -4, 38]]
+  dam = dam
+  upper = lake
+  lower = pool
+  clear_width = 5
+}
+"""
+    area = ((9, -19, 3), (55, 26, 43))
+    lake = water_body("lake", [(20, 7), (44, 7), (44, 28), (20, 28)], 4, 4)
+    fits = grade(area, ("dam", "spill", "lake", "pool")) + lake
+
+    def pool(level):
+        return water_body("pool", [(26, 35), (38, 35), (38, 40), (26, 40)], level, 3)
+
+    def settle(case, level):
+        case.solve()
+        applied(case, CUTS)
+        ran = flooded(case.now(), area)
+        leaks = outside(ran, ((30, level + 1, 29), (34, 4, 38)))
+        assert ran and not leaks, (level, leaks[:5])
+        case.solve()
+        assert not case.planned(CUTS)
+
+    capture, box = shaped((4, 4), ground)
+    for level in (0, -2, -1):
+        with private_site(target) as site:
+            case = Wet(runtime / "ae", site, capture, box)
+            case.write("dam.ae", design, ("dam", "spill"))
+            case.write("grade.ae", fits + pool(level), ("grade",), "solved")
+            reason = case.stopped()
+            assert "footing of dam" in reason and "Dig the pool first" in reason, (level, reason)
+
+            (site / "dam.ae").unlink()
+            first = grade(area, ("pool",)) + pool(level)
+            case.write("grade.ae", first, ("grade",), "solved")
+            case.solve()
+            applied(case, CUTS)
+            case.write("dam.ae", design, ("dam", "spill"))
+            case.write("grade.ae", fits + pool(level), ("grade",), "solved")
+            settle(case, level)
+            if level == 0:
+                case.write("grade.ae", fits + pool(-2), ("grade",), "solved")
+                reason = case.stopped()
+                assert "footing of dam" in reason and "Dig the pool first" in reason, reason
+
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, capture, box)
+        case.write("dam.ae", design.split("weir spill")[0], ("dam",))
+        case.solve()
+        applied(case, CUTS)
+        assert case.now()[30, 0, 37] == block("cobblestone")
+        case.write("dam.ae", design, ("dam", "spill"))
+        case.write("grade.ae", fits + pool(0), ("grade",), "solved")
+        reason = case.stopped()
+        assert "footing of dam" in reason and "Dig the pool first" in reason, reason
+
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, capture, box)
+        # The footing ends beyond the pool, but raises the last step of the batter into it.
+        higher = design.replace(", 6, 32]", ", 8, 32]").replace("water_level = 4", "water_level = 5")
+        higher = higher.replace("[32, 4, 26], [32, -4, 38]", "[32, 5, 26], [32, -4, 37]")
+        case.write("dam.ae", higher, ("dam", "spill"))
+        earth = fits.replace("level = 4", "level = 5") + pool(0).replace(", 40]", ", 37]")
+        case.write("grade.ae", earth, ("grade",), "solved")
+        reason = case.stopped()
+        assert "footing of dam" in reason and "Dig the pool first" in reason, reason
+
+    # Deeper bearing puts the last step past the pool. The join raises all the way back to it.
+    def deep_soil(land):
+        land.fill((26, 38), (-4, -3), (35, 40), block("dirt"))
+
+    deeper, _ = shaped((4, 4), ground, deep_soil)
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, deeper, box)
+        thick = """wall_type wide_foot {
+  part = wall
+  thick = 4
+  batter = 1/2
+  batter_back = 1/8
+  top = line
+  coping = coping
+  footing = footing
+  footing_out = 1
+  footing_deep = 5
+  holds = water
+}
+"""
+        case.write("dam.ae", thick + higher.replace("std_dam", "wide_foot"), ("dam", "spill"))
+        case.write("grade.ae", earth, ("grade",), "solved")
+        reason = case.stopped()
+        assert "footing of dam" in reason and "[30, 0, 37]" in reason, reason
+
+    # On a front toe with faces = back the ground is held at the footing, not the surface.
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, capture, box)
+        thin = """wall_type low_toe {
+  part = wall
+  thick = 4
+  batter = 1/2
+  batter_back = 1/8
+  top = line
+  coping = coping
+  footing = footing
+  footing_out = 1
+  footing_deep = 1
+  holds = water
+}
+"""
+        wall = design.replace("type = std_dam", "type = low_toe\n  faces = back")
+        case.write("dam.ae", thin + wall, ("dam", "spill"))
+        case.write("grade.ae", fits + pool(0), ("grade",), "solved")
+        # The upstream retaining face has its own ground requirements. Check the spillway alone.
+        solve_by_name(case.ae, site, case.inputs, {"spill": ("urban_infrastructure", "weir")})
+
+    def deep(x, z):
+        return -3 if abs(x - 32) <= 6 and 35 <= z <= 40 else ground(x, z)
+
+    capture, box = shaped((4, 4), deep)
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, capture, box)
+        case.write("dam.ae", design, ("dam", "spill"))
+        case.write("grade.ae", fits + pool(0), ("grade",), "solved")
+        settle(case, 0)
+
+
 WEIR_CHECKS = (
+    a_spillway_over_a_dug_pool,
     a_waterway_given_back,
     the_gate_case_of_a_weir,
     the_gate_case_of_a_canal,

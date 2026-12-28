@@ -22,13 +22,15 @@ import urban_infrastructure.Weir;
 /// @param type its type
 /// @param top the y of its highest block at the opening, its coping not counted
 /// @param level the y of the highest water it holds
+/// @param facesBack whether the wall holds ground at its back
 record WeirDam(
     Name name,
     Spillway spillway,
     Spillway.Crossing crossing,
     TypeSpec.Wall type,
     long top,
-    long level) {
+    long level,
+    boolean facesBack) {
   private static final Name WALL_TYPE = new Name("wall_type");
 
   private static final Name RADIUS = StructureMembers.RADIUS.name();
@@ -102,7 +104,13 @@ record WeirDam(
             : path.stream().mapToLong(Position::y).min().orElseThrow() + height.getAsLong();
     var read =
         new WeirDam(
-            name, spillway, crossing, type, crossing.start().y() + height.getAsLong(), level);
+            name,
+            spillway,
+            crossing,
+            type,
+            crossing.start().y() + height.getAsLong(),
+            level,
+            WallDesign.facesBack(dam, type));
     Spillway.crowded(Spillway.of(problem, name))
         .ifPresent(why -> {
           throw refuse(problem, why);
