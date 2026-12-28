@@ -470,7 +470,8 @@ final class TunnelRowsTest {
   @Test
   void aColumnThatAsksForNothingStillHasItsClearSpaceLookedAt() {
     TunnelRowsTest thin = tunnel().ground(17).cover(17);
-    thin.covered.put(at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 13, 10, 12, List.of(), false, false));
+    thin.covered.put(
+        at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 13, 10, 12, List.of(), false, false));
     assertFalse(failed(thin.check()).containsKey("opening_kept"));
 
     TunnelRowsTest built = tunnel().ground(17).cover(17);

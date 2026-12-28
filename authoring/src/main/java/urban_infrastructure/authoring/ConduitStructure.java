@@ -546,8 +546,9 @@ final class ConduitStructure extends StructureDesign {
     var taken = new ArrayList<SolvedCell>();
     for (Position at : empty) {
       var there = context.captured(at);
-      boolean air = there.filter(ConduitStructure::air).isPresent()
-          && context.block(at).filter(ConduitStructure::air).isPresent();
+      boolean air =
+          there.filter(ConduitStructure::air).isPresent()
+              && context.block(at).filter(ConduitStructure::air).isPresent();
       if (air || shared.contains(at)) {
         taken.add(new SolvedCell(at, there.orElseThrow(), null));
       }
@@ -555,8 +556,8 @@ final class ConduitStructure extends StructureDesign {
     return taken;
   }
 
-  /// The passage has to stay empty even where it was air before the conduit came. The earthwork
-  /// can fill that air, so the record holds it too.
+  /// The passage has to stay empty even where it was air before the conduit came. The earthwork can
+  /// fill that air, so the record holds it too.
   @Override
   List<Position> heldEmpty() {
     return List.copyOf(empty);

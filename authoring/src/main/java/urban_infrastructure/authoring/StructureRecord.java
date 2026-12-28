@@ -1407,8 +1407,7 @@ final class StructureRecord {
   /// [#claim], with the first blocks that a structure tells where its record does not hold them.
   ///
   /// @param told gives the first block to name at each cell, from what the record would name
-  void claim(
-      Formation.Builder formation, Optional<UnaryOperator<Map<Position, BlockState>>> told) {
+  void claim(Formation.Builder formation, Optional<UnaryOperator<Map<Position, BlockState>>> told) {
     felledUnder.removeAll(sharedWithHost());
     if (followed.isEmpty() && felledUnder.isEmpty() && told.isEmpty()) {
       history.addClaimsTo(formation);

@@ -134,8 +134,8 @@ record ConduitDesign(
         .at(new StopSubject(conduit.name(), member));
   }
 
-  /// The other conduits of the site that have a path of their own, in the order of their names.
-  /// One that the design takes out is not among them, so what joined it closes there.
+  /// The other conduits of the site that have a path of their own, in the order of their names. One
+  /// that the design takes out is not among them, so what joined it closes there.
   ///
   /// @param own the line of the solve's target, which a stop is shown at
   /// @throws Refusal naming the first of them that cannot be read

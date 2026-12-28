@@ -70,8 +70,7 @@ final class ConduitLeft {
     var spans = new TreeMap<Position, long[]>(ConduitShape.ORDER);
     for (Position at : own) {
       long[] span =
-          spans.computeIfAbsent(
-              new Position(at.x(), 0, at.z()), _ -> new long[] {at.y(), at.y()});
+          spans.computeIfAbsent(new Position(at.x(), 0, at.z()), _ -> new long[] {at.y(), at.y()});
       span[0] = Math.min(span[0], at.y());
       span[1] = Math.max(span[1], at.y());
     }
