@@ -137,13 +137,14 @@ level with the lower curb, stays. Over a step of more blocks, the joining cells 
 change too. A role under the surface, such as a fascia, changes in the same columns, since the deck
 it is part of is the one over it.
 
-On a bend, two stations can put their deck surfaces in the same column. If the lower surface
-stands directly under the higher one on the same pass, the higher block takes its step role
+If the bridge's path turns anywhere in plan, the solver also checks for steps within a column
+along the whole bridge, including its straight stretches. Where two stations of the same pass
+put their surfaces one block apart in the same column, the higher block takes its step role
 even when the columns beside it are level with it. The lower block keeps its own state unless
 it too is at a step. A second row that the section draws under the surface is no such step.
 
 * It is decided for each column, not for each station. In a bend one station has several columns at
-  the outer edge, and only those beside the lower level change.
+  the outer edge. Each takes the step block where a lower surface lies beside it or directly below.
 * The step block is laid as the kit writes it. It is not turned to the line, so give it a block that
   looks the same every way, such as a full block.
 * It is a block of the deck's edge like the one it replaces, to the check and to everything that

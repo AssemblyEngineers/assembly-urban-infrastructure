@@ -358,10 +358,15 @@ final class StepBlocksTest {
       Position lower = new Position(upper.x(), upper.y() - 1, upper.z());
       assertTrue(plain.is(upper, CURBS.get(name), "top"), upper.toString());
       assertTrue(stepped.is(lower, CURBS.get(name), "top"), lower.toString());
-      assertEquals(STEPS.get(name), stepped.cells.get(upper).state().block(), upper.toString());
-      if (name.equals("modern_concrete")) {
-        assertTrue(stepped.is(upper, STEPS.get(name), "double"), upper.toString());
-      }
+      assertStep(stepped, upper, name);
+    }
+  }
+
+  /// The modern concrete curb and its step share a block ID. Only the step is double.
+  private static void assertStep(Built stepped, Position upper, String name) {
+    assertEquals(STEPS.get(name), stepped.cells.get(upper).state().block(), upper.toString());
+    if (name.equals("modern_concrete")) {
+      assertTrue(stepped.is(upper, STEPS.get(name), "double"), upper.toString());
     }
   }
 
@@ -381,7 +386,7 @@ final class StepBlocksTest {
             .toList();
     assertFalse(shared.isEmpty());
     for (Position upper : shared) {
-      assertEquals(STEPS.get(name), stepped.cells.get(upper).state().block(), upper.toString());
+      assertStep(stepped, upper, name);
     }
     // Both courses are top slabs on the level stretch after the first rise.
     assertTrue(twoRows.is(at(8, 101, 2), CURBS.get(name), "top"));
