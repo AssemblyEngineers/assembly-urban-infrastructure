@@ -23,6 +23,7 @@ import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.engine.plan.lower.EngineLowering;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleName;
 import org.assemblyengine.extension.api.Scope;
@@ -262,6 +263,134 @@ final class CarriedSlantTest {
     assertNotEquals(unclaimed.solved().data(), claimed.solved().data());
   }
 
+  /// The arch reaches the curb of the return beside it. The road is known from the line alone, and
+  /// the same stop must name it once the road stands.
+  @Test
+  void anArchKeepsClearOfTheLowerReturnOfItsRoad() {
+    var line =
+        List.of(
+            new Position(2, 64, 8),
+            new Position(118, 64, 8),
+            new Position(118, 64, 52),
+            new Position(102, 64, 52),
+            new Position(83, 61, 52),
+            new Position(50, 61, 52),
+            new Position(50, 61, 14),
+            new Position(2, 61, 14));
+    var site =
+        new Carried("std_arch", line, 5, (x, z) -> z >= 11 ? 60 : x < 7 || x > 86 ? 63 : 50, GRAY);
+    site.site.bridge.put("from", 1L);
+    site.site.bridge.put("to", 88L);
+
+    var first = assertInstanceOf(Stopped.class, site.site.solve());
+    site.road.forEach(site::put);
+    var built = assertInstanceOf(Stopped.class, site.site.solve());
+
+    assertEquals(first.summary(), built.summary());
+    assertTrue(first.summary().contains("station "), first.summary());
+    assertTrue(first.summary().contains("road"), first.summary());
+    Position place = first.stops().getFirst().box().min();
+    assertEquals(12, place.z());
+    assertTrue(first.summary().contains(BridgeCheck.told(place)), first.summary());
+    assertEquals("carries", first.stops().getFirst().subject().orElseThrow().member().text());
+  }
+
+  /// The lower pass through the same columns has its own height, even where the earlier pass owns
+  /// the column. The pier wanted at the crossing must move or be left out.
+  @Test
+  void piersKeepClearOfTheRoadPassingUnderItself() {
+    var line =
+        List.of(
+            new Position(0, 64, 0),
+            new Position(108, 64, 0),
+            new Position(108, 64, 68),
+            new Position(44, 54, 68),
+            new Position(44, 54, -12));
+    var site = new Carried("std_piers", line, 5, (x, z) -> BED, GRAY);
+    site.site.bridge.put("to", 80L);
+
+    Solution first = site.solved();
+    site.build(first);
+
+    assertSameAnswer(first, site.solved());
+    assertTrue(
+        site.site.changes().keySet().stream()
+            .filter(at -> !site.road.containsKey(at))
+            .noneMatch(at -> Math.abs(at.x() - 44) <= 2 && at.y() >= 54 && at.y() <= 58));
+  }
+
+  /// A climb straight into the bridge meets its abutment at the end of the stretch.
+  @Test
+  void anApproachCanClimbStraightToTheBridge() {
+    var site = new Carried("std_piers", new Position(0, 62, 0), new Position(96, 68, 0), 5, BED, 1);
+    site.site.bridge.put("from", 24L);
+    site.site.bridge.put("to", 80L);
+
+    Solution first = site.solved();
+    site.build(first);
+
+    assertSameAnswer(first, site.solved());
+  }
+
+  /// A corner near either end of the bridge belongs to the approach even where the inside edge of
+  /// the bend and the abutment stand in the same column.
+  @ParameterizedTest
+  @CsvSource({"2, false", "3, false", "4, false", "2, true", "3, true", "4, true"})
+  void theApproachCanTurnOnAClimb(int distance, boolean reverse) {
+    var line = List.of(new Position(0, 59, 30), new Position(0, 64, 0), new Position(80, 64, 0));
+    var site = approach("std_piers", line, List.of(0L), reverse, 80 - distance);
+
+    Solution first = site.solved();
+    site.road.forEach(site::put);
+
+    assertSameAnswer(first, site.solved());
+  }
+
+  /// The road leaves the deck behind and returns underneath. Rounding both corners of the approach
+  /// puts the crossing in adjacent runs, which alone would lose the lower pass.
+  @ParameterizedTest
+  @CsvSource({"0, false", "0, true", "10, false", "10, true"})
+  void aHairpinReturnsBelowTheBridge(long radius, boolean reverse) {
+    var line =
+        List.of(
+            new Position(44, 61, 60),
+            new Position(44, 61, 0),
+            new Position(0, 61, 0),
+            new Position(0, 64, 24),
+            new Position(84, 64, 24));
+    var site = approach("std_piers", line, List.of(0L, radius, radius), reverse, 81);
+
+    assertStopsAt(site, "2 blocks clear over road");
+    site.road.forEach(site::put);
+    assertStopsAt(site, "2 blocks clear over road");
+  }
+
+  /// The band of the lower leg still touches the upper deck. Only the first five stations beyond
+  /// the stretch are approach, so the arch cannot take the curb of the lower leg.
+  @ParameterizedTest
+  @CsvSource({"false", "true"})
+  void aTurnThatNeverLeavesTheDeckStillHasAnEndToItsApproach(boolean reverse) {
+    var line =
+        List.of(
+            new Position(84, 63, 5),
+            new Position(0, 63, 5),
+            new Position(0, 64, 0),
+            new Position(84, 64, 0));
+    var site = approach("std_arch", line, List.of(0L, 0L), reverse, 83);
+
+    assertStopsAt(site, "blocks of road at [3, 63, 3]");
+  }
+
+  /// Carry the last part of the route, or the first part of the same route in reverse.
+  private static Carried approach(
+      String type, List<Position> line, List<Long> radii, boolean reverse, int length) {
+    var site = new Carried(type, reverse ? line.reversed() : line, radii);
+    int end = StructureLine.read(site.site.problem()).stations().size() - 1;
+    site.site.bridge.put("from", reverse ? 0L : (long) end - length);
+    site.site.bridge.put("to", reverse ? (long) length : (long) end);
+    return site;
+  }
+
   @ParameterizedTest
   @CsvSource({"3, 74", "0, 68", "8, 71"})
   void aBuiltBridgeMovesToAnotherStretchOfItsRoad(long first, long last) {
@@ -299,8 +428,23 @@ final class CarriedSlantTest {
 
     Carried(
         String type, List<Position> line, long width, LongBinaryOperator ground, String surface) {
+      this(type, line, width, ground, surface, Collections.nCopies(line.size() - 2, 0L));
+    }
+
+    Carried(String type, List<Position> line, List<Long> radii) {
+      this(type, line, 5, (x, z) -> BED, GRAY, radii);
+    }
+
+    Carried(
+        String type,
+        List<Position> line,
+        long width,
+        LongBinaryOperator ground,
+        String surface,
+        List<Long> radii) {
       site = BridgeSite.straight(type, 40);
       site.road.put("line", line);
+      site.road.put("radius", radii);
       site.road.put("width", width);
       site.bridge.remove("path");
       site.bridge.remove("width");
@@ -308,7 +452,14 @@ final class CarriedSlantTest {
       site.bounds = new Box(new Position(-128, 0, -128), new Position(191, 127, 191));
       site.engine = forms -> EngineLowering.lower(EngineSite.BOX, forms);
       site.ground = ground;
-      lay(line, width, surface);
+      if (line.stream().anyMatch(at -> at.y() != line.getFirst().y())) {
+        site.bridge.put("max_grade", new Rational(1, 5));
+        // A walked sweep has one height. Give a climbing road the deck of each pass instead.
+        var carried = StructureLine.read(site.problem());
+        CarriedDeck.whole(carried, width).forEach(at -> road.put(at, surface));
+      } else {
+        lay(line, width, surface);
+      }
       claim(Formation.Holding.HELD);
     }
 

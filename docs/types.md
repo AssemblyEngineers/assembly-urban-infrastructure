@@ -333,6 +333,11 @@ its lowest block stands on ground that a `ground` support would take. `down` bel
 is required there. A leg that ends in the air keeps `clear_over_water` over water, as it keeps
 `clear_over_road` over a road. One that reaches into the water stands in it.
 
+For a bridge this includes the lower deck of its own road where it comes back under or beside
+the bridge. A support keeps clear of that deck as it does of a road in `crosses`. The approach
+at either end stops at the first band that no longer touches the deck, or after one deck width
+of stations, whichever comes first.
+
 The top of a support, which has a rise when `rise` or `share_rise` is not 0:
 
 * With neither `to` nor a rise, its highest block is directly under the soffit. With a cap, that

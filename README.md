@@ -912,6 +912,12 @@ corners that lie on stations is also laid by itself, so beside a sharp corner a 
 heights of both legs. A host does not lay the footprint: it lays its deck, which has one block in
 each of these columns. `Host.surface` gives the footprint and `Host.deck` the deck.
 
+A bridge also keeps `clear_over_road` over a lower return of the road it carries and keeps its
+supports out of that roadway. Leave the carried road out of `crosses`. At each end the approach
+lasts as long as each station's band touches the carried deck, up to one deck width of stations.
+The first station that touches none ends the approach, even where the road comes back under the
+bridge farther on.
+
 A bridge can also name a tunnel in `crosses`. It reads the blocks the tunnel sets and clears from
 its solved file, as if the tunnel stood already. The bridge places its supports clear of the tunnel
 and asks for no clear height above it. A tunnel that carries a road still counts as a tunnel here.

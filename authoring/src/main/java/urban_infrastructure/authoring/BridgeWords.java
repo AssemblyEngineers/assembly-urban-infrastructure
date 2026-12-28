@@ -42,6 +42,9 @@ final class BridgeWords {
           built(design, stopping)
               .or(() -> tooLow(stopping))
               .orElseGet(() -> why(design, rejection.reason(), rejection.crossed()));
+      if (rejection.crossed().filter(design::carries).isPresent()) {
+        cause += " at " + BridgeCheck.told(rejection.box().min());
+      }
       String span =
           rejection.reason().equals("max_span") && widest.isPresent()
               ? ": one span would be " + widest.getAsLong() + " stations"

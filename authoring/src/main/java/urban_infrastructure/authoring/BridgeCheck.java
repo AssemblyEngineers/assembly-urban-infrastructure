@@ -208,8 +208,8 @@ final class BridgeCheck {
     }
   }
 
-  /// Refuses an abutment in a roadway that `crosses` names, or in the clear height over it. The
-  /// check would refuse its cells without saying what they are of.
+  /// Refuses an abutment in a roadway below, or in the clear height over it. The check would refuse
+  /// its cells without saying what they are of.
   ///
   /// @throws Refusal at the first such cell in order of x, then z, then y
   static void requireAbutmentsOffRoads(BridgeDesign design, Lowered lowered) {
@@ -239,6 +239,7 @@ final class BridgeCheck {
                       <= apart(at, line.stations().get(line.last()))
                   ? line.first()
                   : line.last();
+          boolean carried = design.carries(road.name());
           String reason =
               "The bridge "
                   + element.text()
@@ -246,10 +247,11 @@ final class BridgeCheck {
                   + station
                   + " in the way of "
                   + road.name().text()
-                  + ", which crosses names: it stands in the roadway or in the clear height over"
+                  + (carried ? ", which it carries, at " + told(at) : ", which crosses names")
+                  + ": it stands in the roadway or in the clear height over"
                   + " it. Move that end of the bridge off the road.";
           throw new Refusal(reason, new Box(at, at))
-              .at(new StopSubject(element, Bridge.CROSSES.name(), i));
+              .at(carried ? line.source() : new StopSubject(element, Bridge.CROSSES.name(), i));
         }
       }
     }

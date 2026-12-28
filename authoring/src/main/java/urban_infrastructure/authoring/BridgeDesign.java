@@ -35,7 +35,8 @@ import urban_infrastructure.Tunnel;
 /// @param inWater whether a support may stand in water
 /// @param clearOverRoad the blocks that stay clear over a road
 /// @param clearOverWater the blocks that stay clear over water
-/// @param crossed the roadways and built blocks of what `crosses` names
+/// @param crossed the roadways and built blocks of what `crosses` names, followed by the lower deck
+///   of the carried element where it returns under or beside the bridge
 /// @param carried the surface blocks of the whole deck of the carried element, or none: one for
 ///   each column at the height of its nearest station, and both where the line passes over itself
 /// @param stretch those of `carried` along the bridge's own stations
@@ -127,12 +128,38 @@ record BridgeDesign(
         structure.has(Bridge.IN_WATER.name()) && structure.choice(Bridge.IN_WATER.name()) == 1,
         StructureSettings.clearance(problem, "clear_over_road"),
         StructureSettings.clearance(problem, "clear_over_water"),
-        survey.below(),
+        below(structure, request, carried, survey.below()),
         carried,
         HostBlocks.held(problem, carried.whole()),
         NaturalGround.read(problem),
         declared(problem, line, asked),
         survey.world());
+  }
+
+  /// Beyond the approaches, a return of the host has the same clearance as a road in `crosses`.
+  private static List<Supports.Below> below(
+      Element structure,
+      TypeRequest request,
+      CarriedDeck.Cells carried,
+      List<Supports.Below> named) {
+    if (!(request.deck() instanceof TypeDeck.Carried hostDeck)) {
+      return named;
+    }
+    List<Position> lower = BridgeApproach.returns(request, carried, hostDeck.width());
+    if (lower.isEmpty()) {
+      return named;
+    }
+    var result = new ArrayList<>(named);
+    Name host = structure.element(StructureMembers.CARRIES.name());
+    result.add(new Supports.Below(host, Supports.Below.Kind.ROADWAY, lower));
+    return result;
+  }
+
+  /// The carried element cannot be named in `crosses`.
+  boolean carries(Name name) {
+    Element bridge = problem.element();
+    return bridge.has(StructureMembers.CARRIES.name())
+        && bridge.element(StructureMembers.CARRIES.name()).equals(name);
   }
 
   /// Only a roadway has a clear height or a band in the drawing.
