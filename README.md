@@ -1779,7 +1779,8 @@ both sides of the bridge alike.
 A tunnel beside a bridge or a wall keeps its end face whole. The columns that its cross section
 reaches at its end station are the tunnel's, so on a slant the bridge or wall starts a little
 further on along one side of the road. Nothing is written in the design for any of this: each
-structure finds the other from the road that both carry.
+structure finds the other from the road that both carry. One that is
+[taken out](#taking-a-structure-out) keeps its columns until its element is deleted.
 
 * On a slant or a curve a joint takes blocks from a bridge's supports and braces. Of the built-in
   types `std_truss` stops most often there, because one of its supports keeps less than half of its
@@ -1896,6 +1897,10 @@ first. Take a built structure out in this order:
 5. Delete the element, take its name out of every `fits`, and delete
    `data/solved/<name>.solved`, `data/solved/<name>.formation` and
    `data/stores/urban_infrastructure/<name>/`.
+6. Where the element met another
+   [structure of its road](#structures-that-meet-on-one-road) end to end, run `ae solve --stale`
+   once more, then plan and apply. The other one kept off the columns at the joint while the element
+   was declared, and takes them now.
 
 A plan that leaves out an element whose blocks still stand is blocked with `AE5009`, which says to
 set `remove = yes`. To delete the element and leave its blocks on purpose, write
@@ -2962,7 +2967,8 @@ A tunnel over a part of a road has a portal at each end that the road runs on fr
 the hill that end is, so the first solve gives what the cutting of the road will need. Such a tunnel
 is solved again when another tunnel of the site is added, changed or taken away, since one that takes
 the road on from the next station leaves no portal between the two. That goes by the design of the
-other tunnel. Where that one is bored and leaves its first stations to its approach, its summary says from
+other tunnel, and one that is [taken out](#taking-a-structure-out) counts until it is deleted. Where
+that one is bored and leaves its first stations to its approach, its summary says from
 where it is built. With that station as its `from` or `to` the two no longer meet by the design, and
 each end goes by itself. The end of a `path`, and one at
 the end of its road, goes by the ground before it. Where it faces rock that something else cuts away

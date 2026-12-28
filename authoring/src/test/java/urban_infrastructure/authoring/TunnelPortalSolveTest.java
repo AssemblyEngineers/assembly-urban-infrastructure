@@ -625,9 +625,8 @@ final class TunnelPortalSolveTest {
   }
 
   @Test
-  void aTunnelFurtherOnOrOfAnotherRoadOrTakenOutLeavesThePortal() {
-    for (var change :
-        Map.<String, Object>of("from", 30L, "carries", "lane", "remove", 1).entrySet()) {
+  void aTunnelFurtherOnOrOfAnotherRoadLeavesThePortal() {
+    for (var change : Map.<String, Object>of("from", 30L, "carries", "lane").entrySet()) {
       BridgeSite site = runningOn("std_covered");
       Map<String, Object> next = next(false);
       next.put(change.getKey(), change.getValue());
@@ -637,6 +636,21 @@ final class TunnelPortalSolveTest {
           solved(site).summary().contains("The far portal stands at station 28 of the line."),
           change.toString());
     }
+  }
+
+  /// Its blocks stand until the plan of this solve is applied, so no portal can be built there yet.
+  @Test
+  void aNeighborThatIsTakenOutStillTakesTheRoadOn() {
+    BridgeSite site = runningOn("std_covered");
+    Map<String, Object> next = next(false);
+    next.put("remove", 1);
+    site.peers.put("next", next);
+
+    Solution solution = solved(site);
+
+    assertTrue(
+        solution.summary().contains("The far end, at station 28 of the line, gets no portal"),
+        solution.summary());
   }
 
   /// The neighbor's own solve refuses each of these, so it takes the road nowhere.

@@ -2,6 +2,7 @@
 and both get built."""
 
 import functools
+import shutil
 
 from fixture_publication import private_site
 from fixture_tunnels import FILLED, ROADS, Ground, differences
@@ -216,6 +217,33 @@ def taken_out(line, kinds, runtime, target):
     print("taken out and built again:", line, kinds)
 
 
+def one_taken_out(line, kinds, runtime, target):
+    """The first is taken out. The second keeps off the columns that it held for as long as it is
+    declared, and takes them in the plan after that."""
+    hanging = (("AE4091", NAMES[1]),)
+    with private_site(target) as site:
+        ground = site_of(runtime, site, line, kinds)
+        for which in (0, 1):
+            ground.write(structure(line, kinds, which), NAMES[which] + ".ae")
+        settle(ground)
+        design = structure(line, kinds, 0).replace("\n}\n", "\n  remove = yes\n}\n")
+        ground.write(design, NAMES[0] + ".ae")
+        settle(ground, (("AE4091", NAMES[0]),))
+        for saved in (site / (NAMES[0] + ".ae"),
+                      *(site / "data/solved").glob(NAMES[0] + ".*")):
+            saved.unlink()
+        shutil.rmtree(site / "data/stores/urban_infrastructure" / NAMES[0])
+        settle(ground, hanging)
+        now = ground.now()
+    with private_site(target) as site:
+        ground = site_of(runtime, site, line, kinds)
+        ground.write(structure(line, kinds, 1), NAMES[1] + ".ae")
+        settle(ground, hanging)
+        alone = ground.now()
+    assert now == alone, differences(now, alone)[:8]
+    print("one of two taken out:", line, kinds)
+
+
 def refused(line, kinds, runtime, target):
     """Where a bridge cannot stand at a joint, the reason names the other structure and what
     helps."""
@@ -254,6 +282,7 @@ JOIN_CHECKS = (
     functools.partial(moved_away, "axis", "tunnel-bridge", 0),
     functools.partial(moved_away, "axis", "tunnel-bridge", 1),
     functools.partial(taken_out, "slant8", "tunnel-bridge"),
+    functools.partial(one_taken_out, "slant8", "tunnel-tunnel"),
     functools.partial(end_to_end, "tunnel-bridge", (28,), climb=6),
     functools.partial(end_to_end, "bridge-tunnel", (28,), climb=10),
     functools.partial(end_to_end, "tunnel-bridge", (28,), width=7),

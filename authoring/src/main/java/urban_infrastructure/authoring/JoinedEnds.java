@@ -71,6 +71,10 @@ final class JoinedEnds {
   /// at the station after its last or end at the station before its first. The design says where
   /// each begins and ends, so the answer is the same before and after they are built.
   ///
+  /// One that is being taken out counts for as long as it is declared, since its blocks still stand
+  /// in the columns it took. The one that stays takes them in the plan after the declaration is
+  /// gone.
+  ///
   /// @param line the line of the solved structure, with the stretch its design asks for
   /// @param bored whether the solved structure is a tunnel
   static List<TypeRequest.Joint> of(Problem problem, StructureLine line, boolean bored) {
@@ -84,7 +88,7 @@ final class JoinedEnds {
     var joints = new ArrayList<TypeRequest.Joint>();
     for (Name kind : List.of(Bridge.KIND, Tunnel.KIND, Wall.KIND)) {
       for (Element other : problem.peers(kind)) {
-        if (other.has(carries) && other.element(carries).equals(road) && !TakeOut.removed(other)) {
+        if (other.has(carries) && other.element(carries).equals(road)) {
           StretchEnds.asked(other, line.stations())
               .ifPresent(stretch ->
                   add(
