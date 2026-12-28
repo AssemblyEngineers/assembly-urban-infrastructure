@@ -132,15 +132,18 @@ final class TunnelRibs {
       return;
     }
     Pair best = route(station, dx, dz);
+    // A short stretch can leave no room between rings. Keep the same rule for finding
+    // and painting the crossing, then let the next station try to keep its distance.
+    boolean keepApart = separate;
     if (best == null && separate) {
       separate = false;
       best = route(station, dx, dz);
-      separate = true;
     }
     if (best != null) {
       paint(best.left());
       paint(best.right());
     }
+    separate = keepApart;
   }
 
   /// At a mouth the nominal center can lie on the rim itself. Search inward only as far as half a

@@ -21,6 +21,45 @@ final class TunnelRibsTest {
   private static final long ROOF = 108;
 
   @Test
+  void bothRingsStayWholeWhenAShortSlantLeavesNoGapBetweenThem() {
+    for (var line : List.of(EngineSite.straight(1, 0, 1), EngineSite.straight(2, 0, 1))) {
+      // Both spacings put the rings at the two ends. Their corners can touch here.
+      assertEquals(List.of(0L, (long) line.last()), Places.even(line.last(), 4, 1));
+      assertEquals(Places.even(line.last(), 4, 1), Places.even(line.last(), 6, 1));
+      var touching = shortRibs(line, 4);
+      var fallback = shortRibs(line, 6);
+
+      assertEquals(4, touching.stream().filter(p -> p.y() == FLOOR + 4).count());
+      assertTrue(
+          touching.containsAll(List.of(line.stations().getFirst(), line.stations().getLast())));
+      assertEquals(touching, fallback);
+    }
+  }
+
+  /// Read the finished rib blocks, including the walls and both faces of each ring.
+  private static Set<Position> shortRibs(StructureLine line, int every) {
+    String type =
+        """
+        tunnel_type t {
+          clear_width = 7 clear_height = 7 portal_form = flush
+          lining = [{ part = one }, { part = one where = roof }, { part = two where = floor }]
+          rib = rib rib_every = %d
+        }
+        """
+            .formatted(every);
+    var layout = EngineSite.lay(type, TUNNEL, line, TypeDeck.none(), Ground.level(90));
+    var ribs = new HashSet<Position>();
+    EngineSite.lowered(layout.forms())
+        .cells()
+        .forEach((p, cell) -> {
+          if (cell.state().block().equals("test:rib")) {
+            ribs.add(p);
+          }
+        });
+    return ribs;
+  }
+
+  @Test
   void aRingClosesAtEachSlantedMouthAndOnAClimb() {
     for (var line :
         List.of(
