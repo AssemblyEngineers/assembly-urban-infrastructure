@@ -245,6 +245,12 @@ public abstract class StructureDesign {
     return List.of();
   }
 
+  /// Whether a water plant that loses its bed is water that the structure holds from then on, and
+  /// comes back when the structure lets the cell go.
+  boolean floodsPlants() {
+    return false;
+  }
+
   /// Whether water may run through the structure's cells once it is built.
   boolean runsWater() {
     return false;

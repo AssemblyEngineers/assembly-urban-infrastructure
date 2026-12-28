@@ -7,7 +7,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
+import java.util.SortedSet;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -139,6 +142,33 @@ final class GroundCover {
             flooded.add(at);
           }
         });
+  }
+
+  /// The water plants that lose their bed: those over a cell in which the plan puts another block
+  /// than stood there before the structure, and on up as a kelp stem grows. All of it is told by
+  /// the world before the structure, so that a later solve finds the same ones.
+  ///
+  /// @param before the block at a cell before the structure, empty where it was not captured
+  /// @param written the block the plan puts in each cell it writes, air where it empties one
+  /// @param stays whether a cell's plant is not the structure's to take
+  static SortedSet<Position> losingTheirBed(
+      Function<Position, Optional<BlockState>> before,
+      Map<Position, BlockState> written,
+      Predicate<Position> stays) {
+    Predicate<Position> plant =
+        at -> before.apply(at).filter(there -> WATER_PLANTS.contains(there.block())).isPresent();
+    var losing = new TreeSet<Position>(FixtureChanges.ORDER);
+    written.forEach((bed, put) -> {
+      if (before.apply(bed).filter(there -> !there.block().equals(put.block())).isEmpty()) {
+        return;
+      }
+      for (Position at = LeftOnNothing.beside(bed, UP);
+          plant.test(at) && !stays.test(at);
+          at = LeftOnNothing.beside(at, UP)) {
+        losing.add(at);
+      }
+    });
+    return losing;
   }
 
   /// The snow and plants that a plan would leave without the block they lean on, by their cells.

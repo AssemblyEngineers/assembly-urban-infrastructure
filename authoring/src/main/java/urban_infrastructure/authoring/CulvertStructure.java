@@ -156,6 +156,11 @@ final class CulvertStructure extends StructureDesign {
   }
 
   @Override
+  boolean floodsPlants() {
+    return true;
+  }
+
+  @Override
   CheckKind check() {
     return CheckKind.CULVERT;
   }

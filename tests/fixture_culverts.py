@@ -536,6 +536,70 @@ def the_gate_case_of_a_culvert(runtime, target):
         through(case, before, ends=(0, 79))
 
 
+def plant(name, **properties):
+    return block_state("minecraft:" + name, **properties)
+
+
+# Water plants by cell, under the barrel's walls and roof or beside them: both halves of a tall
+# seagrass, kelp that rises over the roof from the barrel and from a wall, sea pickles and a
+# waterlogged coral, and one outside the barrel, whose bed stays.
+PLANTS = {
+    (31, -2, 17): plant("seagrass"),
+    (30, -2, 16): plant("tall_seagrass", half="lower"),
+    (30, -1, 16): plant("tall_seagrass", half="upper"),
+    (32, -2, 18): plant("kelp_plant"),
+    (32, -1, 18): plant("kelp", age="1"),
+    **{(33, y, 30): plant("kelp_plant") for y in range(-2, 1)},
+    (33, 1, 30): plant("kelp", age="1"),
+    (30, -2, 31): plant("small_dripleaf", half="lower", waterlogged="true", facing="north"),
+    (30, -1, 31): plant("small_dripleaf", half="upper", waterlogged="true", facing="north"),
+    (32, -1, 16): plant("seagrass"),
+    (31, -2, 10): plant("seagrass"),
+}
+# A step of the bed inside the barrel, under one of the seagrasses.
+STEP = (32, -2, 16)
+LONGER = ((31, 0, 12), (31, 0, 36))
+
+
+def over_water_plants(land):
+    embanked(land)
+    land.column(STEP[0], STEP[2], STEP[1], STEP[1], DIRT)
+    for (x, y, z), content in PLANTS.items():
+        land.column(x, z, y, y, content)
+
+
+def a_culvert_over_water_plants(runtime, target):
+    """The plants that lose their bed are water in the barrel, and a take-out gives them back. A
+    solve of what is built changes nothing."""
+    with private_site(target) as site:
+        case = site_of(runtime, site, channel_with(over_water_plants))
+        case.write("pipe.ae", culvert(ACROSS), ("pipe",))
+        start = case.now()
+        case.solve()
+        case.plan()
+        first = case.now()
+        dry = {
+            at: first[at]["block"]
+            for at in PLANTS
+            if at[1] <= -1 and at[0] != 33 and first[at] != start[at] and first[at]["block"] != WATER
+        }
+        assert not dry, sorted(dry.items())[:8]
+        assert first[31, -2, 10] == start[31, -2, 10]
+        assert first[STEP]["block"] == WATER, first[STEP]
+        solve_by_name(case.ae, case.site, case.inputs, PIPE)
+        second = answers(case.site)
+        assert not case.plan(), "a second solve plans something"
+        solve_by_name(case.ae, case.site, case.inputs, PIPE)
+        third = answers(case.site)
+        assert third == second, sorted(name for name in third if third[name] != second.get(name))
+        for members in ((LONGER,), (ACROSS, "remove = yes")):
+            case.write("pipe.ae", culvert(*members), ("pipe",))
+            case.build()
+        now = case.now()
+        changed = {at: (start[at], now[at]) for at in start if start[at] != now[at]}
+        assert not changed, (len(changed), sorted(changed.items())[:8])
+
+
 CULVERT_CHECKS = (
     a_road_a_culvert_and_an_earthwork_solve_in_one_run,
     a_road_level_with_the_ground_over_a_deep_channel,
@@ -547,5 +611,6 @@ CULVERT_CHECKS = (
     functools.partial(on_a_water_body, False),
     functools.partial(on_a_water_body, True),
     a_culvert_that_cannot_be_built_stops,
+    a_culvert_over_water_plants,
     the_gate_case_of_a_culvert,
 )

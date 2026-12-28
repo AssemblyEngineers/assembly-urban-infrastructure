@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -112,7 +113,7 @@ record StructureChanges(
                 .filter(at -> context.design().givesUp(at) && !wet(context, water, at))
                 .toList())
         .forEach(record::giveUp);
-    keepEmpty(context, set.keySet(), cells.keySet(), water, emptied);
+    keepEmpty(context, set, cells.keySet(), water, emptied);
     emptied.forEach(record::write);
 
     GroundHistory.Changes changes = record.finish();
@@ -441,21 +442,40 @@ record StructureChanges(
   /// it.
   private static void keepEmpty(
       StructureContext context,
-      Set<Position> set,
+      Map<Position, BlockState> parts,
       Set<Position> cleared,
       Set<Position> water,
       Map<Position, BlockState> emptied) {
     context.design().emptied().stream()
-        .filter(at -> !set.contains(at) && !cleared.contains(at))
+        .filter(at -> !parts.containsKey(at) && !cleared.contains(at))
         .filter(at -> !context.carried().contains(at) && holdsGround(context, at))
         .forEach(at -> emptied.put(at, water.contains(at) ? WATER : AIR));
     context.design().heldEmpty().stream()
-        .filter(at -> !set.contains(at) && !cleared.contains(at) && !emptied.containsKey(at))
+        .filter(at -> !parts.containsKey(at) && !cleared.contains(at) && !emptied.containsKey(at))
         .filter(at -> context.block(at).filter(StructureChanges::air).isPresent())
         .forEach(at -> emptied.put(at, water.contains(at) ? WATER : AIR));
+    if (context.design().floodsPlants()) {
+      floodPlants(context, parts, cleared, emptied);
+    }
     context.design().keptWater().stream()
-        .filter(at -> !set.contains(at) && !cleared.contains(at) && !emptied.containsKey(at))
+        .filter(at -> !parts.containsKey(at) && !cleared.contains(at) && !emptied.containsKey(at))
         .forEach(at -> emptied.put(at, context.block(at).orElseThrow()));
+  }
+
+  /// Claims as water the plants that lose their bed to what the plan writes.
+  private static void floodPlants(
+      StructureContext context,
+      Map<Position, BlockState> set,
+      Set<Position> cleared,
+      Map<Position, BlockState> emptied) {
+    var written = new TreeMap<Position, BlockState>(ORDER);
+    cleared.forEach(at -> written.put(at, AIR));
+    written.putAll(emptied);
+    written.putAll(set);
+    KeepOut keepOut = context.design().keepOut();
+    Predicate<Position> stays = at -> set.containsKey(at) || context.carried().contains(at);
+    GroundCover.losingTheirBed(context::block, written, stays.or(keepOut::keeps))
+        .forEach(at -> emptied.put(at, WATER));
   }
 
   /// Whether a cell held something before the structure that it may clear.
