@@ -507,6 +507,33 @@ final class TakeOutTest {
     assertEquals("0", site.now(pocket).property("level", "0"));
   }
 
+  /// Only a take-out writes a source over water that runs. A lock that moves off the cell settles.
+  @Test
+  void leavesRunningWaterWhereALockMovedAwayFromASource() {
+    var site = LockSite.straight();
+    site.lock.put("path", List.of(new Position(-6, 64, 0), new Position(10, 64, 0)));
+    site.channel("head_water", -20, -7, 64, false);
+    site.dig();
+    // The end of a canal that was dug before the lock came.
+    for (long x = -6; x < 0; x++) {
+      for (long z = -1; z <= 1; z++) {
+        site.put(new Position(x, 63, z), LockSite.WATER);
+        site.put(new Position(x, 64, z), LockSite.WATER);
+      }
+    }
+    site.build(site.accept(site.solved()));
+    var emptied = new Position(-3, 64, 0);
+    assertEquals(LockSite.AIR, site.now(emptied));
+
+    site.lock.put("path", List.of(new Position(0, 64, 0), new Position(10, 64, 0)));
+    site.channel("head_water", -20, -1, 64, true);
+    site.accept(site.solved());
+    site.put(emptied, FLOWING);
+    var first = LockSite.planned(site.accept(site.solved()));
+
+    assertEquals(first, LockSite.planned(site.accept(site.solved())));
+  }
+
   @Test
   void stopsAtASourceThatSomebodySetInALocksEmptyCell() {
     LockSite site = builtLock();

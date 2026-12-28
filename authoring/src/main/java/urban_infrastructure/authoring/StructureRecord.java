@@ -708,13 +708,15 @@ final class StructureRecord {
   }
 
   /// Has the history shown air at each claimed cell that water flows in, unless it is shown the
-  /// first block there. A cell that an earlier solve gives back is among them where a source stood
-  /// first: the history knows water by its block alone, so it would take the flowing water for the
-  /// source and let the cell go before the plan is applied.
+  /// first block there. In a take-out, a cell that an earlier solve gives back is among them where
+  /// a source stood first: the history knows water by its block alone, so it would take the flowing
+  /// water for the source and let the cell go before the plan is applied.
   private void showAirWhereWaterRuns(Set<Position> written) {
     var cells = new HashSet<Position>(written);
     originals.forEach((at, first) -> {
-      if (first.block().equals(WATER.block()) && first.property("level", "0").equals("0")) {
+      if (takesOut
+          && first.block().equals(WATER.block())
+          && first.property("level", "0").equals("0")) {
         cells.add(at);
       }
     });
