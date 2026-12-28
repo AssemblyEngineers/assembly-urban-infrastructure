@@ -226,7 +226,8 @@ def no_place_for_a_repeated_pier(runtime, target):
     """Even a repeated pier has to move or stop when the tunnel lies under its footing."""
     with private_site(target) as site:
         ground = Ground(runtime, site, wide_valley)
-        ground.write(tunnel(4, x=30))
+        # The lining is deeper than the rock needed for bearing.
+        ground.write(tunnel(8, x=30))
         fixed = (
             "bridge_type close {\n"
             "  supports = [{ part = pier every = 8 least = 8 footing = footing }]\n}\n")
