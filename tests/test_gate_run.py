@@ -208,7 +208,7 @@ class FakeRun:
         answer = self.answers.get("apply", {"event": "finished", "receipt_id": "r-1"})
         if answer["event"] == "finished":
             self.applied |= {
-                tuple(cell["at"]): cell.get("to", AIR)
+                tuple(cell["at"]): cell.get("to") or AIR
                 for cell in self.cells
                 if cell["kind"] != "confirm"
             }
@@ -514,18 +514,18 @@ class RunTest(unittest.TestCase):
         self.run_.answers["apply"] = {"event": "refused", "findings": [{"cause": answer}]}
         return self.go(house=(AT, AT), **changes)
 
-    def age(self, *later, growing, grass=True):
+    def age(self, *later, growing, ground=None, cut_again=()):
         """A run of a case that is left to the game and then has its post taken out."""
         self.run_.site = self.root / "aged-site"
         self.run_.site.mkdir(exist_ok=True)
         design = self.root / "post.ae"
         design.write_text("post post {\n  remove = yes\n}\n")
-        self.run_.loaded = {}
-        self.world = world_with(((TURF, json.dumps(GRASS)),) if grass else ())
-        self.run_.loaded = {TURF: GRASS} if grass else {}
+        cells = {TURF: GRASS, **(ground or {})}
+        self.world = world_with(tuple((at, json.dumps(state)) for at, state in cells.items()))
+        self.run_.loaded = cells
         self.run_.growing = growing
         self.run_.later = list(later)
-        ages = Ageing(400, 3600, (8, 8, 8), (design,), ("post",))
+        ages = Ageing(400, 3600, (8, 8, 8), (design,), ("post",), cut_again)
         with patch.object(gate_run, "Player") as player:
             result = self.go(designs=(self.run_.site / "post.ae",), ages=ages)
         player.return_value.close.assert_called_once_with()
@@ -555,7 +555,8 @@ class RunTest(unittest.TestCase):
     def test_a_site_that_ages_fails_when_a_plan_writes_what_it_should_not_or_nothing(self):
         turned = {TURF: DIRT}
         out = [written(state=AIR)]
-        self.assert_failed(self.age([written()], out, [], growing=turned), "after the ageing writes")
+        result = self.age([written()], out, [], growing=turned)
+        self.assert_failed(result, "after the ageing writes")
         self.setUp()
         self.assert_failed(self.age([], out, out, growing=turned), "1 cells and then 1")
         self.setUp()
@@ -565,6 +566,22 @@ class RunTest(unittest.TestCase):
         result = self.age([], [written(state=SAND)], [], growing={TURF: DIRT})
 
         self.assert_failed(result, "1 cells are neither")
+
+    def test_a_site_that_ages_may_lose_a_tree_and_the_ground_it_names(self):
+        """Each cell is cleared by the first plan and stays air once the post is gone."""
+        cases = ((LEAF, (), False), (SAND, ((BESIDE, BESIDE),), False), (SAND, (), True))
+        for held, box, kept in cases:
+            with self.subTest(held=held, box=box):
+                self.setUp()
+                self.run_.cells = [
+                    written(),
+                    {"at": list(BESIDE), "kind": "clear", "from": held, "to": None, "owner": None},
+                ]
+                result = self.age(
+                    [], [written(state=AIR)], [], growing={TURF: DIRT},
+                    ground={BESIDE: held}, cut_again=box,
+                )
+                self.assertEqual(int(kept), result["left_behind"]["count"])
 
     def test_a_site_that_ages_fails_when_the_rollback_leaves_more_than_what_grew(self):
         self.run_.after_move = {BESIDE: SAND}

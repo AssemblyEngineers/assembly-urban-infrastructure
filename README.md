@@ -3593,6 +3593,7 @@ python3 -E -B tests/gate.py run post
 | `ridge-tunnel` | Applies a tunnel bored through a ridge past its cave, with a portal and an earthwork at each face and a protection around it, and one covered over beyond the ridge. Rolls them back | Passes with an empty water diff |
 | `lamps-taken-out` | Applies the bridge and lamps of `climbing-curve`, takes the bridge out with `remove = yes`, applies that too, and rolls both back | Passes when every cell is as at the start after the take-out and one more plan writes nothing |
 | `piers-taken-out` | Does the same with a bridge whose footings take the place of a pool's water | Passes as above, with the pool's water back |
+| `aged-city` | Applies every kind on one site between trees, saplings and snow, lets the game change it for eight hours of its time, moves lamps, takes the bridge and then the tunnel out, and rolls everything back | Passes when covered grass has turned to dirt, the plan after that writes nothing, each change settles, nothing is left of what was taken out, and the rollback gives back every cell but those that the game changed |
 | `hollow-wall` | Applies a wall along the front of a cut, over a pocket of soil that does not bear it, with returns that close the hollow behind it, and rolls it back | Passes with an empty water diff |
 | `wall-and-earthwork` | Applies a wall in front of a steep cut and the earthwork that brings the ground behind it up to its top, and rolls them back | Passes with an empty water diff |
 | `wall-and-fill` | Applies a wall on flat ground and the earthwork that makes the ground behind it, held at its top and sloping down to the field, and rolls them back | Passes with an empty water diff |
@@ -3643,12 +3644,18 @@ Each run goes through these steps:
    once more in an empty site over the ground from before the first apply. That plan has to hold
    every element as in step 4, and the world has to be as it says. Cells that the case names in
    `stands_after_move` are compared with what the case says.
-8. Roll back, let water settle, capture again and compare with the start.
+8. For a case with an `ages`, log a stand-in player in, turn random ticks up and wait, since the
+   game ticks blocks at random only near a player who is not a spectator. Turn them off, plan
+   again, and then solve, plan and apply each of the case's later designs.
+9. Roll back, let water settle, capture again and compare with the start.
 
 `--wait-ticks 12000` waits ten minutes of game time. It must be at least 60, because lava takes 30
 ticks for a step. `--timeout` bounds the whole run in seconds. A run that fails, is interrupted or
 times out still attempts the rollback, writes its result and removes its containers, unless
 `--leave-up` asked for them to stay.
+
+The server runs without accounts, since the stand-in player has none. Its ports are open on this
+machine alone.
 
 ### What a gate owns
 
@@ -3716,8 +3723,8 @@ the wait in ticks (60 or more) and the camera spots. It can also name `allowed_c
 whose blocks may change without the plan, each with a reason. After the rollback that covers only a
 cell the plan does not write and that holds and held no water or lava. A case can also name
 `writes_nothing`, the elements that are meant to hold no planned cell, `deletes`, a design that
-the run takes out after the apply with the findings the next plan has to give, and `expect=LEAK` for
-a control. `water_displaced` lists the cells that must lose their water and `water_filled` those that
+the run takes out after the apply with the findings the next plan has to give, `ages`, which leaves
+the finished site to the game before later designs change it, and `expect=LEAK` for a control. `water_displaced` lists the cells that must lose their water and `water_filled` those that
 must come to hold it, and then no other cell may lose or gain any. `captured(path)` starts from a snapshot that
 `ae fetch snapshot` stored. The box must lie at least one chunk inside the capture. The save writer
 places blocks and biomes of the overworld, and refuses a capture that holds a block entity. A

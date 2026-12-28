@@ -12,7 +12,7 @@ import shutil
 import signal
 import traceback
 
-from fixture_capture import canonical
+from fixture_capture import AIR, canonical
 from fixture_runtime import PIN, ROOT, sha
 from gate_capture import DIRT, GRASS, Capture, box_positions
 from gate_cases import PASS, require_margin
@@ -45,6 +45,8 @@ WORK = ROOT / "build/gate"
 RUNS = WORK / "runs"
 # Long enough for flowing water that has lost its source to drain away.
 SETTLE_TICKS = 400
+# What a tree is made of in the ground of a case that ages.
+FELLED = frozenset({"minecraft:oak_leaves", "minecraft:oak_log"})
 LISTED_CELLS = 1000
 # What a leak case has to find, and what follows from it.
 LEAK_FINDINGS = frozenset({"unplanned_water", "rollback_refused"})
@@ -324,20 +326,25 @@ def age(session, sandbox, case, before, built, grown, result, interruptions):
                 f"{design.name} planned {len(plan.cells)} cells and then {len(again.cells)}",
             )
 
-    left = left_behind(before, now, last, grown, ages.taken_out)
+    left = left_behind(before, now, last, grown, ages)
     result["left_behind"] = listed(left)
     if left:
         find(result, "ageing", f"{len(left)} cells are neither built, as before nor grown")
 
 
-def left_behind(before, now, last, grown, taken_out):
+def owner(cell):
+    return (cell.get("owner") or {}).get("element")
+
+
+def left_behind(before, now, last, grown, ages):
     """The cells that differ from the start though nothing standing wrote them last and the game
     didn't make them what they are. `last` is the last planned cell at each position."""
     standing = {
         at: cell
         for at, cell in last.items()
-        if owner(cell) is not None and owner(cell) not in taken_out
+        if owner(cell) is not None and owner(cell) not in ages.taken_out
     }
+    cut = {at for box in ages.cut_again for at in box_positions(box)}
     joined = connection_updates(before, now, planned_contents(last.values()))
     return [
         change
@@ -345,6 +352,7 @@ def left_behind(before, now, last, grown, taken_out):
         if change[0] not in standing
         and change[0] not in joined
         and grown.get(change[0]) != now.content(change[0])
+        and not (change[2] == AIR and (change[0] in cut or change[1]["block"] in FELLED))
     ]
 
 

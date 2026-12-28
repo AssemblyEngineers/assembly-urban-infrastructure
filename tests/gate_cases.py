@@ -67,7 +67,9 @@ class Ageing:
     Then each of `designs`, a design file with the name of one of the case's, takes that one's
     place in turn, and is solved, planned and applied. After each, one more plan writes nothing. At
     the end every cell that nothing built any more has to be as it was before the first apply, or
-    as the game made it. `taken_out` names the elements that `designs` take out.
+    as the game made it. A tree that stood in the way stays felled. `taken_out` names the elements
+    that `designs` take out, and `cut_again` lists the boxes of ground that the earthwork cuts once
+    they no longer hold it.
     """
 
     speed: int
@@ -75,6 +77,7 @@ class Ageing:
     position: tuple
     designs: tuple
     taken_out: tuple
+    cut_again: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -820,8 +823,12 @@ AGED_CITY = Case(
         speed=400,
         ticks=3600,
         position=(112, 60, 32),
-        designs=tuple(DESIGNS / "aged-city" / name for name in ("lamps.ae", "bridge.ae", "tunnel.ae")),
+        designs=tuple(
+            DESIGNS / "aged-city" / name for name in ("lamps.ae", "bridge.ae", "tunnel.ae")
+        ),
         taken_out=("crossing", "deck_lamps", "passage"),
+        # Without the portals the ground at the ridge's two faces lies at the cut's slope.
+        cut_again=(((120, 14, 28), (120, 16, 36)), ((184, 14, 28), (184, 16, 36))),
     ),
 )
 
