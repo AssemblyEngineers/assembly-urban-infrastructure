@@ -37,11 +37,6 @@ public final class Library implements Authoring {
             List.of(Tunnel.KIND),
             new StructureSolver(Tunnel.KIND, TunnelStructure::read)));
     registry.solver(
-        new SolverDeclaration(
-            new Name("conduit"),
-            List.of(Conduit.KIND),
-            new StructureSolver(Conduit.KIND, ConduitStructure::read)));
-    registry.solver(
         new SolverDeclaration(new Name("fixtures"), List.of(Fixtures.KIND), new FixtureSolver()));
     registry.solver(
         new SolverDeclaration(
@@ -58,14 +53,19 @@ public final class Library implements Authoring {
             new Name("weir"),
             List.of(Weir.KIND),
             StructureSolver.ofRunningWater(Weir.KIND, WeirStructure::read)));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("conduit"),
+            List.of(Conduit.KIND),
+            new StructureSolver(Conduit.KIND, ConduitStructure::read)));
     BridgeTool.register(registry);
     WallTool.register(registry);
     TunnelTool.register(registry);
-    ConduitTool.register(registry);
     FixturesTool.register(registry);
     LockTool.register(registry);
     CulvertTool.register(registry);
     WeirTool.register(registry);
+    ConduitTool.register(registry);
     CopyStyle.register(registry);
   }
 }

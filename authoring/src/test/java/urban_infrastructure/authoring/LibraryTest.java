@@ -69,6 +69,6 @@ final class LibraryTest {
             .filter(SurveyDeclaration.class::isInstance)
             .map(each -> ((SurveyDeclaration) each).name().text())
             .toList());
-    assertEquals(15, offered.size());
+    assertEquals(17, offered.size());
   }
 }
