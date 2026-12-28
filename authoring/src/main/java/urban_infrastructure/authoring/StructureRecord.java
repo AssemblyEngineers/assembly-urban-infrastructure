@@ -1384,14 +1384,16 @@ final class StructureRecord {
   ///
   /// @throws earthworks.authoring.Refusal when a cell to give back changed since the last solve
   GroundHistory.Changes finish() {
-    return finish(_ -> false, _ -> false);
+    return finish(_ -> false, _ -> false, _ -> false);
   }
 
   /// A channel that takes over a cell needs the structure to release it in this plan.
   GroundHistory.Changes finish(
-      Predicate<Position> takenByChannel, Predicate<Position> dugChannelSource) {
+      Predicate<Position> takenByChannel,
+      Predicate<Position> dugChannelSource,
+      Predicate<Position> beyondChannelBank) {
     List<GroundHistory.Restoration> sunk =
-        writeGroundThatWaterTook(takenByChannel, dugChannelSource);
+        writeGroundThatWaterTook(takenByChannel, dugChannelSource, beyondChannelBank);
     GroundHistory.Changes changes = history.finish();
     Stream<GroundHistory.Restoration> ran = takesOut ? airWhereWaterRan(changes) : Stream.of();
     return new GroundHistory.Changes(
@@ -1413,8 +1415,11 @@ final class StructureRecord {
   /// already. Over a source the earthwork cannot write over running water. Clear it first, keeping
   /// the original for the next solve. A raise that puts a source here needs the cell now.
   private List<GroundHistory.Restoration> writeGroundThatWaterTook(
-      Predicate<Position> takenByChannel, Predicate<Position> dugChannelSource) {
+      Predicate<Position> takenByChannel,
+      Predicate<Position> dugChannelSource,
+      Predicate<Position> beyondChannelBank) {
     Set<Position> path = new HashSet<>(lastWaterway);
+    Set<Position> fall = fallingOverFormerSource(path, dugChannelSource, beyondChannelBank);
     var restorations = new ArrayList<GroundHistory.Restoration>();
     for (Position at : filled.keySet()) {
       if (clearedNotch.contains(at) || set.containsKey(at)) {
@@ -1422,7 +1427,9 @@ final class StructureRecord {
       }
       BlockState first = originals.get(at);
       Position below = new Position(at.x(), at.y() - 1, at.z());
-      boolean defer = path.contains(at) && overSource(at, below) && !takenByChannel.test(at);
+      boolean defer =
+          fall.contains(at)
+              || path.contains(at) && overSource(at, below) && !takenByChannel.test(at);
       if (givesWay(history.originalBlock(at))) {
         // A dug channel may have left air here, or a source before it was lowered again.
         if (!defer
@@ -1440,6 +1447,34 @@ final class StructureRecord {
       restorations.add(new GroundHistory.Restoration(at, back, back));
     }
     return List.copyOf(restorations);
+  }
+
+  /// The old fall can remember a source of the raised channel under several cells of ground. Giving
+  /// the ground back first would leave blocks of the weir over the cell the earthwork lines next.
+  /// Clear the connected fall with the former source, stopping at its first break.
+  private Set<Position> fallingOverFormerSource(
+      Set<Position> path,
+      Predicate<Position> dugChannelSource,
+      Predicate<Position> beyondChannelBank) {
+    if (!takesOut) {
+      return Set.of();
+    }
+    var fall = new HashSet<Position>();
+    for (Position at : lastWaterway) {
+      if (!WATER.equals(originals.get(at)) || !filled.containsKey(at)) {
+        continue;
+      }
+      Position below = new Position(at.x(), at.y() - 1, at.z());
+      if (!overSource(at, below) || !dugChannelSource.test(below) || !beyondChannelBank.test(at)) {
+        continue;
+      }
+      Position next = new Position(at.x(), at.y() + 1, at.z());
+      while (path.contains(next) && filled.containsKey(next) && flows(filled.get(next))) {
+        fall.add(next);
+        next = new Position(next.x(), next.y() + 1, next.z());
+      }
+    }
+    return fall;
   }
 
   /// A former waterway cell of running water just over a source of the canal, as at the end of a

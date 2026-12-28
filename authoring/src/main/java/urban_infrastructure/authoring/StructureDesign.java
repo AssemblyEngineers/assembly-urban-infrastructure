@@ -262,6 +262,11 @@ public abstract class StructureDesign {
     return false;
   }
 
+  /// Whether the lower channel has moved away from a former source and its bank.
+  boolean beyondChannelBank(Position at) {
+    return false;
+  }
+
   /// Whether game water is meant to run through the structure once it is built. A source that stood
   /// before it in a cell where water now flows is then given back.
   boolean hasWaterway() {

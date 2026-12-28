@@ -1351,7 +1351,73 @@ def a_weir_taken_out_over_a_dug_channel(runtime, target):
             assert_world(built.now(), start)
 
 
+def a_weir_over_a_lowered_channel(runtime, target):
+    """A former channel source must come out before the earthwork can line its bank."""
+    from fixture_locks import channel
+    from fixture_take_out import Standing, assert_world, removed
+
+    def ground(x, z):
+        return 4 if x >= 20 and 62 <= z <= 85 else 0
+
+    capture, box = shaped((3, 7), ground)
+    area = ((14, -20, 58), (42, 20, 107))
+    weir = """weir spill {
+  path = [[27, 4, 85], [27, -2, 88]]
+  upper = head
+  lower = tail
+  clear_width = 5
+}
+"""
+    earthwork = """earthwork grade {
+  areas = [{ box = { min = [14, -20, 58] max = [42, 20, 107] } }]
+  cut_slope = 6
+  fill_slope = 6
+  fits = [spill, head, tail]
+}
+"""
+    head = channel("head", [(27, 66), (27, 84)], 3, 3, 7)
+
+    def take_out(levels, expected):
+        with private_site(target) as site:
+            case = Wet(runtime / "ae", site, capture, box)
+            built = Standing(case, "grade", area, ("spill",))
+            case.write("weir.ae", weir, ("spill",))
+            for level in levels:
+                tail = channel("tail", [(27, 86), (27, 104)], level, 3, 7)
+                case.write("grade.ae", head + tail + earthwork, ("grade",), "solved")
+                build_and_run(built)
+
+            tail = channel("tail", [(27, 90), (27, 104)], level, 3, 7)
+            shore = earthwork.replace("  fits =", "  shoreline = change\n  fits =")
+            case.write("grade.ae", head + tail + shore, ("grade",), "solved")
+            case.write("weir.ae", removed(weir), ("spill",))
+            if levels == (-3, -2, -3):
+                # Both the old source and the column above must still reject foreign blocks.
+                before = case.inputs
+                for y in range(-2, 4):
+                    at = (25, y, 86)
+                    for put in (SOURCE, block("bricks")):
+                        case.inputs = with_hand_built(site, before, {at: put})
+                        event = run(case.ae, site, "solve", "--stale", *case.inputs, expect=1)[-1]
+                        stop = event["result"]["report"]["stops"][0]
+                        assert stop["box"] == {"min": list(at), "max": list(at)}, (at, put, stop)
+                case.inputs = before
+
+            counts = []
+            for _ in range(3):
+                case.solve()
+                counts.append(len(built.deliver()))
+            assert counts == expected, (levels, counts)
+            return built.now()
+
+    fresh = take_out((-3,), [335, 10, 0])
+    assert_world(take_out((-3, -2, -3), [335, 20, 0]), fresh)
+    lower = take_out((-3, -4), [370, 25, 0])
+    assert_world(take_out((-3, -5, -4), [370, 25, 0]), lower)
+
+
 WEIR_CHECKS = (
+    a_weir_over_a_lowered_channel,
     a_weir_with_a_floor,
     a_weir_raised_and_lowered_between_dug_channels,
     a_weir_taken_out_after_raising_and_returning,

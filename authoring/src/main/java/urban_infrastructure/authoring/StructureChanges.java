@@ -117,7 +117,8 @@ record StructureChanges(
     emptied.forEach(record::write);
 
     StructureDesign design = context.design();
-    GroundHistory.Changes changes = record.finish(design::takenByChannel, design::dugChannelSource);
+    GroundHistory.Changes changes =
+        record.finish(design::takenByChannel, design::dugChannelSource, design::beyondChannelBank);
     var flooded = new TreeSet<Position>(ORDER);
     for (GroundHistory.SourceGuard guard : changes.sourceGuards()) {
       BlockState left = emptied.get(guard.cell());

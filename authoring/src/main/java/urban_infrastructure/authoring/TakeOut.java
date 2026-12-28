@@ -48,6 +48,7 @@ final class TakeOut extends StructureDesign {
   private final Problem problem;
   private final KeepOut keepOut;
   private final StopSubject source;
+  private WaterAt.Body lower;
 
   /// The take-out of the solve's target.
   ///
@@ -213,6 +214,22 @@ final class TakeOut extends StructureDesign {
     }
     Builder builder = problem.builders(List.of(at)).get(at);
     return builder != null && problem.namedBy(FITS).contains(builder.element());
+  }
+
+  /// Earthworks lines the four sides of each column in the new footprint. At its bank the old fall
+  /// can give ground back at once. Beyond it the earthwork also restores the old bed.
+  @Override
+  boolean beyondChannelBank(Position at) {
+    if (lower == null) {
+      lower = WaterAt.body(problem, Weir.LOWER.name());
+    }
+    long x = at.x();
+    long z = at.z();
+    return !lower.covers(at)
+        && !lower.covers(new Position(x - 1, 0, z))
+        && !lower.covers(new Position(x + 1, 0, z))
+        && !lower.covers(new Position(x, 0, z - 1))
+        && !lower.covers(new Position(x, 0, z + 1));
   }
 
   @Override
