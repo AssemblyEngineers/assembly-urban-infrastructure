@@ -3485,8 +3485,8 @@ another version.
 | Supports | A box on each leg. Moved and left out ones are told apart, and a click on one that was left out takes the camera to it | Bridges |
 | Faces | The dashed line that an earthwork slopes away from | Bridges, tunnels, conduits, walls, culverts, locks, weirs |
 | Openings | The outline of each box that the earthwork keeps empty | Tunnels, conduits, culverts |
-| Cover | A line on the ground over the lining, with the figure where there is least. A stretch with no block to spare over `min_cover` is dashed and has its own figure | Tunnels, conduits |
-| Protection | The dashed outline of the box that is proposed for a bore | Tunnels and conduits with `guard = bore` |
+| Cover | A line over the lining, as high as the ground that counts as its cover, with the figure where there is least. Over a cave it lies below the surface. A stretch with no block to spare over `min_cover` is dashed and has its own figure | Tunnels, conduits |
+| Protection | The dashed outline of the box that is proposed for a bore | Tunnels with `guard = bore` |
 | Fixtures | A diamond around each part that stands, from its lowest block to its highest | Fixtures |
 
 Of a tunnel or conduit the profile shows the lining, the floor, the ground over it, the least ground

@@ -472,7 +472,7 @@ least cover for, and `clear_bottom` and `clear_top` at a station with no clear b
 | Kind | The height at a station |
 | --- | --- |
 | `roof` | The highest block of the lining in the column with the least ground over it |
-| `cover` | The highest block of the ground that is counted over `roof`, so `cover` less `roof` is the number of blocks of cover, and `cover` is `roof` where there is none |
+| `cover` | `roof` and the blocks of ground that count as cover over it. It is `roof` where there is none, and lies below the surface where a cave over the lining leaves blocks out of the count |
 | `cover_needed` | `roof` and the least cover, which `min_cover` or the type gives. A station whose `cover` is not over this has no block to spare |
 | `clear_bottom` | The lowest block of the clear space |
 | `clear_top` | The highest one |
@@ -494,7 +494,7 @@ A culvert, a lock and a weir have these.
 
 | Kind | The height at a station |
 | --- | --- |
-| `invert` | The highest block of the floor or sill. A weir has it only where it lays blocks under the line |
+| `invert` | The highest block of the floor or sill. A weir has it only where it lays blocks under water on the line |
 | `water` | The water block at the top. A lock gives each gate's row the level of the water on its side and every other row the level of its chamber. A weir gives the highest cell that its water may be in, and where it lays none, the level of the water on that side of the crest |
 
 #### Marks

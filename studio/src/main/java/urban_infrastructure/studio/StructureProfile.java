@@ -79,10 +79,11 @@ final class StructureProfile implements ProfileSource {
     }
   }
 
-  /// The ground under a bridge, or over a tunnel or conduit with the least that is to be there.
+  /// The ground under a bridge, or the cover of a tunnel or conduit with the least that is to be
+  /// there.
   private static void ground(ShownStructure shown, List<Line> lines) {
     level(shown, "ground", "Ground", "earth-fill-muted", lines);
-    level(shown, "cover", "Ground", "earth-fill-muted", lines);
+    level(shown, "cover", "Cover", "earth-fill-muted", lines);
     level(shown, "cover_needed", "Least cover", "cad-role-5", lines);
     level(shown, "ground_front", "Ground in front", "earth-fill-muted", lines);
     level(shown, "ground_back", "Ground behind", "earth-cut-muted", lines);

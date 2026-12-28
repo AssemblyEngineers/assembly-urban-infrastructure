@@ -12,6 +12,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.OptionalLong;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Wall;
@@ -120,6 +121,37 @@ final class WallDrawingTest {
     assertTrue(
         heights(drawing, "ground_back").contains(OptionalLong.of(41)),
         heights(drawing, "ground_back").toString());
+  }
+
+  @Test
+  void theGroundBehindIsThatBehindTheWallsThickness() {
+    BridgeSite site = wall();
+    site.types += "wall_type thick { part = wall thick = 3 }\n";
+    site.bridge.put("type", "thick");
+    // The ground steps up four blocks, just behind the back of the wall.
+    site.ground = (_, z) -> z <= -3 ? 44 : 40;
+
+    SolvedDrawing drawing = drawn(site);
+
+    assertEquals(OptionalLong.of(44), heights(drawing, "ground_back").get(8));
+  }
+
+  @Test
+  void aWallAtTheEdgeOfTheSiteSolvesWithTheGroundPastItNotKnown() {
+    BridgeSite site = wall();
+    site.types += "wall_type thin { part = wall }\n";
+    site.bridge.put("type", "thin");
+    site.bridge.put("top", 1);
+    site.bridge.put("faces", 1);
+    List<OptionalLong> back = heights(drawn(site), "ground_back");
+    site.bounds = new Box(new Position(0, 0, -20), new Position(20, 127, 0));
+
+    SolvedDrawing drawing = drawn(site);
+
+    assertEquals(level(drawing, 40), heights(drawing, "wall_top"));
+    assertTrue(heights(drawing, "ground_front").stream().allMatch(OptionalLong::isEmpty));
+    assertEquals(back, heights(drawing, "ground_back"));
+    assertTrue(back.contains(OptionalLong.of(40)), back.toString());
   }
 
   @Test

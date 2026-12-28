@@ -48,11 +48,15 @@ final class WaterDrawing {
       crest++;
     }
     int first = crest;
+    // On a slant the line can pass through a column of a side wall, which has no water over it.
     return of(
         line,
         at -> {
-          WeirLaid.Run run = weir.solid.get(column(line.stations().get(at)));
-          return run == null ? OptionalLong.empty() : OptionalLong.of(run.top());
+          Position column = column(line.stations().get(at));
+          WeirLaid.Run run = weir.solid.get(column);
+          return run == null || !water.containsKey(column)
+              ? OptionalLong.empty()
+              : OptionalLong.of(run.top());
         },
         at -> {
           long side = at < first ? upper : lower;

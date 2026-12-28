@@ -177,7 +177,7 @@ final class BoreDrawingTest {
     ProfileSnapshot profile = profile();
 
     assertEquals(
-        List.of("Lining", "Floor", "Ground", "Least cover"),
+        List.of("Lining", "Floor", "Cover", "Least cover"),
         profile.lines().stream().map(ProfileSource.Line::label).toList());
     assertEquals(
         List.of("Lining depth"), profile.bands().stream().map(ProfileSource.Band::label).toList());

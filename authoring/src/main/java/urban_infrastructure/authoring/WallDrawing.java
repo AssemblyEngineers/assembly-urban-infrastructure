@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Formation;
+import earthworks.authoring.Refusal;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -51,8 +52,8 @@ final class WallDrawing {
                     heights.containsKey(at)
                         ? OptionalLong.of(heights.get(at).first())
                         : OptionalLong.empty()),
-            track(line, "ground_front", at -> ground(held, walk, 1, at)),
-            track(line, "ground_back", at -> ground(held, walk, -wall.thick(), at)));
+            ground(line, "ground_front", held, walk, 1),
+            ground(line, "ground_back", held, walk, -wall.thick()));
     return new SolvedDrawing(
         line.first(),
         line.stations().subList(line.first(), line.last() + 1),
@@ -70,6 +71,22 @@ final class WallDrawing {
       heights.add(height.apply(at));
     }
     return new SolvedDrawing.Track(kind, heights);
+  }
+
+  /// The ground beside the wall, an offset across from its line. The wall may stand right at the
+  /// edge of the site, where that offset has no columns. The solve does not need them, so the
+  /// ground is not known there.
+  private static SolvedDrawing.Track ground(
+      StructureLine line,
+      String kind,
+      Map<Position, Long> held,
+      Supports.Walked walk,
+      long across) {
+    try {
+      return track(line, kind, at -> ground(held, walk, across, at));
+    } catch (Refusal outside) {
+      return track(line, kind, _ -> OptionalLong.empty());
+    }
   }
 
   /// The highest held ground of the columns that are an offset across from the line at a station.

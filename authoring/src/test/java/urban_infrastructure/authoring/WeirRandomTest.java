@@ -330,6 +330,15 @@ final class WeirRandomTest {
       slants += site.aside == 0 ? 0 : 1;
       landings += solution.summary().contains("A floor") ? 1 : 0;
       stairs += solution.summary().contains(" steps.") ? 1 : 0;
+      SolvedDrawing drawing = DrawnSolve.of(solution.data());
+      var invert = drawing.tracks().getFirst().heights();
+      var water = drawing.tracks().getLast().heights();
+      for (int at = 0; at < invert.size(); at++) {
+        if (invert.get(at).orElse(Long.MIN_VALUE) >= water.get(at).orElseThrow()) {
+          failures.add("seed " + seed + " " + site + " draws its floor over the water at " + at);
+          break;
+        }
+      }
       Solved file = site.site.accept(solution);
       Map<Position, BlockState> planned = WeirSite.planned(file);
       assertTrue(planned.values().stream().noneMatch(WeirSite.WATER::equals), "seed " + seed);

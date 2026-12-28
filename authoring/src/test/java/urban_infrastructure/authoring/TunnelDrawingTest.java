@@ -153,6 +153,8 @@ final class TunnelDrawingTest {
       Position low = rib.getFirst();
       assertTrue(drawing.stations().contains(new Position(low.x(), 0, low.z())), rib.toString());
       assertTrue(rib.getLast().y() > low.y(), rib.toString());
+      // Each has its own height and not that of the ribs before it, which stand lower.
+      assertTrue(rib.getLast().y() - low.y() <= 9, rib.toString());
     }
   }
 
