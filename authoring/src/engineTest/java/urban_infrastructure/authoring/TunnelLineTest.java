@@ -17,9 +17,11 @@ import java.util.function.LongBinaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
+import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.engine.plan.lower.EngineLowering;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -358,6 +360,49 @@ final class TunnelLineTest {
     assertEquals("test:two", cells.get(at(36, 109, 389)).content().block());
     for (long y : List.of(100L, 108L, 109L, 110L)) {
       assertTrue(cells.containsKey(at(34, y, 396)), "gap behind the front at height " + y);
+    }
+  }
+
+  @Test
+  void aSingleLayerCollarStaysInsideTheSiteAtTheFloor() {
+    var line =
+        EngineSite.part(
+            List.of(at(6, 100, 384), at(88, 100, 412), at(130, 100, 392)),
+            List.of(0L, 40L, 0L),
+            39,
+            115);
+    var type =
+        "tunnel_type t { clear_width = 7 clear_height = 7 portal = two "
+            + "portal_form = collar lining = [{ part = one }] }";
+    var bounds = new Box(at(-512, 100, -512), at(511, 319, 511));
+
+    var layout = EngineSite.lay(type, TUNNEL, line, TypeDeck.none(), LOW);
+
+    assertTrue(EngineLowering.lower(bounds, layout.forms()) instanceof Lowered);
+    assertEquals("test:one", blocks(layout).get(at(34, 100, 396)).content().block());
+    var deeper = type.replace("{ part = one }", "{ part = one }, { part = three where = floor }");
+    var lined = EngineSite.lay(deeper, TUNNEL, line, TypeDeck.none(), LOW);
+    assertEquals("test:three", blocks(lined).get(at(34, 99, 396)).content().block());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"headwall", "collar"})
+  void bothMouthsMeetTheLiningBehindTheLastWalkedColumn(String form) {
+    var line = EngineSite.part(List.of(at(0, 100, 0), at(-48, 100, 29)), List.of(0L, 0L), 11, 73);
+    var type =
+        """
+        tunnel_type t {
+          clear_width = 10 clear_height = 7 portal = two portal_form = %s
+          lining = [{ part = one }, { part = three where = floor }]
+        }
+        """
+            .formatted(form);
+
+    var cells = blocks(EngineSite.lay(type, TUNNEL, line, TypeDeck.none(), LOW));
+
+    for (Position column : List.of(at(-10, 100, 0), at(-43, 100, 31))) {
+      assertEquals("test:one", cells.get(column).content().block());
+      assertEquals("test:one", cells.get(at(column.x(), 108, column.z())).content().block());
     }
   }
 

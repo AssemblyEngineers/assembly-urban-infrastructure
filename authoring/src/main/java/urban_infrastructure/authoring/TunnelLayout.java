@@ -42,7 +42,10 @@ final class TunnelLayout {
   /// The front of each opening, before the clear space and the way in give its floor height.
   private final List<Sill> sills = new ArrayList<>();
 
-  private record Sill(Position column, int station, boolean over, Part part) {}
+  private record Sill(Position column, int station, boolean over, Part part, Position inward) {}
+
+  /// The actual floor and roof courses at each mouth, before the sweep gives up any cells.
+  private final Map<Integer, List<Columns.Span>> courses = new TreeMap<>();
 
   /// A column skipped by the sweep. A wing needs bearing only where the opening leaves it free.
   private record Gap(Position column, int station, boolean over, long top, Part part) {}
@@ -645,11 +648,17 @@ final class TunnelLayout {
 
   /// Only the front block in each row of the opening takes the portal's material.
   private void sill(int station, int sign, Map<Position, Boolean> columns, Part part) {
+    courses.put(
+        station,
+        frame.columns.at(0, station).stream()
+            .filter(span -> span.rank() <= PartClasses.LINING && span.rank() > PartClasses.PORTAL)
+            .toList());
     Position step = Walk.step(frame.walk.facing(station));
+    var inward = new Position(-sign * step.x(), 0, -sign * step.z());
     columns.forEach((column, over) -> {
       var ahead = new Position(column.x() + sign * step.x(), 0, column.z() + sign * step.z());
       if (!columns.containsKey(ahead)) {
-        sills.add(new Sill(column, station, over, part));
+        sills.add(new Sill(column, station, over, part, inward));
       }
     });
   }
@@ -675,9 +684,16 @@ final class TunnelLayout {
 
   /// The cells between offsets are single blocks, since no section of the sweep reaches them.
   void closeFace(Closing closing) {
-    if (gaps.isEmpty()) {
-      return;
+    if (!gaps.isEmpty()) {
+      closeGaps(closing);
     }
+    for (Sill sill : sills) {
+      closeBehind(sill, closing);
+    }
+  }
+
+  /// The columns that have no complete stretch of their own.
+  private void closeGaps(Closing closing) {
     var openings = new HashSet<Position>();
     mouths().forEach(mouth -> openings.addAll(mouth.mouth()));
     var taken = new HashSet<Position>();
@@ -688,12 +704,8 @@ final class TunnelLayout {
       taken.add(new Position(at.x(), 0, at.z()));
     }
     for (Gap gap : gaps) {
-      if (gap.over() && frame.request.deck() instanceof TypeDeck.Bare) {
-        long floor = frame.line(gap.station());
-        for (long up = floor - 1; up <= floor; up++) {
-          var at = new Position(gap.column().x(), frame.world(up), gap.column().z());
-          closing.fillGap(at, closing(TypeSpec.Sides.FLOOR, gap.station()));
-        }
+      if (gap.over()) {
+        fillCourses(gap, closing);
       }
       long bottom = gap.over() ? crown(gap.station()) + 1 : frame.line(gap.station());
       if (!gap.over()
@@ -705,6 +717,50 @@ final class TunnelLayout {
         var at = new Position(gap.column().x(), frame.world(up), gap.column().z());
         if (!openings.contains(at)) {
           closing.fillGap(at, gap.part());
+        }
+      }
+    }
+  }
+
+  /// Copy the courses of the lining at this station, including each layer's own material.
+  private void fillCourses(Gap gap, Closing closing) {
+    for (Columns.Span span : courses.getOrDefault(gap.station(), List.of())) {
+      for (long up = span.bottom(); up <= span.top(); up++) {
+        var at = new Position(gap.column().x(), frame.world(up), gap.column().z());
+        closing.fillGap(at, span.part());
+      }
+    }
+  }
+
+  /// A walked offset can miss a column even behind the last block of the face. Follow the actual
+  /// courses inward and close only intervals bounded by blocks of the tunnel.
+  private void closeBehind(Sill sill, Closing closing) {
+    Position column = sill.column();
+    Position step = sill.inward();
+    long floor = frame.world(frame.line(sill.station()));
+    if (!frame.loose.containsKey(new Position(column.x(), floor, column.z()))) {
+      return;
+    }
+    int reach = Closing.reach(frame.right - frame.left + 1);
+    for (Columns.Span span : courses.get(sill.station())) {
+      for (long up = span.bottom(); up <= span.top(); up++) {
+        long y = frame.world(up);
+        var at = new Position(column.x(), y, column.z());
+        if (!closing.unlined(at)) {
+          continue;
+        }
+        var missing = new ArrayList<Position>();
+        for (int i = 1; i <= reach; i++) {
+          at = new Position(at.x() + step.x(), y, at.z() + step.z());
+          if (frame.reserved.contains(at)) {
+            break;
+          }
+          if (closing.unlined(at)) {
+            missing.forEach(block -> closing.fillGap(block, span.part()));
+            missing.clear();
+            continue;
+          }
+          missing.add(at);
         }
       }
     }
