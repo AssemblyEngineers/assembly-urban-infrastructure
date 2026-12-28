@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.NavigableMap;
 import java.util.NavigableSet;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -43,8 +44,15 @@ final class DeckReader {
   /// @param first the station of the course where the structure begins
   /// @param curved whether part of the deck was left out because the line bends
   /// @param differing the blocks of the deck that are not the ones of its cross-section
+  /// @param steps the stations where an edge steps inward
   record Reading(
-      Grid grid, Deck deck, Course course, int first, boolean curved, List<Position> differing) {
+      Grid grid,
+      Deck deck,
+      Course course,
+      int first,
+      boolean curved,
+      List<Position> differing,
+      List<Integer> steps) {
     /// The block of the line at a station of the structure, at the height of the deck there.
     Position line(int station) {
       Position at = course.centre(first + station);
@@ -99,7 +107,35 @@ final class DeckReader {
     Grid grid = grid(scene, course, ends[0], stretch);
     Deck deck = section(grid, columns);
     var differing = take(grid, deck);
-    return new Reading(grid, deck, course, ends[0], straight.curved(), differing);
+    return new Reading(
+        grid, deck, course, ends[0], straight.curved(), differing, steps(grid, deck));
+  }
+
+  /// An inward step stands only where the original edge is empty at that height. Check the whole
+  /// row against the original blocks, including those already taken by the section, before leaving
+  /// any of it out of the copy. Even one overlap keeps the whole row for the other readers.
+  private static List<Integer> steps(Grid grid, Deck deck) {
+    var rows = new TreeMap<Spot, List<Cell>>();
+    for (Cell cell : grid.open()) {
+      Spot spot = Spot.of(cell.at());
+      if (spot.dy() > 0 && spot.o() > deck.left() && spot.o() < deck.right()) {
+        rows.computeIfAbsent(spot, key -> new ArrayList<>()).add(cell);
+      }
+    }
+
+    var stations = new TreeSet<Integer>();
+    rows.forEach((spot, row) -> {
+      int edge = spot.o() - deck.left() <= deck.right() - spot.o() ? deck.left() : deck.right();
+      if (Math.abs(spot.o() - edge) <= 2
+          && deck.section().containsKey(new Spot(edge, spot.dy()))
+          && row.stream().noneMatch(cell -> grid.get(cell.at().t(), edge, spot.dy()) != null)) {
+        for (Cell cell : row) {
+          grid.leave(cell.at());
+          stations.add(cell.at().t());
+        }
+      }
+    });
+    return List.copyOf(stations);
   }
 
   private static Unreadable nothing(Scene scene, String reason) {

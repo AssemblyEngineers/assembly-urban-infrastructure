@@ -2509,7 +2509,9 @@ The survey reads the blocks in a fixed order.
    on a slant or a bend, only a straight stretch of at least 12 blocks is read and the summary names
    it, and a deck with no such stretch stops.
 3. What stands at most stations across the deck is its section, with a parapet where its edge
-   carries something.
+   carries something. A row one or two blocks inward that stands only where the edge is empty at
+   that height is a step in the parapet. The summary names the stations and the copy runs the edge
+   straight. Where the two rows stand together at even one station, the whole second row stays.
 4. Everything else is read as a member along the line, a support that stands on the ground, a brace
    between two of those, a section at the supports, or a small thing that repeats and becomes a part
    of the kit.

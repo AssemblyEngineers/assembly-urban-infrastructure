@@ -40,6 +40,7 @@ final class Summary {
     summary.lacking(shape, compared);
     summary.found(shape, name, text.braces());
     summary.compared(compared);
+    summary.steps(shape.reading().steps());
     notes.stream().distinct().forEach(summary.lines::add);
     summary.curved(shape);
     summary.differing(shape, text.inDeck());
@@ -259,6 +260,27 @@ final class Summary {
     if (!at.isEmpty()) {
       place(what + at.size(), at);
     }
+  }
+
+  /// Name every station of an inward step, giving consecutive stations as a stretch.
+  private void steps(List<Integer> stations) {
+    if (stations.isEmpty()) {
+      return;
+    }
+    var stretches = new ArrayList<String>();
+    for (int i = 0; i < stations.size(); i++) {
+      int first = stations.get(i);
+      int last = first;
+      while (i + 1 < stations.size() && stations.get(i + 1) == last + 1) {
+        last = stations.get(++i);
+      }
+      stretches.add(first == last ? Integer.toString(first) : first + " to " + last);
+    }
+    lines.add(
+        "The parapet steps inward at "
+            + (stations.size() == 1 ? "station " : "stations ")
+            + String.join(", ", stretches)
+            + ". The copy runs the edge straight.");
   }
 
   private void curved(Shape shape) {
