@@ -438,6 +438,52 @@ def shipped_copies(ae, site, south=False):
     return offered, found
 
 
+def humped_bridge(ae, site):
+    """Survey a bridge on its own grades, then build the same type on that path and a level one."""
+    path = "path = [[72, 67, 54], [72, 70, 72], [72, 70, 98], [72, 67, 116]]"
+    level = "path = [[72, 67, 54], [72, 67, 116]]"
+    bounds = "min = [0, -64, 0] max = [127, 100, 127]"
+
+    def ground(x, y, z):
+        if y <= 52:
+            return "stone"
+        return "water" if y <= 59 else "air"
+
+    def draw(line, *members):
+        (site / "bridge.ae").write_text(
+            bridge("span", (line, "width = 7", "in_water = yes", *members))
+        )
+        solve_and_accept(ae, site, inputs, {"span": ("bridge.ae", BRIDGE_FILES)})
+        return standing(cells_by_element(ae, site, inputs)["span"])
+
+    spans.prepare(site, {}, spans.SITE.replace(spans.BOUNDS, bounds))
+    inputs = spans.selectors(site, ground, (8, 8))
+    original = draw(path)
+    (site / "bridge.ae").unlink()
+    for store in ("solved", "stores"):
+        shutil.rmtree(site / "data" / store, ignore_errors=True)
+    built = with_hand_built(site, inputs, original)
+    result = copy_style(ae, site, built, ((64, 45, 54), (80, 80, 116)), "crest")
+    kit, design = proposed(result, "crest")
+    summary = result["report"]["summary"]
+    first = summary.splitlines()[0]
+    assert "path = [[" in first and "max_grade" not in summary, summary
+    learned = first[first.index("path = "):first.index("]]") + 2]
+    assert learned.count("[") == 5, learned
+    assert "braces: 0" in summary and "braces =" not in design, (summary, design)
+    assert "finial" not in design, design
+    assert deck_width(kit) == 7, kit
+    accept(result)
+
+    members = ("type = crest", 'kit = "kits/crest.aekit"')
+    copied = draw(learned, *members)
+    matched = sum(copied.get(at) == state for at, state in original.items())
+    assert matched * 100 >= 99 * len(original), (matched, len(original), summary)
+    assert draw(path, *members) == copied
+    flat = draw(level, *members)
+    assert all((72, 67, z) in flat for z in range(54, 117))
+
+
 # Boxes that propose nothing, and the same box twice.
 
 
@@ -534,6 +580,7 @@ COPY_STYLE_CHECKS = tuple(
         on_private_site,
         (
             built_bents,
+            humped_bridge,
             shipped_types_copy,
             shipped_types_copy_to_the_south,
             nothing_built,

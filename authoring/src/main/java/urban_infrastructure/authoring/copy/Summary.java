@@ -12,7 +12,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// What a survey says of what it found and of what it is unsure of, a line each.
 final class Summary {
   /// The run that a bridge climbs one block in, unless it writes `max_grade`.
-  private static final int STEEPEST = 6;
+  static final int STEEPEST = 6;
 
   /// The most places that a line names.
   private static final int NAMED = 3;
@@ -37,8 +37,13 @@ final class Summary {
       BridgeComparison compared,
       BoxReader.Read read) {
     var summary = new Summary();
-    summary.lacking(shape, compared);
+    if (shape.points().size() == 2) {
+      summary.lacking(shape, compared);
+    }
     summary.found(shape, name, text.braces());
+    if (shape.points().size() > 2) {
+      summary.lacking(shape, compared);
+    }
     summary.compared(compared);
     summary.steps(shape.reading().steps());
     notes.stream().distinct().forEach(summary.lines::add);
@@ -160,35 +165,53 @@ final class Summary {
   private void found(Shape shape, String name, int braces) {
     var reading = shape.reading();
     Deck deck = shape.deck();
-    Position from = reading.line(0);
-    Position to = reading.line(shape.length());
+    var points = shape.points().stream().map(reading::line).toList();
+    Position from = points.getFirst();
+    Position to = points.getLast();
+    String path =
+        points.size() == 2
+            ? "from " + BoxReader.written(from) + " to " + BoxReader.written(to)
+            : "along path = ["
+                + String.join(
+                    ", ",
+                    points.stream()
+                        .map(at -> "[" + at.x() + ", " + at.y() + ", " + at.z() + "]")
+                        .toList())
+                + "]";
     lines.add(
         "Proposes the kit "
             + name
             + " and the bridge type "
             + name
-            + " from the bridge that runs from "
-            + BoxReader.written(from)
-            + " to "
-            + BoxReader.written(to)
+            + " from the bridge that runs "
+            + path
             + ", "
             + (shape.length() + 1)
             + " blocks long. A new bridge takes the type with "
             + drawn(deck)
             + " and the kit.");
-    long climb = Math.abs(to.y() - from.y());
-    if (climb * STEEPEST > shape.length()) {
+    long climb = 0;
+    int run = shape.length();
+    for (int i = 1; i < points.size(); i++) {
+      long rise = Math.abs(points.get(i).y() - points.get(i - 1).y());
+      int length = shape.points().get(i) - shape.points().get(i - 1);
+      if (rise * run > climb * length) {
+        climb = rise;
+        run = length;
+      }
+    }
+    if (climb * STEEPEST > run) {
       lines.add(
           "The line climbs or falls "
               + climb
               + " in "
-              + shape.length()
+              + run
               + ", steeper than the 1 in "
               + STEEPEST
               + " that a bridge allows by itself, so a new bridge on it also writes max_grade = "
               + climb
               + "/"
-              + shape.length()
+              + run
               + ".");
     }
     lines.add(

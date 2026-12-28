@@ -2507,8 +2507,12 @@ The survey reads the blocks in a fixed order.
 
 1. The natural ground and what grows on it are removed, by Earthworks' natural tables and the
    site's `extra_natural`, with water and bedrock.
-2. The deck is the widest long layer that can be walked, level or evenly climbing, and the line runs
-   along its middle. Copy style reads bridges along x or z so far. Where the deck leaves such a line,
+2. The deck is the widest long layer that can be walked. Copy style follows its heights along the
+   middle and finds the fewest points whose steps give those heights. A level deck or an even climb
+   takes two points. Where the grade changes, the summary gives the path to write. The proposed
+   type can also be used on a level path. If the deck needs more than 16 points or a point at nearly
+   every station, the survey stops and names where it becomes uneven. Draw the box around a stretch
+   that is level or climbs evenly. Copy style reads bridges along x or z so far. Where the deck leaves such a line,
    on a slant or a bend, only a straight stretch of at least 12 blocks is read and the summary names
    it, and a deck with no such stretch stops.
 3. What stands at most stations across the deck is its section, with a parapet where its edge

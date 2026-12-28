@@ -43,6 +43,16 @@ record BridgeComparison(
   static BridgeComparison of(
       Shape shape, String name, BridgeProposal.Text text, BoxReader.Read read) {
     var line = new Frame(shape);
+    var grid = shape.reading().grid();
+    var corners =
+        shape.points().stream()
+            .map(station -> new Position(station, grid.surface(station), 0))
+            .toList();
+    var surface =
+        java.util.stream.IntStream.rangeClosed(0, shape.length())
+            .map(grid::surface)
+            .boxed()
+            .toList();
     BridgeTrial.Result result =
         BridgeTrial.run(
             new BridgeTrial.Proposal(
@@ -50,9 +60,8 @@ record BridgeComparison(
                 text.type(),
                 text.trial(),
                 new Name("deck_" + shape.deck().width()),
-                shape.length(),
-                shape.reading().line(0).y(),
-                shape.reading().line(shape.length()).y(),
+                corners,
+                surface,
                 line.terrain(read)));
     if (result.reason().isPresent()) {
       boolean unheld = shape.supports().isEmpty() && shape.abutments().isEmpty();

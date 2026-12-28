@@ -59,18 +59,47 @@ public final class BridgeTrial {
   /// @param members the members of the type as the design writes them
   /// @param kit the kit, holding its blocks as for a line running east
   /// @param deck the section of the kit that draws the deck
-  /// @param last the number of the last station of the line
-  /// @param startHeight the height of the deck's surface at the first station
-  /// @param endHeight its height at the last
+  /// @param corners the points of the line in trial coordinates, with x counting stations
+  /// @param surface the heights to check against the stepped line, empty for a trial of a given
+  ///   path
   public record Proposal(
       Name name,
       Map<String, String> members,
       Kit kit,
       Name deck,
-      int last,
-      long startHeight,
-      long endHeight,
-      Terrain terrain) {}
+      List<Position> corners,
+      List<Integer> surface,
+      Terrain terrain) {
+    public Proposal {
+      corners = List.copyOf(corners);
+      surface = List.copyOf(surface);
+    }
+
+    /// A trial between two ends on one grade.
+    public Proposal(
+        Name name,
+        Map<String, String> members,
+        Kit kit,
+        Name deck,
+        int last,
+        long startHeight,
+        long endHeight,
+        Terrain terrain) {
+      this(
+          name,
+          members,
+          kit,
+          deck,
+          List.of(new Position(0, startHeight, 0), new Position(last, endHeight, 0)),
+          List.of(),
+          terrain);
+    }
+
+    /// The last station counts the blocks along the line, irrespective of the grades.
+    public int last() {
+      return Math.toIntExact(corners.getLast().x());
+    }
+  }
 
   /// How the blocks of a part are turned to the way a line runs.
   public enum Way {
@@ -147,6 +176,12 @@ public final class BridgeTrial {
                 Optional.empty())
             .keeping(keepOut);
     request = request.along(DeckLayout.stepped(type.spec(), request));
+    for (int station = 0; station < proposal.surface().size(); station++) {
+      Position placed = request.line().stations().get(station);
+      if (placed.y() != proposal.surface().get(station)) {
+        return refused(uneven(station), List.of(placed));
+      }
+    }
     SupportRows asked = SupportRows.of(type, request);
     long width = asked.right() - asked.left() + 1;
     if (width > Bridge.WIDEST) {
@@ -188,12 +223,17 @@ public final class BridgeTrial {
     return checked(site, keepOut, request.line(), layout, lowered, world);
   }
 
+  /// The advice for a deck that the bridge's own steps cannot follow.
+  public static String uneven(int station) {
+    return "The deck is uneven from station "
+        + station
+        + ". Draw the box around a stretch that is level or climbs evenly.";
+  }
+
+  /// Lay all the grades on one line so every part counts stations from the same end.
   private static StructureLine line(Proposal proposal) {
-    var corners =
-        List.of(
-            new Position(0, proposal.startHeight(), 0),
-            new Position(proposal.last(), proposal.endHeight(), 0));
-    List<Long> radii = List.of(0L, 0L);
+    var corners = proposal.corners();
+    List<Long> radii = java.util.Collections.nCopies(corners.size(), 0L);
     LaidLine laid = LaidLine.of(corners, radii);
     return new StructureLine(
         corners,
