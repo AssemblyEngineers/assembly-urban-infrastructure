@@ -458,7 +458,8 @@ def a_dam_solved_before_and_after_its_weir(runtime, target):
 def a_spillway_taken_out_closes_its_dam(runtime, target):
     """A dam that holds a lake of the world and its spillway are built, and the water runs. Taking
     the weir out leaves what the dam built without it leaves, but for the water that ran into
-    air."""
+    air. Where the spillway was added to a standing dam, a water source that somebody set in the
+    former opening stops that take-out, as a brick there does."""
     gate = CASES["spillway"]
 
     def lake(land):
@@ -510,6 +511,24 @@ def a_spillway_taken_out_closes_its_dam(runtime, target):
             and not (at in ran and closed.get(at, AIR) == AIR)
         )
         assert not wrong, (len(wrong), [(at, closed.get(at), now.get(at)) for at in wrong[:8]])
+
+    with private_site(target) as site:
+        case = start(site)
+        build(case, dam, ("dam",))
+        build(case, dam + weir, ("dam", "spill"))
+        ran = {
+            at: {"block": WATER, "properties": {"level": str(level)}}
+            for at, level in flooded(case.now(), gate.box).items()
+        }
+        case.write("dam.ae", dam + gone, ("dam", "spill"))
+        inputs = case.inputs
+        # Above the crest, in a cell that the dam's body filled before the opening.
+        cell = [31, 5, 24]
+        for put in (SOURCE, block("bricks")):
+            case.inputs = with_hand_built(site, inputs, ran | {tuple(cell): put})
+            event = run(case.ae, site, "solve", "--stale", *case.inputs, expect=1)[-1]
+            stops = event["result"]["report"]["stops"]
+            assert [stop["box"]["min"] for stop in stops] == [cell], (put, stops)
 
 
 BATTERED_DAM = (
