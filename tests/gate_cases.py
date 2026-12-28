@@ -471,13 +471,22 @@ LOW_SOFFIT_SETTING = viaduct(
 )
 
 # A road carried over the valley on a bridge. The run takes the bridge out of the design once it is
-# built, and the road's plan then stops and leaves the world alone.
+# built, and the plan then stops for the road, and for the bridge whose blocks still stand, and
+# leaves the world alone.
 DELETED_BRIDGE = viaduct(
     "deleted-bridge",
     (Camera("the upper road on its bents", (64, 10, -6), 0.0, 0.0),),
     deletes=Deletion(
         "bridge.ae",
-        (("AE4173", "upper", "No element carries this span of upper: stations 10 to 97"),),
+        (
+            (
+                "AE5009",
+                "viaduct",
+                "viaduct is gone from the design, but blocks it built still stand: to take it out, "
+                "put it back, set remove = yes, solve, apply the plan, then delete it.",
+            ),
+            ("AE4173", "upper", "No element carries this span of upper: stations 10 to 97"),
+        ),
     ),
 )
 

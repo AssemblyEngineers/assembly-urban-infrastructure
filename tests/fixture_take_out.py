@@ -1,0 +1,898 @@
+"""Structures that are changed, moved and taken out, of every kind, against the real runtime.
+
+Each case builds a structure and an earthwork that fits it on shaped ground, in one stale run.
+Plans are applied, so that the site knows who built each block, and then written into the capture.
+What stands afterwards is compared cell for cell with the ground before the build, or with the same
+structure built alone.
+"""
+
+import functools
+import shutil
+from typing import NamedTuple
+
+import fixture_apply
+import fixture_bridge
+import fixture_locks
+from fixture_acceptance import STRUCTURE_FILES
+from fixture_ae import run
+from fixture_capture import AIR, planned_cells
+from fixture_fixtures import fixtures
+from fixture_kits import with_hand_built
+from fixture_publication import private_site
+from fixture_tunnels import ROADS, Ground, earthwork, tunnel
+from fixture_walls import Cased, shaped, wall
+
+KIT = 'kit = "urban_infrastructure:kits/modern_concrete.aekit"'
+REMOVE = "remove = yes"
+# The notices of a plan that writes nothing and of an earthwork that leaves a block in its fill.
+NOTICES = {"AE5007", "AE5008"}
+PLANKS = {"block": "minecraft:oak_planks", "properties": {}}
+BRICKS = {"block": "minecraft:bricks", "properties": {}}
+
+
+def bridge(members, z=16):
+    path = f"path = [[4, 1, {z}], [28, 1, {z}]]"
+    return fixture_bridge.bridge("span", (path, "width = 5", *members))
+
+
+def dyke(members, x=10):
+    return wall("dyke", [(x, 4, 8), (x, 4, 24)], *members)
+
+
+def tube(members, z=10):
+    points = f"[[4, 1, {z}], [44, 1, {z}]]"
+    lines = "".join(f"  {line}\n" for line in (f"path = {points}", "clear_width = 5", *members))
+    return f"tunnel tube {{\n{lines}}}\n"
+
+
+def posts(members, z=10):
+    path = f"path = [[4, 0, {z}], [28, 0, {z}]]"
+    return fixtures("posts", path, *members)
+
+
+PYLONS = ('kit = "kits/fixtures.aekit"', "part = pylon", "every = 24", "link = cable")
+LAMPS = (KIT, "part = lamp_single", "every = 8")
+
+
+def gorge(x, _z):
+    return -12 if 10 <= x <= 22 else 0
+
+
+def flat(_x, _z):
+    return 0
+
+
+def hill(x, _z):
+    return 14 if 10 <= x <= 37 else 0
+
+
+class Kind(NamedTuple):
+    element: str
+    # Some sort before their structure and some after it.
+    grade: str
+    surface: object
+    chunks: tuple
+    area: tuple
+    built: str
+    changes: dict
+    # Away from where a change takes the structure.
+    side: tuple
+    # The changes that stop where an earthwork has cut for the structure as it stands.
+    unfitted: tuple = ()
+
+
+def kind(name):
+    if name == "bridge":
+        return Kind(
+            "span",
+            "agrade",
+            gorge,
+            (2, 2),
+            ((0, -20, 8), (31, 8, 31)),
+            bridge(()),
+            {
+                "moved": bridge((), z=20),
+                "retyped": bridge(("type = std_bents",)),
+                "kit": bridge((KIT,)),
+            },
+            (0, 0, -1),
+        )
+    if name == "wall":
+        return Kind(
+            "dyke",
+            "grade",
+            flat,
+            (2, 2),
+            ((4, -8, 4), (26, 12, 28)),
+            dyke(()),
+            {
+                "moved": dyke((), x=18),
+                "retyped": dyke(("type = std_barrier",)),
+                "kit": dyke((KIT,)),
+            },
+            (-1, 0, 0),
+        )
+    if name == "tunnel":
+        return Kind(
+            "tube",
+            "a_grade",
+            hill,
+            (3, 3),
+            ((0, -8, 0), (47, 26, 47)),
+            tube(()),
+            {
+                "moved": tube((), z=34),
+                "retyped": tube(("type = std_covered",)),
+                "kit": tube((KIT,)),
+            },
+            (-1, 0, 0),
+            unfitted=("retyped",),
+        )
+    return Kind(
+        "posts",
+        "grade",
+        flat,
+        (2, 2),
+        ((0, -8, 4), (31, 8, 28)),
+        posts(PYLONS),
+        {"moved": posts(PYLONS, z=20), "kit": posts(LAMPS)},
+        (0, 0, -1),
+    )
+
+
+class Standing:
+    """A site of which `text` declares the structures and an earthwork named `grade` fits
+    `fits`."""
+
+    def __init__(self, case, grade, area, fits):
+        self.case, self.grade, self.area, self.fits = case, grade, area, fits
+        self.ae, self.site = case.ae, case.site
+        self.start = case.now()
+        self.text, self.elements = "", ()
+
+    def declare(self, text, elements):
+        self.text, self.elements = text, elements
+        self.case.write("design.ae", text, elements, STRUCTURE_FILES)
+        fits = [name for name in self.fits if name in elements]
+        # The slopes stand a cliff, since the ground of a kind falls straight down.
+        ground = earthwork(self.grade, *self.area, fits=fits, cut=32, fill=32) if fits else ""
+        (self.site / "ground.ae").write_text(ground)
+        self.case.designs[self.grade] = ("ground.ae", "solved")
+
+    def now(self):
+        return self.case.now()
+
+    def put(self, blocks):
+        """Stand blocks in the world by hand."""
+        self.case.inputs = with_hand_built(self.site, self.case.inputs, blocks)
+
+    def compile(self, expect=0):
+        """The finished event of a plan, its findings' codes and the blocks that it changes, each
+        as it is and as it is written."""
+        event = run(self.ae, self.site, "plan", *self.case.inputs, expect=expect)[-1]
+        codes = {found["code"] for found in event["findings"]}
+        if event["event"] != "finished":
+            return event, codes, {}
+        changed = {
+            tuple(cell["at"]): (cell["from"], cell.get("to", AIR))
+            for cell in planned_cells(self.site / event["path"])
+            if cell["kind"] != "confirm"
+        }
+        return event, codes, changed
+
+    def deliver(self):
+        """Plan, apply and write into the capture. Gives the blocks that the plan changed."""
+        event, codes, changed = self.compile()
+        assert event["event"] == "finished" and codes <= NOTICES, event["findings"]
+        now = self.now()
+        for at, (before, after) in changed.items():
+            assert before == now[at], (at, before, now[at])
+            assert before != after, ("a cell is written with what it holds", at, before)
+        if changed:
+            fixture_apply.apply(self.case, event["plan_id"])
+            self.put({at: after for at, (_, after) in changed.items()})
+        return changed
+
+    def settle(self):
+        """Solve what is pending in one run, build it, and solve and plan again, which has to write
+        nothing. Gives the summaries of the first run."""
+        summaries = self.case.solve()
+        self.deliver()
+        self.case.solve()
+        again = self.deliver()
+        assert not again, sorted(again.items())[:8]
+        return summaries
+
+    def half(self):
+        """Solve what is pending and write every other block of its plan into the capture, as a
+        plan does that stops part of the way."""
+        self.case.solve()
+        event, codes, changed = self.compile()
+        assert codes <= NOTICES and len(changed) > 1, event["findings"]
+        self.put({at: changed[at][1] for at in sorted(changed)[::2]})
+
+    def saved(self):
+        files = [*self.site.glob("*.ae"), *(self.site / "data/solved").glob("*")]
+        files += (self.site / "data/stores").rglob("*")
+        return {file: file.read_bytes() for file in files if file.is_file()}
+
+    def restore(self, saved):
+        for file, held in saved.items():
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(held)
+
+    def deleted(self):
+        """The findings of a plan with every structure deleted from the design, and leave the site
+        as it was."""
+        saved, text, elements = self.saved(), self.text, self.elements
+        for name in elements:
+            for file in (self.site / "data/solved").glob(f"{name}.*"):
+                file.unlink()
+            for folder in (self.site / "data/stores").glob(f"*/{name}"):
+                shutil.rmtree(folder)
+            del self.case.designs[name]
+        kept = text
+        for name in elements:
+            kept = without(kept, name)
+        self.declare(kept, ())
+        self.case.designs.pop(self.grade)
+        (self.site / "ground.ae").write_text("")
+        for file in (self.site / "data/solved").glob(f"{self.grade}.*"):
+            file.unlink()
+        for folder in (self.site / "data/stores").glob(f"*/{self.grade}"):
+            shutil.rmtree(folder)
+        event, codes, changed = self.compile()
+        assert not changed, sorted(changed.items())[:8]
+        self.restore(saved)
+        self.declare(text, elements)
+        return codes
+
+
+def without(text, name):
+    """The design without the declaration of the element `name`."""
+    kept, skipping = [], False
+    for line in text.splitlines(keepends=True):
+        words = line.split()
+        if line.endswith("{\n") and len(words) > 1 and words[1] == name:
+            skipping = True
+        if not skipping:
+            kept.append(line)
+        if line == "}\n":
+            skipping = False
+    return "".join(kept)
+
+
+def removed(text):
+    """The declarations, each of which takes its structure out."""
+    return text.replace("\n}\n", f"\n  {REMOVE}\n}}\n")
+
+
+def ground(runtime, site, spec):
+    """A site on the shaped ground of a kind."""
+    capture, box = shaped(spec.chunks, spec.surface)
+    case = Cased(runtime / "ae", site, capture, box)
+    return Standing(case, spec.grade, spec.area, (spec.element,))
+
+
+def alone(runtime, target, spec, text, fitted=True):
+    """The world in which `text` alone has been built."""
+    with private_site(target) as site:
+        built = ground(runtime, site, spec)
+        if not fitted:
+            built.fits = ()
+        built.declare(text, (spec.element,))
+        built.settle()
+        return built.now()
+
+
+def joined(content):
+    """A block without the sides that the game joins it on by itself."""
+    if not content["block"].endswith(("_fence", "_pane", "_wall", "iron_bars")):
+        return content
+    sides = ("north", "south", "east", "west", "up")
+    held = {name: value for name, value in content["properties"].items() if name not in sides}
+    return {**content, "properties": held}
+
+
+def differing(one, other):
+    found = (at for at in one if joined(one[at]) != joined(other[at]))
+    return sorted((at, one[at], other[at]) for at in found)[:8]
+
+
+def assert_world(now, wanted):
+    assert now.keys() == wanted.keys() and not differing(now, wanted), differing(now, wanted)
+
+
+def beside(world, start, side):
+    """A cell next to one of the structure's blocks, on one side, that was air before the structure
+    and still is, over ground that holds it."""
+    air = "minecraft:air"
+    built = [at for at in world if world[at] != start[at] and world[at]["block"] != air]
+    found = [tuple(a + b for a, b in zip(at, side)) for at in built]
+    found = [at for at in found if world[at]["block"] == air and start[at]["block"] == air]
+    found = [(x, y, z) for x, y, z in found if start[x, y - 1, z]["block"] != air]
+    return max(found, key=lambda at: (sum(a * b for a, b in zip(at, side)), at[1], at))
+
+
+def structural(world, start):
+    """The highest block that the structure laid where there was air."""
+    air = "minecraft:air"
+    laid = [at for at in world if world[at]["block"] != air and start[at]["block"] == air]
+    return max(laid, key=lambda at: (at[1], at))
+
+
+def changed_and_taken_out(name, runtime, target):
+    """Move it, retype it, give it another kit and take it out. Before it is taken out, deleting it
+    is told as AE5009, and afterwards it is not."""
+    spec = kind(name)
+    one = (spec.element,)
+    with private_site(target) as site:
+        built = ground(runtime, site, spec)
+        start = built.start
+
+        # A structure that was never built writes nothing.
+        built.declare(removed(spec.built), one)
+        summary = built.settle()[spec.element]
+        assert "there is nothing to give back" in summary, summary
+        assert_world(built.now(), start)
+
+        built.declare(spec.built, one)
+        built.settle()
+        first = built.now()
+        assert first != start
+
+        # An edit that is not solved stops the plan.
+        built.declare(spec.changes["moved"], one)
+        event, codes, _ = built.compile(expect=1)
+        assert event["event"] == "refused" and "AE3005" in codes, event
+        built.declare(spec.built, one)
+
+        codes = built.deleted()
+        assert "AE5009" in codes, codes
+
+        for change, text in spec.changes.items():
+            if change in spec.unfitted:
+                continue
+            print(f"{name}: {change}")
+            built.declare(text, one)
+            built.settle()
+            assert_world(built.now(), alone(runtime, target, spec, text))
+            built.declare(spec.built, one)
+            built.settle()
+            assert_world(built.now(), first)
+
+        built.declare(removed(spec.built), one)
+        summary = built.settle()[spec.element]
+        assert " back to what was there before " in summary, summary
+        assert_world(built.now(), start)
+        codes = built.deleted()
+        assert "AE5009" not in codes, codes
+
+        # A take-out needs neither the type nor the kit that the structure was built with.
+        built.declare(spec.changes["kit"], one)
+        built.settle()
+        built.declare(removed(spec.built), one)
+        built.settle()
+        assert_world(built.now(), start)
+
+        # Set back to `no` once the plan is applied.
+        built.declare(spec.built, one)
+        built.settle()
+        assert_world(built.now(), first)
+
+        # Moved and then taken out, with no solve of what stood there before.
+        built.declare(spec.changes["moved"], one)
+        built.settle()
+        built.declare(removed(spec.changes["moved"]), one)
+        built.settle()
+        assert_world(built.now(), start)
+
+        # A build that was applied in part is taken out.
+        built.declare(spec.built, one)
+        built.half()
+        built.declare(removed(spec.built), one)
+        built.settle()
+        assert_world(built.now(), start)
+
+        # A take-out that was applied in part is set back to `no`.
+        built.declare(spec.built, one)
+        built.settle()
+        built.declare(removed(spec.built), one)
+        built.half()
+        built.declare(spec.built, one)
+        built.settle()
+        assert_world(built.now(), first)
+
+
+def changed_without_an_earthwork(name, change, runtime, target):
+    """A change that is made with no earthwork fitted, and the take-out of what it built."""
+    spec = kind(name)
+    one = (spec.element,)
+    text = spec.changes[change]
+    with private_site(target) as site:
+        built = ground(runtime, site, spec)
+        built.fits = ()
+        built.declare(spec.built, one)
+        built.settle()
+
+        built.declare(text, one)
+        built.settle()
+        assert_world(built.now(), alone(runtime, target, spec, text, fitted=False))
+
+        built.declare(removed(text), one)
+        built.settle()
+        assert_world(built.now(), built.start)
+
+
+def beside_a_structure(name, runtime, target):
+    """A block that somebody placed against a structure stays through every change and the
+    take-out. No earthwork fits the structure here, since an earthwork stops at a block that
+    somebody built in its Area."""
+    spec = kind(name)
+    one = (spec.element,)
+    with private_site(target) as site:
+        built = ground(runtime, site, spec)
+        built.fits = ()
+        built.declare(spec.built, one)
+        built.settle()
+        against = beside(built.now(), built.start, spec.side)
+        built.put({against: PLANKS})
+
+        for text in (*spec.changes.values(), removed(spec.built)):
+            built.declare(text, one)
+            built.settle()
+            assert built.now()[against] == PLANKS
+        assert_world(built.now(), built.start | {against: PLANKS})
+
+
+def stopped_take_outs(name, runtime, target):
+    """What stops a take-out: a block that somebody built in a cell of the structure, and a store
+    that is missing, cut short or of another element."""
+    spec = kind(name)
+    one = (spec.element,)
+    with private_site(target) as site:
+        built = ground(runtime, site, spec)
+        built.declare(spec.built, one)
+        built.settle()
+        first = built.now()
+        taken = structural(first, built.start)
+
+        built.put({taken: BRICKS})
+        built.declare(removed(spec.built), one)
+        event = run(built.ae, built.site, "solve", "--stale", *built.case.inputs, expect=1)[-1]
+        (stop,) = event["result"]["report"]["stops"]
+        assert "captured minecraft:bricks" in stop["reason"], stop
+        assert stop["box"]["min"] == list(taken) and not event["result"]["files"], (taken, stop)
+        built.put({taken: first[taken]})
+
+        # Built after the solve, the block leaves it stale, and the plan writes nothing.
+        built.case.solve()
+        built.put({taken: BRICKS})
+        event, codes, _ = built.compile(expect=1)
+        assert event["event"] == "refused" and "AE3005" in codes, event
+        built.put({taken: first[taken]})
+        built.declare(spec.built, one)
+        built.case.solve()
+
+        saved = built.saved()
+        stores = sorted(
+            file
+            for file in (built.site / "data/stores").glob(f"*/{spec.element}/**/*")
+            if file.is_file()
+        )
+        assert stores, "no store"
+        with private_site(target) as other:
+            elsewhere = ground(runtime, other, spec)
+            elsewhere.declare(spec.changes["moved"], one)
+            elsewhere.settle()
+            of_another = {
+                built.site / file.relative_to(elsewhere.site): held
+                for file, held in elsewhere.saved().items()
+                if "stores" in file.parts and spec.element in file.parts
+            }
+        with private_site(target) as other:
+            neighbour = ground(runtime, other, spec)
+            neighbour.fits = ()
+            # It stands elsewhere: the store of a like element at the same place reads the same.
+            renamed = spec.changes["moved"].replace(f" {spec.element} {{", " neighbour {")
+            neighbour.declare(renamed, ("neighbour",))
+            neighbour.settle()
+            held_by_other = {
+                built.site
+                / str(file.relative_to(neighbour.site)).replace(
+                    "/neighbour/", f"/{spec.element}/"
+                ): held
+                for file, held in neighbour.saved().items()
+                if "stores" in file.parts and "neighbour" in file.parts
+            }
+        assert set(held_by_other) == set(stores), (held_by_other.keys(), stores)
+        assert all(held_by_other[file] != saved[file] for file in stores)
+        damages = {
+            "missing": lambda: [file.unlink() for file in stores],
+            "cut short": lambda: [
+                file.write_bytes(file.read_bytes()[: file.stat().st_size // 2]) for file in stores
+            ],
+            "of another build": lambda: built.restore(of_another),
+            "of another element": lambda: built.restore(held_by_other),
+        }
+        for damage, apply_damage in damages.items():
+            apply_damage()
+            built.declare(removed(spec.built), one)
+            event = run(built.ae, built.site, "solve", "--stale", *built.case.inputs, expect=1)[-1]
+            print(f"{name}: a store that is {damage}: {event}"[:400])
+            for file in stores:
+                file.unlink(missing_ok=True)
+            built.restore(saved)
+
+
+def a_bridge_with_lamps_in_one_plan(runtime, target):
+    """A bridge and the lamps on it are taken out with one stale run and one plan, whichever of
+    them the file declares first. Before that, deleting them is told as AE5009."""
+    spec = kind("bridge")
+    both = ("span", "lamps")
+    span = bridge((KIT,))
+    lamps = fixtures("lamps", "carries = span", "slot = parapet", "part = lamp_single", "every = 8")
+    for text in (span + lamps, lamps + span):
+        with private_site(target) as site:
+            built = ground(runtime, site, spec)
+            built.fits = both
+            built.declare(text, both)
+            built.settle()
+            first = built.now()
+            assert "AE5009" in built.deleted()
+
+            # The lamps of a bridge that is taken out give back what they built.
+            built.declare(removed(span) + lamps, both)
+            summaries = built.settle()
+            assert "with span, which is taken out" in summaries["lamps"], summaries["lamps"]
+            assert_world(built.now(), built.start)
+
+            built.declare(text, both)
+            built.settle()
+            assert_world(built.now(), first)
+
+            # Raised by one block, the bridge builds where the lamps stand, and they leave it that.
+            raised = span.replace(", 1, 16]", ", 2, 16]")
+            built.declare(raised + removed(lamps), both)
+            built.settle()
+            built.declare(text, both)
+            built.settle()
+            assert_world(built.now(), first)
+
+            built.declare(removed(span) + removed(lamps), both)
+            event = built.case.solve()
+            assert set(both) <= set(event), event
+            built.deliver()
+            built.case.solve()
+            assert not built.deliver()
+            assert_world(built.now(), built.start)
+            assert "AE5009" not in built.deleted()
+
+
+def a_lock_on_a_canal(runtime, target):
+    """A lock is moved, given another kit and taken out, and the canal with its water is as it was
+    before the lock."""
+    lines = ("upper = head_water", "lower = tail_water")
+
+    def canal_of(site):
+        canal = fixture_locks.Canal(runtime, site)
+        area = ((0, -20, 0), (63, 12, 31))
+        built = Standing(canal.case, "grade", area, ("step", "head_water", "tail_water"))
+        return canal, built
+
+    def design(canal, start=24, members=()):
+        waters = canal.waters(upper_end=start - 1)
+        return waters + fixture_locks.lock("step", canal.path(start), *lines, *members)
+
+    def declare(built, text, remove=False):
+        locks = ("step",)
+        if remove:
+            at = text.index("lock step")
+            text = text[:at] + removed(text[at:])
+        built.text, built.elements = text, locks
+        built.case.write("design.ae", text, locks, STRUCTURE_FILES)
+        fits = ["step", "head_water", "tail_water"]
+        (built.site / "ground.ae").write_text(earthwork("grade", *built.area, fits=fits))
+        built.case.designs["grade"] = ("ground.ae", "solved")
+
+    def built_alone(start=24, members=()):
+        with private_site(target) as site:
+            canal, built = canal_of(site)
+            declare(built, design(canal, start, members))
+            built.settle()
+            return built.now()
+
+    for gates in ((), ("gates = none",)):
+        with private_site(target) as site:
+            canal, built = canal_of(site)
+            # The canal is dug and filled first, which the lock is then put into.
+            built.declare(canal.waters(), ())
+            fits = ["head_water", "tail_water"]
+            (built.site / "ground.ae").write_text(earthwork("grade", *built.area, fits=fits))
+            built.settle()
+            start = built.now()
+
+            declare(built, design(canal, members=gates))
+            built.settle()
+            first = built.now()
+            if not gates:
+                for moved, members in ((23, gates), (24, (fixture_locks.CONCRETE,))):
+                    declare(built, design(canal, moved, members))
+                    built.settle()
+                    assert_world(built.now(), built_alone(moved, members))
+                    declare(built, design(canal))
+                    built.settle()
+                    assert_world(built.now(), first)
+
+            declare(built, design(canal, members=gates), remove=True)
+            summary = built.settle()["step"]
+            assert " back to what was there before it." in summary, summary
+            assert_world(built.now(), start)
+            declare(built, design(canal, members=gates))
+            built.settle()
+            assert_world(built.now(), first)
+
+
+# A tunnel type with a verge along each wall, which carries lamps.
+VERGED = """tunnel_type verged {
+  method = bored
+  clear_height = 7
+  min_cover = 2
+  lining = [
+    { part = lining },
+    { part = lining where = roof },
+    { part = invert where = floor }
+  ]
+  guides = [{ name = verge side = both across = 1 up = 0 }]
+  slots = [{ name = verge follows = verge across = -1 }]
+}
+"""
+
+
+def bored(runtime, site):
+    """A site of one bored tunnel deep in rock, and no earthwork."""
+    capture, box = shaped((3, 2), lambda x, z: -40)
+    return Standing(Cased(runtime / "ae", site, capture, box), "grade", None, ())
+
+
+def forgotten(built, name, rest, elements):
+    """Delete `name` from the design with its solved files and store, leave `rest`, and give what
+    those files held."""
+    files = [*(built.site / "data/solved").glob(f"{name}.*")]
+    files += (built.site / "data/stores").glob(f"*/{name}/**/*")
+    saved = {file: file.read_bytes() for file in files if file.is_file()}
+    for file in saved:
+        file.unlink()
+    for folder in (built.site / "data/stores").glob(f"*/{name}"):
+        shutil.rmtree(folder)
+    del built.case.designs[name]
+    built.declare(rest, elements)
+    return saved
+
+
+def lamps_deleted_while_they_stand(host, runtime, target):
+    """Lamps are deleted from the design while they stand. With their solved files and store to put
+    back, writing them again with `remove = yes` takes them out. With neither, they are broken by
+    hand and AE5009 is downgraded."""
+    if host == "tube":
+        under = VERGED + tunnel(((6, -56, 16), (41, -56, 16)), "type = verged")
+        carried = ("carries = tube", "slot = verge", "part = bollard")
+        stopped_at = "This block changed since the Saved solution was accepted"
+    else:
+        under = bridge((KIT,))
+        carried = ("carries = span", "slot = parapet", "part = lamp_single")
+        stopped_at = "The survey found a built or unknown block"
+    lamps = fixtures("lamps", *carried, "every = 8")
+    one, both = (host,), (host, "lamps")
+
+    with private_site(target) as site:
+        if host == "tube":
+            built = bored(runtime, site)
+        else:
+            built = ground(runtime, site, kind("bridge"))
+            built.fits = both
+        built.declare(under, one)
+        built.settle()
+        bare = built.now()
+        built.declare(under + lamps, both)
+        built.settle()
+        first = built.now()
+        stood = [at for at in first if first[at] != bare[at]]
+        assert stood
+
+        # The plan names the lamps, and what they stood on or in does not solve past them.
+        saved = forgotten(built, "lamps", under, one)
+        event, codes, _ = built.compile(expect=1)
+        assert event["event"] == "refused" and {"AE5009", "AE3005"} <= codes, event
+        event = run(built.ae, built.site, "solve", "--stale", *built.case.inputs, expect=1)[-1]
+        (stop,) = event["result"]["report"]["stops"]
+        assert stopped_at in stop["reason"], stop
+
+        # Written again without its solved files, the take-out of lamps in a bore finds nothing to
+        # give back.
+        if host == "tube":
+            built.declare(under + removed(lamps), both)
+            summary = built.settle()["lamps"]
+            assert "there is nothing to give back" in summary, summary
+            assert_world(built.now(), first)
+            forgotten(built, "lamps", under, one)
+
+        built.restore(saved)
+        built.declare(under + removed(lamps), both)
+        summary = built.settle()["lamps"]
+        assert " back to what was there before " in summary, summary
+        assert_world(built.now(), bare)
+        # Deleted now, they leave no finding. An earthwork that named them in `fits` is solved
+        # again.
+        forgotten(built, "lamps", under, one)
+        built.case.solve()
+        _, codes, changed = built.compile()
+        assert codes <= NOTICES and not changed, (codes, changed)
+
+        # With neither the solved files nor the store, the blocks are broken by hand.
+        built.declare(under + lamps, both)
+        built.settle()
+        forgotten(built, "lamps", under, one)
+        built.put({at: bare[at] for at in stood})
+        built.case.solve()
+        event, codes, changed = built.compile()
+        assert "AE5009" in codes and not changed, (event["findings"], changed)
+        try:
+            fixture_apply.apply(built.case, event["plan_id"])
+        except AssertionError as error:
+            assert "blocking" in str(error), error
+        else:
+            raise AssertionError("a plan with AE5009 was applied")
+
+        release = built.site / "release.ae"
+        release.write_text('downgrade lamps { code = "AE5009" reason = "Broken by hand." }\n')
+        event, codes, changed = built.compile()
+        assert "AE5009" in codes and not changed, (event["findings"], changed)
+        fixture_apply.apply(built.case, event["plan_id"])
+        release.unlink()
+        _, codes, changed = built.compile()
+        assert codes <= NOTICES and not changed, (codes, changed)
+        assert_world(built.now(), bare)
+
+
+# The stand-in road's kit has no section seven or nine wide, so these sites have their own.
+WIDE_ROAD = """kit wide_road {
+  version = 1
+  roles = {
+    deck = "minecraft:gray_concrete"
+    curb = "minecraft:smooth_stone"
+  }
+  legend = { d = deck c = curb }
+}
+
+section deck_7 {
+  bay = 1
+  at = [3, 0]
+  rows = ["cdddddc"]
+}
+
+section deck_9 {
+  bay = 1
+  at = [4, 0]
+  rows = ["cdddddddc"]
+}
+"""
+# A road at this height goes over a gorge on a bridge and through a hill in a bored tunnel.
+DECK, ROAD_Z = -29, 24
+WAIVED = (
+    'downgrade road {\n  code = "AE4173"\n'
+    '  reason = "The structure is out while the road changes."\n}\n'
+)
+UNCARRIED = (("AE4173", "road"),)
+CARRIERS = {
+    "arch": (
+        "arch.ae",
+        "bridge arch {\n  carries = road\n  type = std_bents\n}\n",
+        lambda x, _z: -42 if 20 <= x <= 43 else -30,
+    ),
+    "tube": (
+        "tunnel.ae",
+        "tunnel tube {\n  carries = road\n  type = std_bored\n}\n",
+        lambda x, _z: -13 if 16 <= x <= 47 else -30,
+    ),
+}
+# The blocks in the road's clear height once its carrier is out: the rock of the tunnel's bore, 32
+# blocks long and 7 high and wide.
+GIVEN_BACK = {"arch": 0, "tube": 32 * 7 * 7}
+
+
+def over_the_road(world, width):
+    half = width // 2
+    return sum(
+        (x, y, z) in world
+        for x in range(4, 60)
+        for y in range(DECK + 1, DECK + 8)
+        for z in range(ROAD_Z - half, ROAD_Z + half + 1)
+    )
+
+
+def a_carrier_taken_out_from_under_its_road(name, runtime, target):
+    """A bridge or a tunnel is taken out from under the road it carries, the road is widened from
+    seven to nine, and the carrier comes back. The plan that takes it out is blocked until the road
+    says why it may stand on nothing."""
+    file, carrier, surface = CARRIERS[name]
+
+    def site_for(site):
+        built = Ground(runtime, site, lambda land: land.ground(surface), uses=ROADS)
+        (site / "data/kits").mkdir(parents=True, exist_ok=True)
+        (site / "data/kits/wide_road.aekit").write_text(WIDE_ROAD)
+        built.write(earthwork(fits=("road", name), cut=32, fill=32), "grade.ae")
+        return built
+
+    def declare(built, width, text, waived=False):
+        line = f"[[4, {DECK}, {ROAD_Z}], [59, {DECK}, {ROAD_Z}]]"
+        road = (
+            f"road road {{\n  line = {line}\n  width = {width}\n"
+            '  kit = "kits/wide_road.aekit"\n}\n'
+        )
+        built.write(road + (WAIVED if waived else ""), "road.ae")
+        built.write(text, file)
+
+    def settle(built, expected=()):
+        """Solve, build, and solve and plan again, which has to write nothing. Gives the element
+        that owns each cell of the first plan."""
+        built.accept()
+        cells = built.build(expected, receipts=True)
+        owners = {at: built.owners.get(at) for at in cells}
+        built.accept()
+        again = built.plan(expected)
+        assert again == {}, sorted(again.items())[:8]
+        return owners
+
+    with private_site(target) as site:
+        fresh = site_for(site)
+        declare(fresh, 9, carrier)
+        settle(fresh)
+        wanted = fresh.now()
+    with private_site(target) as site:
+        built = site_for(site)
+        start = built.now()
+        declare(built, 7, carrier)
+        road = {at for at, owner in settle(built).items() if owner == "road"}
+        first = built.now()
+        assert road and over_the_road(first, 7) == 0, (len(road), over_the_road(first, 7))
+
+        declare(built, 7, removed(carrier))
+        built.accept()
+        built.plan(UNCARRIED)
+        try:
+            fixture_apply.apply(built, built.planned)
+        except AssertionError as refusal:
+            assert '"AE5002"' in str(refusal), refusal
+        else:
+            raise AssertionError("applied a plan that leaves a road on nothing")
+
+        declare(built, 7, removed(carrier), waived=True)
+        owners = settle(built, UNCARRIED)
+        assert not road & owners.keys(), sorted(road & owners.keys())[:8]
+        assert_world(built.now(), start | {at: first[at] for at in road})
+        assert over_the_road(built.now(), 7) == GIVEN_BACK[name], over_the_road(built.now(), 7)
+
+        declare(built, 9, removed(carrier), waived=True)
+        owners = settle(built, UNCARRIED)
+        assert set(owners.values()) == {"road"}, set(owners.values())
+
+        declare(built, 9, carrier)
+        settle(built)
+        assert over_the_road(built.now(), 9) == 0, over_the_road(built.now(), 9)
+        assert_world(built.now(), wanted)
+    print("took a carrier out from under its road and put it back:", name)
+
+
+KINDS = ("bridge", "wall", "tunnel", "posts")
+
+TAKE_OUT_CHECKS = (
+    *(functools.partial(changed_and_taken_out, name) for name in KINDS),
+    functools.partial(changed_without_an_earthwork, "tunnel", "retyped"),
+    *(functools.partial(beside_a_structure, name) for name in KINDS),
+    *(functools.partial(stopped_take_outs, name) for name in KINDS),
+    a_bridge_with_lamps_in_one_plan,
+    a_lock_on_a_canal,
+    *(functools.partial(lamps_deleted_while_they_stand, host) for host in ("tube", "span")),
+    *(functools.partial(a_carrier_taken_out_from_under_its_road, name) for name in CARRIERS),
+)

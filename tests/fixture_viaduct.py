@@ -11,8 +11,10 @@ from contextlib import contextmanager
 from itertools import groupby
 import json
 import shutil
+from types import SimpleNamespace
 
 from fixture_ae import run, solve_stale
+import fixture_apply
 from fixture_bridge import CHECKED
 from fixture_capture import AIR, canonical, planned_cells, save_capture
 from fixture_kits import with_hand_built
@@ -384,7 +386,8 @@ def low_soffit_setting(runtime, target):
 def deleted_bridge(runtime, target):
     """With the bridge deleted from the design, the plan of the road it carried is blocked with one
     error that names the stations, and the Engine refuses to apply it. That is so before anything is
-    built, when the block is what keeps the plan's cells out of the world, and after the build."""
+    built, when the block is what keeps the plan's cells out of the world, and after the build, which
+    is applied so that the plan also names the bridge whose blocks still stand."""
     ae = runtime / "ae"
     case, proof = CASES["deleted-bridge"], PROOF_CASES["deleted-bridge"]
     with solved_case(runtime, target, "deleted-bridge") as (site, built, summaries, finished):
@@ -398,28 +401,40 @@ def deleted_bridge(runtime, target):
             start = selectors(site, proof)
             # The error refuses no solve, and before the build nothing is pending.
             assert solve(ae, site, start) == {}
-            written, cells = refused_plan(ae, site, start, case, finished, line)
+            # Nothing is applied yet, so no block of the bridge is on record.
+            unbuilt = [one for one in case.deletes.findings if one[0] != "AE5009"]
+            written, cells = refused_plan(ae, site, start, unbuilt, finished, line)
             assert written == [("AE4173", "upper")], written
             owners = {cell["owner"]["element"] for cell in cells if cell["kind"] != "confirm"}
             assert owners == {"lower", "upper"}, owners
 
+        build = run(ae, site, "plan", *start)[-1]
+        assert build["event"] == "finished", build
+        fixture_apply.apply(SimpleNamespace(ae=ae, site=site, inputs=start), build["plan_id"])
+        with deleted_design(site, case.deletes.design):
             solve(ae, site, built)
-            written, cells = refused_plan(ae, site, built, case, finished, line)
-            # Beside it the two roads, which stand, say that they have nothing to write.
-            wanted = [("AE5007", "lower"), ("AE4173", "upper"), ("AE5007", "upper")]
+            findings = case.deletes.findings
+            written, cells = refused_plan(ae, site, built, findings, finished, line)
+            # Beside them the two roads, which stand, say that they have nothing to write.
+            wanted = [
+                ("AE5009", "viaduct"),
+                ("AE5007", "lower"),
+                ("AE4173", "upper"),
+                ("AE5007", "upper"),
+            ]
             assert written == wanted, written
             assert not cells, cells[:8]
         assert saved(site) == solutions
 
 
-def refused_plan(ae, site, inputs, case, finished, line):
-    """Plan without the bridge: blocked with the case's error, and refused by `ae apply`. Give the
-    code and element of each finding, and the plan's cells."""
+def refused_plan(ae, site, inputs, findings, finished, line):
+    """Plan without the bridge: blocked with `findings`, and refused by `ae apply`. Give the code
+    and element of each finding, and the plan's cells."""
     event = run(ae, site, "plan", *inputs)[-1]
     assert event["event"] == "finished", event
     directory = site / event["path"]
     assert json.loads((directory / "manifest.json").read_bytes())["blocking"], event
-    assert told_findings(event["findings"]) == list(case.deletes.findings), event
+    assert told_findings(event["findings"]) == list(findings), event
     (error,) = [one for one in event["findings"] if one["code"] == "AE4173"]
     assert_uncarried(error, finished, line)
     servers = ("--servers", str(site / "servers.json"), "--server", "none")
