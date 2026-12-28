@@ -13,7 +13,7 @@ import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.TakeOutDeclaration;
 
 /// The entry the Engine loads for Urban Infrastructure. It registers the site settings, the kinds
-/// of structure type and the kinds `bridge`, `wall`, `fixtures`, `tunnel` and `lock`.
+/// of structure type and the kinds `bridge`, `wall`, `fixtures`, `tunnel`, `lock` and `culvert`.
 public final class Engine implements Component {
   /// The blocks that stay clear over a road where a site sets no `clear_over_road`.
   public static final long CLEAR_OVER_ROAD = 4;
@@ -27,6 +27,7 @@ public final class Engine implements Component {
     registry.elementKind(TypeKinds.wall());
     registry.elementKind(TypeKinds.tunnel());
     registry.elementKind(LockType.kind());
+    registry.elementKind(CulvertType.kind());
     // Before the kinds, which place their parts in these roles.
     StructureRoles.register(registry);
     Bridge.register(registry);
@@ -34,6 +35,7 @@ public final class Engine implements Component {
     Fixtures.register(registry);
     Tunnel.register(registry);
     Lock.register(registry);
+    Culvert.register(registry);
     registry.takeOut(takeOut());
   }
 
