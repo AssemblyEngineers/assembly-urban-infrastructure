@@ -471,6 +471,17 @@ WALLS = """bridge_type walls {
 """
 
 
+# Piers that have to stand at the ends, broad enough to reach a bridge beside.
+FOOTED = """bridge_type footed {
+  guides = [ { name = edge side = both } ]
+  supports = [
+    { part = pier at = 0 within = 0 wide = 7 cap = cap cap_out = 1 footing = footing footing_deep = 3 },
+    { part = pier at = 1 within = 0 wide = 7 cap = cap cap_out = 1 footing = footing footing_deep = 3 }
+  ]
+}
+"""
+
+
 def viaduct(kind, z=16):
     return straight("viaduct_bridge", 2, z).replace("std_bents", kind)
 
@@ -652,8 +663,9 @@ def a_named_bridge_goes_and_the_other_is_not_solved(runtime, target):
 
 def a_support_with_no_place(runtime, target):
     """An abutment leaves to a named bridge only its full blocks. Where a parapet of that bridge
-    stands in the abutment, the solve stops and names the bridge and the cell. A pier with one place
-    in the middle of the line is no end: it stops at that bridge's deck and leaves it nothing."""
+    stands in the abutment, the solve stops and names the bridge and the cell. So does a pier at an
+    end, which could leave that bridge its footing but not its parapet. A pier with one place in the
+    middle of the line is no end: it stops at that bridge's deck and leaves it nothing."""
     with private_site(target) as site:
         built = Built(runtime, site)
         viaduct_text = straight("viaduct_bridge", 2, 16)
@@ -665,6 +677,19 @@ def a_support_with_no_place(runtime, target):
             f"A support of the bridge would stand in viaduct_bridge at [2, {DECK + 1}, 18]. Move"
             " the bridge or the support."
         ), summary
+
+    with private_site(target) as site:
+        built = Built(runtime, site, ground=flat)
+        ends = f"[[8, {DECK + 6}, 21], [45, {DECK + 6}, 21]]"
+        piered = walls(ends, "beside = [viaduct_bridge]").replace("type = walls", "type = footed")
+        built.write("bridge.ae", BEAMED + viaduct("beamed"), FOOTED + piered)
+        stopped = run(built.ae, site, "solve", "--stale", *built.world(), expect=1)[-1]
+        summary = stopped["result"]["report"]["summary"]
+        told = re.search(r"viaduct_bridge is in the way at \[(-?\d+), (-?\d+), (-?\d+)\]", summary)
+        assert told, summary
+        named = alone(runtime, target, BEAMED + viaduct("beamed"), ground=flat)
+        block = named[tuple(map(int, told.groups()))]["block"]
+        assert block.endswith(("_slab", "_wall")), (summary, block)
 
     with private_site(target) as site:
         built = Built(runtime, site)

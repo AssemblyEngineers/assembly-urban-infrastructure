@@ -539,7 +539,7 @@ final class SupportPlacement {
       }
     }
 
-    shareAtEnd(support, from, free);
+    shareAtEnd(support, from, free, faults);
 
     // The places run over `from`, so the loop judged it.
     var wanted = new Wanted(row, from, requireNonNull(here), free);
@@ -565,14 +565,21 @@ final class SupportPlacement {
   }
 
   /// An end of the line is where it is. Where no place in reach is free, a support there stands at
-  /// its own and leaves to a bridge beside the full blocks of that bridge.
+  /// its own and leaves to a bridge beside the full blocks of that bridge. Where it can't, `faults`
+  /// takes what bars it even so, since a block it could have left is not what stops it.
   private void shareAtEnd(
-      Supports.Row support, int from, TreeMap<Integer, SupportJudge.Standing> free) {
-    if (free.isEmpty()
-        && support.spacing() instanceof Supports.At at
-        && Places.atEnd(Ratio.of(at.at()))
-        && sharing.judge(support, from) instanceof SupportJudge.Standing standing) {
-      free.put(from, standing);
+      Supports.Row support,
+      int from,
+      TreeMap<Integer, SupportJudge.Standing> free,
+      TreeMap<Integer, SupportJudge.Barred> faults) {
+    if (!free.isEmpty()
+        || !(support.spacing() instanceof Supports.At at)
+        || !Places.atEnd(Ratio.of(at.at()))) {
+      return;
+    }
+    switch (sharing.judge(support, from)) {
+      case SupportJudge.Standing standing -> free.put(from, standing);
+      case SupportJudge.Barred barred -> faults.replace(from, barred);
     }
   }
 
