@@ -132,7 +132,7 @@ final class StructureCrossings {
     var written = new ArrayList<Supports.Below>();
     for (Supports.Below road : below) {
       if (road.kind() == Supports.Below.Kind.ROADWAY) {
-        blocks(problem, road.name())
+        blocks(problem, road.name(), road.kind())
             .ifPresent(found -> {
               shown.putAll(found.shown());
               if (!found.built().isEmpty()) {
@@ -158,8 +158,21 @@ final class StructureCrossings {
   /// built ones finds before the element is built what the bridge finds afterwards. Empty where the
   /// element keeps no solved file of the shared format that reads; the caller then knows its
   /// roadway alone.
-  static Optional<Blocks> blocks(Problem problem, Name element) {
-    boolean structure = structure(problem, element);
+  ///
+  /// @param kind how the caller crosses the element, as its `Supports.Below` says: `ROADWAY` for
+  ///   one with a roadway, whose surface, water and ground are not built, or `BUILT` for a
+  ///   structure, every block of which is. The caller says it because a solve may ask the Engine
+  ///   only for the kinds of its own component.
+  /// @throws IllegalArgumentException for any other kind
+  static Optional<Blocks> blocks(Problem problem, Name element, Supports.Below.Kind kind) {
+    boolean structure =
+        switch (kind) {
+          case ROADWAY -> false;
+          case BUILT -> true;
+          case BESIDE, BLOCKS, WATER ->
+              throw new IllegalArgumentException(
+                  "An element is crossed as ROADWAY or BUILT, not as " + kind + ".");
+        };
     Set<Position> surface = structure ? Set.of() : surface(problem, element);
     return written(problem, element)
         .map(written -> {
@@ -233,7 +246,9 @@ final class StructureCrossings {
       Name other = structure.element(member, i);
       if (structures.test(other)) {
         var subject = new StopSubject(structure.name(), member, i);
-        Blocks found = blocks(problem, other).orElseThrow(() -> unreadable(other, line, subject));
+        Blocks found =
+            blocks(problem, other, Supports.Below.Kind.BUILT)
+                .orElseThrow(() -> unreadable(other, line, subject));
         shown.putAll(found.shown());
         below.add(new Supports.Below(other, Supports.Below.Kind.BUILT, found.built()));
         continue;
