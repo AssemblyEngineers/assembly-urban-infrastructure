@@ -1,13 +1,17 @@
 """Writes the sites that the Studio host checks open, each a copy of the built fixture. The first is
 over the gorge of the bridge checks, with a registry that lists the kits' blocks and a road that
 crosses the gorge. Beside it are the two that Copy style surveys: `-bents`, where bents are built
-by hand, and `-modded`, with a parapet of a block that no pack describes."""
+by hand, and `-modded`, with a parapet of a block that no pack describes. Two more are for a site
+built from nothing: `-city`, the ground of the proof case `everything-together` with its road alone,
+and `-strait`, wide water between two banks."""
 
 import shutil
 import sys
 from pathlib import Path
 
+import fixture_everything
 import fixture_survey
+import fixture_viaduct
 from fixture_bridge import ROAD, selectors
 
 
@@ -24,6 +28,24 @@ def write(fixture, site):
     inputs, _, _ = fixture_survey.modded_parapet(modded)
     keep(modded, inputs)
     drawn(modded)
+    city(fixture, beside(site, "city"))
+    strait = beside(site, "strait")
+    copy(fixture, strait)
+    keep(strait, fixture_survey.proof_world(strait, "strait"))
+    drawn(strait)
+
+
+def city(fixture, site):
+    """The ground of `everything-together` with the road that runs through it and nothing built."""
+    copy(fixture, site)
+    for design in site.glob("*.ae"):
+        if design.is_file():
+            design.unlink()
+    for name in ("site.ae", "road.ae"):
+        shutil.copyfile(fixture_everything.DESIGNS / name, site / name)
+    proof = fixture_everything.PROOF
+    keep(site, fixture_everything.in_plains(site, fixture_viaduct.selectors(site, proof)))
+    drawn(site)
 
 
 def beside(site, name):
@@ -45,7 +67,7 @@ def keep(site, inputs):
 
 
 def drawn(site):
-    """A design file for the drawing tools, which have none in a site with `site.ae` alone."""
+    """An empty design file for the drawing tools to write into."""
     (site / "copied.ae").write_text("")
 
 

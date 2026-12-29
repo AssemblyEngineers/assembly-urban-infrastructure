@@ -27,10 +27,7 @@ final class Screenshots {
   static BufferedImage workspace(HostWindow window, int height) {
     var view = window.view;
     view.setSize(WIDTH, height);
-    for (int pass = 0; pass < 2; pass++) {
-      invalidate(view);
-      layout(view);
-    }
+    layOut(view);
     var image = new BufferedImage(WIDTH, height, BufferedImage.TYPE_INT_RGB);
     var graphics = image.createGraphics();
     try {
@@ -47,6 +44,14 @@ final class Screenshots {
     var name = subject + "-" + theme.name().toLowerCase(Locale.ROOT).replace('_', '-');
     Files.createDirectories(folder);
     ImageIO.write(image, "png", folder.resolve(name + ".png").toFile());
+  }
+
+  /// Lays every component out again, which nothing does for a window that is not shown.
+  static void layOut(Container view) {
+    for (int pass = 0; pass < 2; pass++) {
+      invalidate(view);
+      layout(view);
+    }
   }
 
   private static void invalidate(Container container) {
