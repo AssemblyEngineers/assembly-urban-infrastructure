@@ -4081,8 +4081,15 @@ selection for a `structure`, which is a bridge, and one for a `road`.
 | What you do | What is written |
 | --- | --- |
 | Place points | `path` |
-| Pick a bridge | `carries`, `slot = parapet`, `every = 8` and `faces = road` |
+| Pick a bridge | `carries`, a `slot` of the bridge, `every = 8` and `faces = road` |
 | Pick a road | `carries`, `side = both`, `offset = 5`, `every = 8` and `faces = road` |
+
+Which slots a bridge has is only in its solve, so solve a bridge before you pick it. The tool
+writes `slot = parapet` where the bridge has a parapet slot, and else the first slot of its solve,
+such as `chord` on a `std_truss` bridge. It refuses a bridge that is not solved, one whose solved
+file it cannot read, and one without slots, such as a beam bridge under a road that lays its own
+deck, where fixtures with a `path` of their own work instead. The tool API has no list to choose
+from, so choose another slot in the [Inspector](#the-inspector).
 
 Stations narrow a picked bridge or road: `from` and `to` on a bridge, and `from_at` and `to_at` on a
 road. On a road, and on a bridge that has a `path` of its own, they can be typed or pointed at in the
@@ -4096,24 +4103,32 @@ wide along x, z or a diagonal, so the lamps stand beside such a road or a narrow
 on another slant some places need 6. On a wider road the places are skipped as `in_roadway`, and the
 review says so. On a picked bridge or road they get `every = 8`. Left out beside a road it is 24,
 and a short stretch of stations might hold no part at all. Change any of these in the Inspector or
-the text. A `std_truss` bridge has a `chord` slot and no `parapet`, so write `slot = chord` there,
-as the solve says when it names the slots the bridge has. Solve a bridge before the fixtures at its
-slot.
+the text.
 
 Saved fixtures keep their form, and the tool does not change a `part`, `slot`, `side`, `offset` or
 `faces` that they write, or give them an `every`. With a `path` they take a new path, at a slot another
-bridge, and beside a road another road. Their ends stay when they move.
+bridge, and beside a road another road. Their ends stay when they move. The other bridge need not be
+solved or have the slot that they write, which the solve and the Inspector then say, but the tool
+refuses one that is solved without any slot.
 
 ### The Inspector
 
 For a selected bridge or fixtures the module adds one section to Studio's Inspector, Structure,
-under the element's name and above the settings, which stay Studio's own controls.
+under the element's name and above the settings, which stay Studio's own controls. Its one setting
+is the [slot](#slots) of fixtures.
 
 It begins with whether the structure is solved and up to date, not solved yet or in need of a
 solve, with Solve beside the last two. Where the kit's file is no longer the one that the solve
 used, the line says that the kit changed. Of the other inputs the solved file holds digests of
 what the Engine read, which Studio does not give, so the line cannot tell a changed type, host or
 setting apart.
+
+For fixtures at a slot, a list comes next of the slots that the structure they carry had at its last
+solve. A slot on both sides is offered as `parapet` and as each side. Choosing one proposes the
+change to the design for your review. A written slot that the structure does not have stays selected,
+marked as not on it, until you choose another. Where the structure has no slot, is not solved, has a
+solved file that Studio cannot read or is no longer in the design, the section says that instead.
+Studio does not say whether the solve of an element that is not selected is up to date.
 
 Then comes what the last solve did:
 
