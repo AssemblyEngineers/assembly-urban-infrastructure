@@ -286,8 +286,9 @@ final class MouseSite {
 
   /// Waits until the Inspector has read the design again after it added a setting. A choice pressed
   /// before then is refused with "Type wasn’t updated because the design changed", and stays
-  /// highlighted although the design keeps the old value. Nothing that the window offers says when
-  /// that reading has ended, so this asks the Inspector itself.
+  /// highlighted although the design keeps the old value. That is a fault of Studio (ASS-326), and
+  /// this wait goes when it does. Nothing that the window offers says when that reading has ended,
+  /// so this asks the Inspector itself.
   void awaitReread() throws Exception {
     window.await(this::inspectorIsCurrent, "the Inspector to read the design again");
   }

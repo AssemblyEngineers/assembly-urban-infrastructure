@@ -26,7 +26,7 @@ class WholeSiteByMouseTest {
 
   /// Each structure of the site, placed with its tool in this order. The elements that the review
   /// and the plan have to hold are read from here, so a further structure is one entry. A weir is
-  /// left out while the pinned Studio cannot read a plan with running water.
+  /// left out while the pinned Engine can fail to roll back a large plan over running water.
   private static final List<Placement> PLACEMENTS =
       List.of(
           new Placement("bridge_1", WholeSiteByMouseTest::placeBridge),

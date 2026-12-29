@@ -243,8 +243,19 @@ class FiveScreensScreenshotTest {
             all(window.view, JList.class, list -> "kitPalette".equals(list.getName())).getFirst());
       });
       // The preview builds away from the event thread, and keeps the last section until it has.
-      shoot(window, "screen-3-kit", Theme.LIGHT, () -> previewSettled(window));
+      shoot(
+          window,
+          "screen-3-kit",
+          Theme.LIGHT,
+          () -> previewSettled(window) && kitSection(window).contains("bore"));
     }
+  }
+
+  /// The section that the kit editor shows, or nothing when none is chosen.
+  private static String kitSection(HostWindow window) {
+    var sections =
+        all(window.view, JList.class, list -> "kitSections".equals(list.getName())).getFirst();
+    return String.valueOf(sections.getSelectedValue());
   }
 
   /// Screen 5, in every theme since no other case paints it.
