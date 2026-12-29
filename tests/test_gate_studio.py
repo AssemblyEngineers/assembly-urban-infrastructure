@@ -3,6 +3,7 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 from gate_capture import Capture, flat_capture, with_blocks
 from gate_engine import GateFailure
@@ -38,6 +39,27 @@ class GateStudio(unittest.TestCase):
         gate_studio.judge_restored(before, changed, result)
 
         self.assertEqual(["restore"], [one["kind"] for one in result["findings"]])
+
+    def test_a_block_that_only_changed_how_it_connects_is_listed_and_passes(self):
+        def fence(west):
+            return {"block": "minecraft:oak_fence", "properties": {"west": west}}
+
+        ground = flat_capture(0, 0, 2, 2)
+        stone = {"block": "minecraft:stone", "properties": {}}
+        before = with_blocks(ground, {(1, 100, 1): fence("false")})
+        applied = with_blocks(ground, {(1, 100, 1): fence("true"), (0, 100, 1): stone})
+        result = {"findings": []}
+
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / ".ae/plans/one").mkdir(parents=True)
+            written = [{"kind": "write", "at": [0, 100, 1], "to": stone}]
+            with mock.patch.object(gate_studio, "planned_cells", return_value=written):
+                gate_studio.judge_applied(
+                    Path(folder), Capture(before), Capture(applied), result
+                )
+
+        self.assertEqual([], result["findings"])
+        self.assertEqual([[1, 100, 1]], [one["at"] for one in result["connection_updates"]])
 
 
 if __name__ == "__main__":

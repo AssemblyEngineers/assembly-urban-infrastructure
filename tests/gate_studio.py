@@ -20,7 +20,7 @@ from fixture_publication import private_site
 from fixture_runtime import PIN, ROOT
 from gate_capture import Capture
 from gate_cases import PASS
-from gate_diff import differences, planned_contents
+from gate_diff import connection_updates, differences, planned_contents
 from gate_engine import BUILD_TIMEOUT_SECONDS, GateFailure, Session, build_fixture
 from gate_evidence import new_run_directory, scrub, timestamp
 from gate_mod import sync_mod
@@ -121,7 +121,8 @@ def require_done(folder, status, log):
 
 
 def judge_applied(site, before, applied, result):
-    """The world has to hold each cell the saved plan writes, and no other change."""
+    """The world has to hold each cell the saved plan writes, and no other change. A block beside
+    the plan that only changed how it connects is listed and isn't counted."""
     (plan,) = (site / ".ae/plans").iterdir()
     planned = planned_contents(planned_cells(plan))
     if not planned:
@@ -129,6 +130,7 @@ def judge_applied(site, before, applied, result):
     left, wrong = strays(before, applied, planned)
     result["plan"] = {"id": plan.name, "cells": len(planned)}
     result["applied_changes"] = listed(differences(before, applied))
+    result["connection_updates"] = list(connection_updates(before, applied, planned).values())
     if left:
         result["unplanned"] = listed(left)
         find(result, "other_change", f"{len(left)} blocks changed without the plan")
