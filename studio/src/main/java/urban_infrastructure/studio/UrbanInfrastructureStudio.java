@@ -1,5 +1,7 @@
 package urban_infrastructure.studio;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -15,6 +17,7 @@ import org.assemblyengine.studio.api.StudioContext;
 import org.assemblyengine.studio.api.StudioModule;
 import org.assemblyengine.studio.api.Viewport;
 import org.assemblyengine.studio.api.Workspace;
+import org.jspecify.annotations.Nullable;
 
 /// The entry Studio loads for each open site. It offers the drawing tools of the structures, kits
 /// and sections, Copy style and solves, and draws the last solve of the selected structure. Only
@@ -48,29 +51,41 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   /// What this module has registered, the latest first, which is the order it is released in.
   private final Deque<Registration> registrations = new ArrayDeque<>();
 
+  // start() sets these six before Studio can reach anything that reads them.
+  @SuppressWarnings("NullAway.Init")
   private StudioContext context;
+
+  @SuppressWarnings("NullAway.Init")
   private StructureSolves solves;
+
+  @SuppressWarnings("NullAway.Init")
   private StyleSurvey styles;
+
+  @SuppressWarnings("NullAway.Init")
   private StructureView view;
+
+  @SuppressWarnings("NullAway.Init")
   private StructureInspector inspector;
+
+  @SuppressWarnings("NullAway.Init")
   private TypePictures pictures;
 
   /// The one selected structure as last read, or null.
-  private SelectedStructure selected;
+  private @Nullable SelectedStructure selected;
 
   /// The state of its saved solve, or null while Studio has not said it. Studio takes the state
   /// back while it checks a changed design, so what it last said of the same element stands until
   /// then.
-  private Workspace.SolveState saved;
+  private Workspace.@Nullable SolveState saved;
 
   /// Whether the first read of a newly selected element is still out.
   private boolean reading;
 
   /// The name of the element whose last read landed, or null when no element is selected.
-  private String landed;
+  private @Nullable String landed;
 
   /// Why the selected element's block could not be read, or null.
-  private String unread;
+  private @Nullable String unread;
 
   private Registration read = () -> {};
 
@@ -218,7 +233,11 @@ public final class UrbanInfrastructureStudio implements StudioModule {
         "Propose the blocks of the selected structure. Review them before accepting.",
         "solve",
         this::solveUnavailable,
-        () -> solves.start(selected.kind(), selected.name(), saved));
+        () -> {
+          // Studio runs an action only while nothing says why it is unavailable.
+          var structure = requireNonNull(selected);
+          solves.start(structure.kind(), structure.name(), saved);
+        });
   }
 
   /// An item that runs one of Studio's kit commands: `onSelected` on the kit of the selected
@@ -249,7 +268,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     if (selected == null) {
       return context.hostActionUnavailableReason(otherwise);
     }
-    var kit = selectedKit();
+    var kit = selectedKit(selected);
     if (kit.isEmpty()) {
       return Optional.of("Studio can't say which kit " + selected.name() + " uses.");
     }
@@ -260,12 +279,12 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     if (selected == null) {
       context.runHostAction(otherwise);
     } else {
-      selectedKit().ifPresent(kit -> context.runHostAction(onSelected, kit));
+      selectedKit(selected).ifPresent(kit -> context.runHostAction(onSelected, kit));
     }
   }
 
-  private Optional<String> selectedKit() {
-    return context.selection().dataFile(selected.name(), KIT);
+  private Optional<String> selectedKit(SelectedStructure structure) {
+    return context.selection().dataFile(structure.name(), KIT);
   }
 
   private static Contributions.Action action(
@@ -343,7 +362,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     var elements = selection.elements();
     var element = elements.size() == 1 ? elements.getFirst() : null;
     var file = element == null ? Optional.<String>empty() : element.file();
-    if (file.isEmpty()) {
+    if (element == null || file.isEmpty()) {
       show(null, null, null);
       showNothing();
       return;
@@ -405,7 +424,8 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     view.follow(null, null);
   }
 
-  private void show(String name, SelectedStructure structure, String problem) {
+  private void show(
+      @Nullable String name, @Nullable SelectedStructure structure, @Nullable String problem) {
     landed = name;
     selected = structure;
     unread = problem;
@@ -420,10 +440,6 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     while (!registrations.isEmpty()) {
       registrations.pop().close();
     }
-    view = null;
-    inspector = null;
-    styles = null;
-    pictures = null;
     selected = null;
     saved = null;
     reading = false;

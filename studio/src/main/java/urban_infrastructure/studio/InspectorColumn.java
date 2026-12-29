@@ -12,6 +12,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.text.DefaultCaret;
 import javax.swing.text.View;
 import org.assemblyengine.studio.api.Tokens;
+import org.jspecify.annotations.Nullable;
 
 /// Lines of wrapped text in the Inspector, each with at most one button at its end. It measures
 /// them at the width it will have, since Studio asks how tall a section is before it lays it out.
@@ -87,10 +88,10 @@ final class InspectorColumn extends JPanel {
 
   /// A text and the button at its end.
   private final class Row extends JPanel {
-    private final JTextArea text;
-    private final JButton button;
+    private final @Nullable JTextArea text;
+    private final @Nullable JButton button;
 
-    Row(JTextArea text, JButton button) {
+    Row(@Nullable JTextArea text, @Nullable JButton button) {
       super(null);
       this.text = text;
       this.button = button;

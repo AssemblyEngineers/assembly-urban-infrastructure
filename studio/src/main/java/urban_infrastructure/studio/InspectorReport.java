@@ -1,5 +1,7 @@
 package urban_infrastructure.studio;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,6 +11,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.studio.api.Workspace;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.words.ReasonWords;
 
 /// What the Inspector says of the selected structure and its last solve. A kind of structure that
@@ -63,9 +66,9 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<Fi
       String kind,
       Optional<String> carries,
       boolean readable,
-      Workspace.SolveState state,
-      SolvedFacts facts,
-      KitFacts kit,
+      Workspace.@Nullable SolveState state,
+      @Nullable SolvedFacts facts,
+      @Nullable KitFacts kit,
       Optional<String> gates,
       Optional<String> dam) {
     /// A subject whose design names no dam.
@@ -236,7 +239,8 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<Fi
       var named =
           stations.entrySet().stream()
               .map(at ->
-                  at.getValue().size() < sides.get(at.getKey())
+                  // The stations with places left out are among those of the records.
+                  at.getValue().size() < requireNonNull(sides.get(at.getKey()))
                       ? at.getKey() + side(at.getValue().getFirst())
                       : String.valueOf(at.getKey()));
       findings.add(

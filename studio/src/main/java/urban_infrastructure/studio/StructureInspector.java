@@ -1,5 +1,7 @@
 package urban_infrastructure.studio;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -9,6 +11,7 @@ import org.assemblyengine.studio.api.Registration;
 import org.assemblyengine.studio.api.StudioContext;
 import org.assemblyengine.studio.api.Tokens;
 import org.assemblyengine.studio.api.Workspace;
+import org.jspecify.annotations.Nullable;
 
 /// The Inspector section of the selected structure: whether it needs solving and why, with Solve,
 /// then what the last solve moved or left out, then what it made. For a bridge type, how the type
@@ -29,13 +32,13 @@ final class StructureInspector implements Registration {
   private final List<Registration> registrations;
 
   /// The selected structure, or null.
-  private Selected selected;
+  private @Nullable Selected selected;
 
   /// Whether a bridge type is selected.
   private boolean type;
 
-  private SolvedFacts facts;
-  private KitFacts kit;
+  private @Nullable SolvedFacts facts;
+  private @Nullable KitFacts kit;
   private Registration kitRead = () -> {};
   private boolean unfolded;
 
@@ -52,7 +55,7 @@ final class StructureInspector implements Registration {
       String kind,
       Optional<String> carries,
       boolean readable,
-      Workspace.SolveState state,
+      Workspace.@Nullable SolveState state,
       Optional<String> kit,
       Optional<String> gates,
       Optional<String> dam) {
@@ -97,11 +100,12 @@ final class StructureInspector implements Registration {
   }
 
   /// Shows a structure, or nothing for null.
-  void follow(Selected next) {
+  void follow(@Nullable Selected next) {
     if (Objects.equals(selected, next) && !type) return;
     boolean same = next != null && selected != null && next.name().equals(selected.name());
     if (!same) unfolded = false;
-    if (!same || !next.kit().equals(selected.kit())) kit = null;
+    // The same name means that there are both.
+    if (!same || !requireNonNull(next).kit().equals(requireNonNull(selected).kit())) kit = null;
     selected = next;
     type = false;
     readKit();
@@ -116,7 +120,7 @@ final class StructureInspector implements Registration {
   }
 
   /// Takes what was read of the last solve of a structure, or null for none.
-  void solved(SolvedFacts next) {
+  void solved(@Nullable SolvedFacts next) {
     facts = next;
     // The kit may have changed since it was read.
     readKit();
@@ -135,7 +139,7 @@ final class StructureInspector implements Registration {
             .submit(() -> KitFacts.read(files, named), this::landed, _ -> landed(null));
   }
 
-  private void landed(KitFacts next) {
+  private void landed(@Nullable KitFacts next) {
     kit = next;
     render();
   }
@@ -144,9 +148,9 @@ final class StructureInspector implements Registration {
   void render() {
     column.removeAll();
     if (selected != null) {
-      InspectorReport report = report();
-      renderState(report);
-      renderDetails(report);
+      InspectorReport report = report(selected);
+      renderState(selected, report);
+      renderDetails(selected, report);
     } else if (type) {
       column.line(
           "A type is edited as text, in the text editor. A bridge that uses it needs solving after"
@@ -158,40 +162,40 @@ final class StructureInspector implements Registration {
     column.repaint();
   }
 
-  private InspectorReport report() {
-    SolvedFacts own = facts != null && facts.element().equals(selected.name()) ? facts : null;
+  private InspectorReport report(Selected structure) {
+    SolvedFacts own = facts != null && facts.element().equals(structure.name()) ? facts : null;
     return InspectorReport.of(
         new InspectorReport.Subject(
-            selected.kind(),
-            selected.carries(),
-            selected.readable(),
-            selected.state(),
+            structure.kind(),
+            structure.carries(),
+            structure.readable(),
+            structure.state(),
             own,
             kit,
-            selected.gates(),
-            selected.dam()));
+            structure.gates(),
+            structure.dam()));
   }
 
-  private void renderState(InspectorReport report) {
-    if (selected.state() == null) return;
-    if (selected.state() == Workspace.SolveState.CURRENT) {
+  private void renderState(Selected structure, InspectorReport report) {
+    if (structure.state() == null) return;
+    if (structure.state() == Workspace.SolveState.CURRENT) {
       column.line("Solved, and up to date.", "text-secondary");
       return;
     }
     String sentence =
-        selected.state() == Workspace.SolveState.ABSENT
+        structure.state() == Workspace.SolveState.ABSENT
             ? "Not solved yet."
             : "Needs solving. " + report.changed().orElse("");
-    var button = column.button(solve.title(), "Solve " + selected.name(), solve.run());
+    var button = column.button(solve.title(), "Solve " + structure.name(), solve.run());
     Optional<String> unavailable = solve.unavailableReason().get();
     button.setEnabled(unavailable.isEmpty());
     button.setToolTipText(unavailable.orElse(solve.description()));
     column.line(sentence.strip(), "warning-text", button);
   }
 
-  private void renderDetails(InspectorReport report) {
-    boolean solved = facts != null && facts.element().equals(selected.name());
-    if (solved && selected.state() == Workspace.SolveState.STALE) {
+  private void renderDetails(Selected structure, InspectorReport report) {
+    boolean solved = facts != null && facts.element().equals(structure.name());
+    if (solved && structure.state() == Workspace.SolveState.STALE) {
       column.line("From the last solve, before your changes.", "text-secondary");
     }
     boolean many = report.findings().size() > FOLD + 1;
@@ -200,7 +204,7 @@ final class StructureInspector implements Registration {
     shown.forEach(this::renderFinding);
     // One link unfolds everything, and stands where the first of what it unfolds is.
     if (many || cut) renderFold();
-    if (solved && report.findings().isEmpty() && selected.kind().equals("bridge")) {
+    if (solved && report.findings().isEmpty() && structure.kind().equals("bridge")) {
       column.line("No support was moved or left out.", "text-primary");
     }
     report

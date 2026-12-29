@@ -1,5 +1,7 @@
 package urban_infrastructure.studio;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -256,7 +258,8 @@ final class TypePicture {
       String name = guide.word("name").orElseThrow();
       if (guide.word("part").isEmpty() && !followed.contains(name)) continue;
       boolean stepped = guide.word("join").filter("steps"::equals).isPresent();
-      for (Curve curve : guides.get(name).curves()) {
+      // Every guide of the type was put above.
+      for (Curve curve : requireNonNull(guides.get(name)).curves()) {
         lines.add(new Stroke(traced(curve, stepped), false, DRAWN));
       }
     }

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 
 /// Which kind of structure an element is. Studio's selection has its name and file but not its
 /// kind, so the module reads that from the design text.
@@ -24,7 +25,7 @@ record SelectedStructure(String name, String kind) {
   ///
   /// @param structure the structure that the element is, or null
   /// @param read whether the text could be read as far as the element
-  record Found(SelectedStructure structure, boolean read) {}
+  record Found(@Nullable SelectedStructure structure, boolean read) {}
 
   /// Looks for the block of one of these kinds that has this name. Text that is broken further on
   /// is read as far as it goes, and the Engine reports what is wrong with it. An element with no

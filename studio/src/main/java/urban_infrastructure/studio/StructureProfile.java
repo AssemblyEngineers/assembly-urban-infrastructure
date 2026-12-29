@@ -10,6 +10,7 @@ import java.util.function.IntUnaryOperator;
 import org.assemblyengine.studio.api.Jobs;
 import org.assemblyengine.studio.api.ProfileSource;
 import org.assemblyengine.studio.api.Registration;
+import org.jspecify.annotations.Nullable;
 
 /// The structure along its line: its deck, the ground, the roads and water below with the clear
 /// height over each, and its supports, of a tunnel or conduit its lining, the ground over it and
@@ -22,7 +23,7 @@ import org.assemblyengine.studio.api.Registration;
 final class StructureProfile implements ProfileSource {
   private final List<Runnable> listeners = new ArrayList<>();
 
-  private ShownStructure shown;
+  private @Nullable ShownStructure shown;
   private OptionalDouble selected = OptionalDouble.empty();
   private List<Line> lines = List.of();
   private List<Band> bands = List.of();
@@ -30,7 +31,7 @@ final class StructureProfile implements ProfileSource {
 
   /// Draws a structure, or none for null. The station marked stays until there is none, which
   /// [StructureView] shows between two structures.
-  void show(ShownStructure next) {
+  void show(@Nullable ShownStructure next) {
     if (next == null) {
       selected = OptionalDouble.empty();
     }

@@ -7,6 +7,7 @@ import org.assemblyengine.studio.api.Contributions;
 import org.assemblyengine.studio.api.Registration;
 import org.assemblyengine.studio.api.SiteFiles;
 import org.assemblyengine.studio.api.StudioContext;
+import org.jspecify.annotations.Nullable;
 
 /// The picture of each bridge type, which Studio shows as tiles where a bridge picks its `type`:
 /// the site's own types and those of its locked libraries. They are drawn off the event thread and
@@ -34,7 +35,7 @@ final class TypePictures implements Registration {
   /// The picture of every type, or null when the site's files can't be listed or read. Studio tells
   /// the person of every background task that throws, and this one runs at each design change, also
   /// while files are being written, so it throws nothing and the last pictures stand.
-  private static Map<String, Contributions.Picture> draw(SiteFiles files) {
+  private static @Nullable Map<String, Contributions.Picture> draw(SiteFiles files) {
     var pictures = new LinkedHashMap<String, Contributions.Picture>();
     try {
       for (String file : DesignFiles.list(files)) {
@@ -60,7 +61,7 @@ final class TypePictures implements Registration {
     }
   }
 
-  private void publish(Map<String, Contributions.Picture> next) {
+  private void publish(@Nullable Map<String, Contributions.Picture> next) {
     if (next == null || next.equals(drawn)) return;
     drawn = next;
     Registration previous = registered;

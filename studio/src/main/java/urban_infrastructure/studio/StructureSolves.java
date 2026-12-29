@@ -1,5 +1,7 @@
 package urban_infrastructure.studio;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -10,6 +12,7 @@ import org.assemblyengine.studio.api.Contributions.SolveStanding;
 import org.assemblyengine.studio.api.Jobs;
 import org.assemblyengine.studio.api.Registration;
 import org.assemblyengine.studio.api.Workspace.SolveState;
+import org.jspecify.annotations.Nullable;
 
 /// Starts the solve of a structure, one at a time. Studio shows the command, runs it and opens the
 /// review. A job's handle is what keeps its proposal readable, so it is held until the builder has
@@ -27,16 +30,16 @@ final class StructureSolves implements Registration {
 
   /// The structures whose last solve failed, each with the state of its saved solve that the
   /// failure is about, or null until one is read.
-  private final Map<String, SolveState> failed = new HashMap<>();
+  private final Map<String, @Nullable SolveState> failed = new HashMap<>();
 
   /// The job that has not ended, or null.
-  private Jobs.OwnedJob running;
+  private Jobs.@Nullable OwnedJob running;
 
   /// The element of that job and the state of its saved solve as last read for it, which may be
   /// null.
-  private String solving;
+  private @Nullable String solving;
 
-  private SolveState began;
+  private @Nullable SolveState began;
 
   StructureSolves(Jobs jobs, Runnable changed) {
     this.jobs = jobs;
@@ -53,7 +56,7 @@ final class StructureSolves implements Registration {
   ///
   /// @param saved the state of the saved solve, or null while Studio has not said it
   /// @return the standing, or empty when neither a job nor the saved solve says one
-  Optional<SolveStanding> standing(String element, SolveState saved) {
+  Optional<SolveStanding> standing(String element, @Nullable SolveState saved) {
     if (running != null && element.equals(solving)) {
       // A solve pressed right after an edit starts with the state from before it.
       if (saved != null) began = saved;
@@ -71,7 +74,7 @@ final class StructureSolves implements Registration {
             state == SolveState.CURRENT ? SolveStanding.SOLVED : SolveStanding.NEEDS_SOLVE);
   }
 
-  private void retire(String element, SolveState saved) {
+  private void retire(String element, @Nullable SolveState saved) {
     if (saved == null || !failed.containsKey(element)) return;
     var before = failed.get(element);
     if (before == null) {
@@ -82,7 +85,7 @@ final class StructureSolves implements Registration {
   }
 
   /// @param saved the state of the element's saved solve, or null while Studio has not said it
-  void start(String solver, String element, SolveState saved) {
+  void start(String solver, String element, @Nullable SolveState saved) {
     var job = jobs.start(Jobs.Request.forElement(solver, element, true));
     held.add(job);
     running = job;
@@ -99,7 +102,8 @@ final class StructureSolves implements Registration {
     }
     if (!ACTIVE.contains(update.state())) {
       running = null;
-      if (FAILURES.contains(update.state())) failed.put(solving, began);
+      // The running job was started for an element.
+      if (FAILURES.contains(update.state())) failed.put(requireNonNull(solving), began);
       job.proposedData()
           .ifPresentOrElse(data -> data.onDecision(decision -> release(job)), () -> release(job));
     }

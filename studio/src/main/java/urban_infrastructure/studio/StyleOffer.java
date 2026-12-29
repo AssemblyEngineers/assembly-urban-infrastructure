@@ -264,7 +264,7 @@ final class StyleOffer implements Registration {
     return Optional.of(
         bridge
             + " is "
-            + width.get()
+            + width.orElseThrow()
             + " wide, and section "
             + section
             + " draws a deck "

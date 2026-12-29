@@ -1,5 +1,7 @@
 package urban_infrastructure.studio;
 
+import static java.util.Objects.requireNonNull;
+
 import java.awt.Component;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,6 +20,7 @@ import org.assemblyengine.studio.api.Jobs;
 import org.assemblyengine.studio.api.Registration;
 import org.assemblyengine.studio.api.StudioContext;
 import org.assemblyengine.studio.api.Workspace;
+import org.jspecify.annotations.Nullable;
 
 /// Copy style: asks for the name and, with something selected that has a place, for the area,
 /// starts the survey and offers its result to the selected bridge once the builder has accepted it.
@@ -36,17 +39,17 @@ final class StyleSurvey implements Registration {
   /// The jobs whose proposal the builder may still decide on, and the one that has not ended.
   private final Set<Jobs.OwnedJob> held = new LinkedHashSet<>();
 
-  private Jobs.OwnedJob running;
+  private Jobs.@Nullable OwnedJob running;
 
   private Registration read = () -> {};
   private Registration question = () -> {};
 
   /// What was last read of the site, and the fields of the open question, or null before a question
   /// was asked.
-  private SiteNames names;
+  private @Nullable SiteNames names;
 
-  private Controls.TextField name;
-  private Controls.SegmentedChoice<Jobs.SurveyArea> area;
+  private Controls.@Nullable TextField name;
+  private Controls.@Nullable SegmentedChoice<Jobs.SurveyArea> area;
 
   /// @param changed told when what this survey holds back changes
   /// @param jobRunning why the module can't start a job now, as a sentence
@@ -86,7 +89,7 @@ final class StyleSurvey implements Registration {
     if (name == null) return;
     reread(next -> {
       names = next;
-      if (name.invalidMessage() != null) mark(name.value());
+      if (field().invalidMessage() != null) mark(field().value());
       context.refreshActionAvailability();
     });
   }
@@ -99,15 +102,15 @@ final class StyleSurvey implements Registration {
 
   private void open(List<Workspace.Element> selected) {
     var controls = context.controls();
-    name = controls.text("Name", names.freeName());
+    name = controls.text("Name", names().freeName());
     name.onCommit(this::mark);
     area = null;
     var content = new JPanel();
     content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
     content.setOpaque(false);
     add(content, controls.row("Name", name.component()));
-    if (names.placed(selected)) {
-      area = areaChoice(controls, names.unsolved(selected));
+    if (names().placed(selected)) {
+      area = areaChoice(controls, names().unsolved(selected));
       content.add(Box.createVerticalStrut(context.tokens().size("space-8")));
       add(content, controls.row("Area", area.component()));
     }
@@ -115,6 +118,17 @@ final class StyleSurvey implements Registration {
         context.ask(
             new Contributions.Question(
                 TITLE, content, TITLE, this::refusal, () -> start(selected)));
+  }
+
+  /// The open question's field, there from when the question opens until it is confirmed or asked
+  /// anew.
+  private Controls.TextField field() {
+    return requireNonNull(name);
+  }
+
+  /// The names as last read, which the question is only opened with.
+  private SiteNames names() {
+    return requireNonNull(names);
   }
 
   private static void add(JPanel content, Controls.FormRow row) {
@@ -144,7 +158,7 @@ final class StyleSurvey implements Registration {
 
   /// Says at the field why a name that was committed is refused.
   private void mark(String committed) {
-    name.setInvalidMessage(names.problem(committed).orElse(null));
+    field().setInvalidMessage(names().problem(committed).orElse(null));
   }
 
   /// Why the question can't be confirmed, judged by what is selected and read now.
@@ -158,11 +172,11 @@ final class StyleSurvey implements Registration {
         && context.selection().current().elements().isEmpty()) {
       return Optional.of("Nothing is selected any more. Select it again, or draw a box.");
     }
-    return names.problem(name.value());
+    return names().problem(field().value());
   }
 
   private void start(List<Workspace.Element> selected) {
-    String style = name.value();
+    String style = field().value();
     var from = area == null ? Jobs.SurveyArea.DRAWN_BOX : area.value();
     // A read that lands from here on would find no question's field to judge.
     read.close();
@@ -173,7 +187,7 @@ final class StyleSurvey implements Registration {
             .jobs()
             .startSurvey(
                 new Jobs.SurveyRequest(
-                    SURVEY, from, Map.of("name", style), names.designFile(selected)));
+                    SURVEY, from, Map.of("name", style), names().designFile(selected)));
     held.add(job);
     running = job;
     job.follow(update -> updated(job, style, selected, update));

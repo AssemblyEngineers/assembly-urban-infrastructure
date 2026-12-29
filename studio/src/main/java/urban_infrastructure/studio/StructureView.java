@@ -1,5 +1,7 @@
 package urban_infrastructure.studio;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -10,6 +12,7 @@ import org.assemblyengine.studio.api.SiteFiles;
 import org.assemblyengine.studio.api.StudioContext;
 import org.assemblyengine.studio.api.Viewport;
 import org.assemblyengine.studio.api.Workspace;
+import org.jspecify.annotations.Nullable;
 
 /// Draws the last solve of the selected structure: its layers over the views and its profile, or
 /// says why it cannot. Used on the event thread.
@@ -28,21 +31,21 @@ final class StructureView implements Registration {
   private final Registration feed;
 
   /// Told what was read of each last solve, and null when nothing of one is shown.
-  private final Consumer<SolvedFacts> solved;
+  private final Consumer<@Nullable SolvedFacts> solved;
 
   /// The overlays of the structure shown.
   private final List<Registration> layers = new ArrayList<>();
 
   /// The element that what is shown or said is of, or null.
-  private String followed;
+  private @Nullable String followed;
 
   /// Open while see-through to the structure shown is asked for.
   private Registration seeing = () -> {};
 
-  private ShownStructure shown;
+  private @Nullable ShownStructure shown;
   private Registration read = () -> {};
 
-  StructureView(StudioContext context, Consumer<SolvedFacts> solved) {
+  StructureView(StudioContext context, Consumer<@Nullable SolvedFacts> solved) {
     this.context = context;
     this.solved = solved;
     notice = new SolveNotice(context);
@@ -51,7 +54,8 @@ final class StructureView implements Registration {
 
   /// What a read of a solved file found: a structure to draw and what else it says, or a sentence
   /// that says why there is none. One with nothing to draw has facts and no structure.
-  private record Loaded(ShownStructure structure, String sentence, SolvedFacts facts) {
+  private record Loaded(
+      @Nullable ShownStructure structure, String sentence, @Nullable SolvedFacts facts) {
     static Loaded none(String sentence) {
       return new Loaded(null, sentence, null);
     }
@@ -62,7 +66,7 @@ final class StructureView implements Registration {
   ///
   /// @param element the selected structure, or null
   /// @param state the state of its solved file, or null
-  void follow(String element, Workspace.SolveState state) {
+  void follow(@Nullable String element, Workspace.@Nullable SolveState state) {
     read.close();
     read = () -> {};
     if (element == null || state == null || state == Workspace.SolveState.ABSENT) {
@@ -121,7 +125,8 @@ final class StructureView implements Registration {
       drawing = DrawingFile.read(saved);
       records = SolvedRecords.read(saved);
     } catch (DrawingFile.Unreadable unreadable) {
-      return Loaded.none(unreadable.getMessage());
+      // An Unreadable is always made with its reason.
+      return Loaded.none(requireNonNull(unreadable.getMessage()));
     }
     var facts = SolvedFacts.of(element, drawing.orElse(null), records);
     if (drawing.isEmpty()) return new Loaded(null, "", facts);
@@ -132,13 +137,14 @@ final class StructureView implements Registration {
       // The solve's own clear heights still tell what was short when it ran.
       heights = ClearHeights.UNWRITTEN;
     }
-    var structure = new ShownStructure(element, facts.drawing(), stale, heights);
+    // There is a drawing, so the facts have one as told.
+    var structure = new ShownStructure(element, requireNonNull(facts.drawing()), stale, heights);
     return new Loaded(structure, "", facts);
   }
 
   /// Replacing an overlay is what tells Studio to draw it again. Studio keeps a layer switched off
   /// by its id.
-  private void show(ShownStructure next) {
+  private void show(@Nullable ShownStructure next) {
     if (Objects.equals(shown, next)) return;
     removeLayers();
     profile.show(next);
@@ -176,7 +182,8 @@ final class StructureView implements Registration {
   void seeInto() {
     if (seeIntoUnavailable().isPresent()) return;
     seeing.close();
-    seeing = context.camera().seeThrough(shown.name());
+    // It is available only while a structure is shown.
+    seeing = context.camera().seeThrough(requireNonNull(shown).name());
     context.showProfile();
   }
 
