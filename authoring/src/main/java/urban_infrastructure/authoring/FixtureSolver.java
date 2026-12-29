@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.nio.ByteBuffer;
@@ -94,7 +96,7 @@ final class FixtureSolver implements Solver {
     } catch (SolvedWriter.TooLarge | SolvedWriter.Unlayable unwritable) {
       boolean carries = problem.element().has(StructureMembers.CARRIES.name());
       Name line = (carries ? StructureMembers.CARRIES : StructureMembers.PATH).name();
-      return stopped(problem, unwritable.getMessage(), line);
+      return stopped(problem, requireNonNull(unwritable.getMessage()), line);
     }
   }
 
@@ -454,7 +456,7 @@ final class FixtureSolver implements Solver {
 
   /// Whether the block that a cell is to hold stands there already, and is waterlogged.
   private static Optional<Boolean> stands(StructureRecord record, Lowered lowered, Position at) {
-    String block = lowered.cells().get(at).state().block();
+    String block = requireNonNull(lowered.cells().get(at)).state().block();
     return record
         .now(at)
         .filter(there -> record.owns(at) && there.block().equals(block))
@@ -566,9 +568,14 @@ final class FixtureSolver implements Solver {
     layout
         .set()
         .forEach((at, block) -> {
-          BlockState state = planned.cells().get(at).state();
+          BlockState state = requireNonNull(planned.cells().get(at)).state();
           var named =
-              new Part(block.role(), tags.get(at), state, block.firmness(), block.payload());
+              new Part(
+                  block.role(),
+                  requireNonNull(tags.get(at)),
+                  state,
+                  block.firmness(),
+                  block.payload());
           checked.put(at, new LoweredCell(state, Optional.of(named)));
         });
     return checked;

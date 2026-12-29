@@ -89,12 +89,12 @@ public final class StructureType {
 
   /// This tunnel type as a tunnel lays it: with its own `clear_width` where it writes one.
   StructureType forTunnel(OptionalLong clearWidth) {
-    return new StructureType(spec.withTunnel(spec.tunnel().wide(clearWidth)));
+    return new StructureType(spec.withTunnel(spec.requiredTunnel().wide(clearWidth)));
   }
 
   /// This tunnel type without its portals, for what is asked of the bore alone.
   StructureType flush() {
-    return new StructureType(spec.withTunnel(spec.tunnel().flush()));
+    return new StructureType(spec.withTunnel(spec.requiredTunnel().flush()));
   }
 
   TypeSpec spec() {

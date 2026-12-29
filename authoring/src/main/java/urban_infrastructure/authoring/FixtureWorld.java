@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.VanillaTraits;
 import java.util.List;
@@ -90,7 +92,7 @@ record FixtureWorld(
     if (!hosted && cleared.contains(under)) {
       return false;
     }
-    return (hosted ? Optional.of(host.get(under)) : block(under))
+    return (hosted ? Optional.of(requireNonNull(host.get(under))) : block(under))
         .filter(state -> FixtureFooting.carries(ground, state, foot))
         .filter(state -> !FixtureFooting.falls(state) || rests(under))
         .filter(state ->

@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Refusal;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
@@ -436,7 +438,8 @@ record FixtureSpots(
     HostSlots slots = slots(problem, host);
     List<Row> rows = rows(problem, host, slots);
     requirePlaces(problem, host, slots, rows);
-    var line = slots.line();
+    // A row was found among the slots, and a file without a line has none.
+    var line = requireNonNull(slots.line());
 
     var corners = new ArrayList<Position>();
     for (Anchor anchor : line.sweep().path()) {

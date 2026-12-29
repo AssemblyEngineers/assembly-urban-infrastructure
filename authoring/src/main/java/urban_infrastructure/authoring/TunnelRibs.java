@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -12,6 +14,7 @@ import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureForms;
 
@@ -39,7 +42,8 @@ final class TunnelRibs {
     this.clear = new HashSet<>(clear);
     this.rim = rim;
     this.deep = deep;
-    this.separate = frame.spec.tunnel().ribEvery() - frame.spec.tunnel().ribLong() > 3;
+    this.separate =
+        frame.spec.requiredTunnel().ribEvery() - frame.spec.requiredTunnel().ribLong() > 3;
   }
 
   /// A single cell of the rib wins over the sweep by rank. Replace any single lining cell already
@@ -55,7 +59,7 @@ final class TunnelRibs {
       long deep) {
     var lining = DeckGaps.lower(frame, StructureForms.forms(Closing.bare(sweep), cells));
     var ribs = new TunnelRibs(frame, lining, clear, rim, deep);
-    int thick = (int) frame.spec.tunnel().ribLong();
+    int thick = (int) frame.spec.requiredTunnel().ribLong();
     var bands = new ArrayList<List<Integer>>();
     for (int i = 0; i < rings.size(); i += thick) {
       bands.add(rings.subList(i, i + thick));
@@ -148,10 +152,11 @@ final class TunnelRibs {
 
   /// At a mouth the nominal center can lie on the rim itself. Search inward only as far as half a
   /// bay, leaving the next ring its own place.
-  private Pair route(int station, long dx, long dz) {
+  private @Nullable Pair route(int station, long dx, long dz) {
     List<Position> line = frame.request.line().stations();
     int inward = station < (frame.first + frame.last()) / 2 ? 1 : -1;
-    int reach = (int) Math.min(frame.spec.tunnel().ribEvery() / 2, frame.right - frame.left + 1);
+    int reach =
+        (int) Math.min(frame.spec.requiredTunnel().ribEvery() / 2, frame.right - frame.left + 1);
     Pair best = null;
 
     for (int move = 0; move <= reach; move++) {
@@ -180,7 +185,7 @@ final class TunnelRibs {
 
   /// Try the dominant axis first. Around a stair at a mouth the other axis can give the only line
   /// that reaches both walls. Prefer a complete line through the station itself.
-  private Pair crossing(Position start, long dx, long dz, int move) {
+  private @Nullable Pair crossing(Position start, long dx, long dz, int move) {
     boolean alongX = Math.abs(dx) >= Math.abs(dz);
     Pair best = null;
     for (boolean axis : new boolean[] {alongX, !alongX}) {
@@ -204,11 +209,11 @@ final class TunnelRibs {
   }
 
   /// The nearest route to a column so far. Only the last column can affect which steps follow.
-  private record Route(Position at, Route previous, long cost) {}
+  private record Route(Position at, @Nullable Route previous, long cost) {}
 
   /// Walk outward one row at a time. A slanted mouth can cut off the ideal crossing, so keep the
   /// cheapest route to each reachable column until a route meets the wall.
-  private Route half(Position center, long dx, long dz, boolean alongX) {
+  private @Nullable Route half(Position center, long dx, long dz, boolean alongX) {
     var paths = new LinkedHashMap<Position, Route>();
     Route start = new Route(center, null, 0);
     paths.put(center, start);
@@ -243,7 +248,7 @@ final class TunnelRibs {
   }
 
   /// Prefer the inward face of the wall over one next to a portal wing.
-  private Route endpoint(Route route, Route best) {
+  private @Nullable Route endpoint(Route route, @Nullable Route best) {
     if (!wall(route.at())) {
       return best;
     }
@@ -270,8 +275,8 @@ final class TunnelRibs {
 
   /// Follow the actual floor and roof. A column of the bore can have an extra clear block at a
   /// step, so its lowest and highest clear blocks need not be exactly one height apart.
-  private Position crossing(long x, long z, long previous) {
-    long height = frame.spec.tunnel().clearHeight();
+  private @Nullable Position crossing(long x, long z, long previous) {
+    long height = frame.spec.requiredTunnel().clearHeight();
     for (int offset : new int[] {0, -1, 1}) {
       long y = previous + offset;
       if (clear.contains(new Position(x, y + 1, z))
@@ -290,7 +295,7 @@ final class TunnelRibs {
   }
 
   private long roof(long x, long floor, long z) {
-    long y = floor + frame.spec.tunnel().clearHeight() + 1;
+    long y = floor + frame.spec.requiredTunnel().clearHeight() + 1;
     while (clear.contains(new Position(x, y, z))) {
       y++;
     }
@@ -300,7 +305,7 @@ final class TunnelRibs {
   /// Both horizontal runs use the same columns. Only the end climbs the wall.
   private void paint(Route end) {
     long floor = end.at().y() - deep;
-    long roof = end.at().y() + frame.spec.tunnel().clearHeight() + 1;
+    long roof = end.at().y() + frame.spec.requiredTunnel().clearHeight() + 1;
     for (long y = floor + 1; y < roof; y++) {
       take(new Position(end.at().x(), y, end.at().z()));
     }
@@ -320,7 +325,11 @@ final class TunnelRibs {
   }
 
   private boolean available(Position at) {
-    return lining.get(at).part().orElseThrow().tag().compareTo(PartClasses.tag(PartClasses.RIB))
+    return requireNonNull(lining.get(at))
+            .part()
+            .orElseThrow()
+            .tag()
+            .compareTo(PartClasses.tag(PartClasses.RIB))
         < 0;
   }
 

@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Formation;
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
@@ -15,6 +17,7 @@ import java.util.stream.LongStream;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.StructureMembers;
 
 /// Which stations of a tunnel are covered, and what the columns of those stretches ask of an
@@ -73,7 +76,8 @@ final class TunnelCover {
   /// @param top the height of the ground it asks for, empty where it asks for none
   /// @param raised whether that is more than stands there
   /// @param decked whether that is the ground under a roadway, which says how the ground stands
-  private record Fit(long cover, String under, OptionalLong top, boolean raised, boolean decked) {}
+  private record Fit(
+      long cover, @Nullable String under, OptionalLong top, boolean raised, boolean decked) {}
 
   private final boolean[] covered;
   private final List<Column> columns;
@@ -203,8 +207,8 @@ final class TunnelCover {
     Arrays.fill(tops, TunnelProfile.NONE);
     var cover = new long[covered.length];
     Arrays.fill(cover, TunnelProfile.NONE);
-    var at = new Position[covered.length];
-    var under = new String[covered.length];
+    var at = new @Nullable Position[covered.length];
+    var under = new @Nullable String[covered.length];
     var columns = new ArrayList<Column>();
     for (Map.Entry<Position, long[]> entry : survey.columns().entrySet()) {
       Position column = entry.getKey();
@@ -214,7 +218,7 @@ final class TunnelCover {
             .ifPresent(columns::add);
         continue;
       }
-      var roof = new Position(column.x(), roofs.get(column), column.z());
+      var roof = new Position(column.x(), requireNonNull(roofs.get(column)), column.z());
       Fit fit = fit(survey, roof, highest[station], minCover);
       if (fit.cover() < cover[station]) {
         cover[station] = fit.cover();
@@ -305,7 +309,7 @@ final class TunnelCover {
 
   /// Whether a column off a deck has faces. One that stays at its height keeps those it had, so
   /// that what an earthwork put there is not taken for ground that may stand in a step.
-  private static boolean faced(long top, boolean raised, Formation.Row row) {
+  private static boolean faced(long top, boolean raised, Formation.@Nullable Row row) {
     return row != null && row.topY() == top ? row.faceMask() != 0 : !raised;
   }
 
@@ -379,8 +383,8 @@ final class TunnelCover {
   /// where it is asked for, and of a bored one, what is there.
   TunnelProfile after(TunnelProfile natural) {
     long[] cover = natural.cover().clone();
-    Position[] at = natural.at().clone();
-    String[] under = natural.under().clone();
+    @Nullable Position[] at = natural.at().clone();
+    @Nullable String[] under = natural.under().clone();
     for (int station = 0; station < cover.length; station++) {
       if (covered[station]) {
         cover[station] = fitted.cover()[station];
@@ -447,6 +451,6 @@ final class TunnelCover {
   /// The height that the ground has to reach over the covered stations, as runs of one height,
   /// empty where no column asks for any.
   String needed() {
-    return new TunnelProfile(tops, null, null).told();
+    return new TunnelProfile(tops, new Position[tops.length], new String[tops.length]).told();
   }
 }

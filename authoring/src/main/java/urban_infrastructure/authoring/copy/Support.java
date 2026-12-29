@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.jspecify.annotations.Nullable;
 
 /// The legs that are alike and stand in the same columns, or in mirrored ones, at several places of
 /// the line: what one record of a type's supports says, before its places are read as a spacing or
@@ -21,9 +22,9 @@ record Support(int columns, boolean both, List<Leg> legs) {
       int thick,
       int top,
       BlockState block,
-      Leg.Lower lower,
-      Leg.Cap cap,
-      Leg.Footing footing) {
+      Leg.@Nullable Lower lower,
+      Leg.@Nullable Cap cap,
+      Leg.@Nullable Footing footing) {
     static Kind of(Leg leg) {
       return new Kind(
           leg.o(),

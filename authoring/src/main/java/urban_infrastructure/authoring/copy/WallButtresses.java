@@ -1,9 +1,12 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.jspecify.annotations.Nullable;
 
 /// Repeated columns on the outside of the body. A column that stands at most stations is part of
 /// the face. A column at regular intervals and reaching the ground is a support.
@@ -31,7 +34,8 @@ final class WallButtresses {
           continue;
         }
         var profile = profiles.get(i);
-        String batter = type.get(side > 0 ? "batter" : "batter_back");
+        // The proposal puts both batters before it looks for supports.
+        String batter = requireNonNull(type.get(side > 0 ? "batter" : "batter_back"));
         var support = protrusion(profile, edge, side, deep, coping, batter);
         if (support != null) {
           places.put(i, support);
@@ -47,7 +51,7 @@ final class WallButtresses {
   }
 
   /// Find the highest block past the fitted face, ignoring the footing and the face itself.
-  private static Column protrusion(
+  private static @Nullable Column protrusion(
       WallProfile profile, int edge, int side, int deep, boolean coping, String batter) {
     int top = profile.top(coping);
     String[] ratio = batter.split("/");
@@ -86,7 +90,7 @@ final class WallButtresses {
       return;
     }
     int every = stations.get(length) - first;
-    var column = places.get(first);
+    var column = requireNonNull(places.get(first));
     for (int station : stations) {
       if ((station - first) % every >= length || !column.equals(places.get(station))) {
         return;

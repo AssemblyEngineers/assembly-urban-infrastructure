@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.GroundHistory;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -64,7 +66,7 @@ record FixtureChanges(
       // the element's own stands in the plant's place. Any other plant only goes.
       boolean written =
           TwoBlockPlants.DRY.contains(plant.block())
-              || !standing.get(at).block().equals(plant.block());
+              || !requireNonNull(standing.get(at)).block().equals(plant.block());
       if (written) {
         record.write(at, AIR);
       } else {
@@ -208,14 +210,16 @@ record FixtureChanges(
         continue;
       }
       cells.put(at, emptied(drowned));
-      String block = drowned.part().content().block();
+      String block = requireNonNull(drowned.part()).content().block();
       if (!TwoBlockPlants.DRY.contains(block)) {
         continue;
       }
       for (long y : new long[] {at.y() - 1, at.y() + 1}) {
         var other = new Position(at.x(), y, at.z());
         SolvedCell half = cells.get(other);
-        if (half != null && plant(half) && half.part().content().block().equals(block)) {
+        if (half != null
+            && plant(half)
+            && requireNonNull(half.part()).content().block().equals(block)) {
           cells.put(other, emptied(half));
         }
       }

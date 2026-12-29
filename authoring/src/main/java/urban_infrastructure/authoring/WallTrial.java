@@ -89,7 +89,7 @@ public final class WallTrial {
   static Result build(Proposal proposal, StructureType type) {
     var line = TrialLine.of(proposal.name(), proposal.corners());
     var site = proposal.site();
-    var wall = type.spec().wall();
+    var wall = type.spec().requiredWall();
     var roles = new TypeRoles(Wall.BODY, Wall.SURFACE, Wall.EDGE, Wall.FIXTURE);
     var choices = TypeRequest.Choices.none();
     if (wall.topLine()) {
@@ -143,7 +143,7 @@ public final class WallTrial {
       WallSite wall, Box site, TypeLayout layout, Lowered lowered, CheckWorld world) {
     var members = layout.members();
     var kind = CheckKind.WALL;
-    if (wall.type().spec().wall().holdsWater()) {
+    if (wall.type().spec().requiredWall().holdsWater()) {
       var seal =
           WallSeal.of(
               wall,

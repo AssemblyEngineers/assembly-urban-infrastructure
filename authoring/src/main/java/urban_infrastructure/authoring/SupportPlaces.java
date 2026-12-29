@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -130,7 +132,7 @@ final class SupportPlaces {
   /// The first station of the place where a support with `at` is wanted, counted from the
   /// structure's first. A move is the stations from here to the first station of the support.
   static long fixed(TypeSpec.Support support, long length) {
-    return Places.block(support.at().times(length), length, support.thick());
+    return Places.block(requireNonNull(support.at()).times(length), length, support.thick());
   }
 
   private void place(int row, TypeSpec.Support support, int from) {

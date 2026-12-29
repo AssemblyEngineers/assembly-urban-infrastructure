@@ -1,9 +1,12 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.assemblyengine.extension.api.Name;
+import org.jspecify.annotations.Nullable;
 
 /// A type as it was read and checked, with every default filled in.
 ///
@@ -31,14 +34,24 @@ record TypeSpec(
     Supports.Bearing abutmentBearing,
     boolean floating,
     long clearOverDeck,
-    Wall wall,
-    Tunnel tunnel) {
+    @Nullable Wall wall,
+    @Nullable Tunnel tunnel) {
   TypeSpec {
     supports = List.copyOf(supports);
     guides = List.copyOf(guides);
     sections = List.copyOf(sections);
     braces = List.copyOf(braces);
     slots = List.copyOf(slots);
+  }
+
+  /// The wall fields, for code that only a wall type reaches.
+  Wall requiredWall() {
+    return requireNonNull(wall);
+  }
+
+  /// The tunnel fields, for code that only a tunnel type reaches.
+  Tunnel requiredTunnel() {
+    return requireNonNull(tunnel);
   }
 
   /// Which ends of a bridge have an abutment. The order is that of the `abutments` words.
@@ -80,7 +93,7 @@ record TypeSpec(
       long every,
       boolean fixed,
       long start,
-      Ratio at,
+      @Nullable Ratio at,
       long least,
       long within,
       long thick,
@@ -137,7 +150,7 @@ record TypeSpec(
       OptionalLong upMiddle,
       long upEnd,
       Ratio share,
-      Ratio shareMiddle,
+      @Nullable Ratio shareMiddle,
       Ratio shareEnd,
       Optional<Name> part,
       long wide,
@@ -203,7 +216,7 @@ record TypeSpec(
       boolean fixed,
       long start,
       Ratio step,
-      Ratio at,
+      @Nullable Ratio at,
       Ratio reach,
       Where where,
       OptionalLong clearOverDeck) {}

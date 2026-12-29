@@ -1,21 +1,25 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.List;
 import java.util.Set;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// What the records of `sections` draw along the guides of a type: kit sections and single blocks.
 final class SectionLayout {
   private final Frame frame;
   private final List<GuideRun> runs;
-  private final TunnelLayout tunnel;
+  private final @Nullable TunnelLayout tunnel;
 
   /// The blocks of a tunnel's clear space, empty for a bridge and a wall.
   private final Set<Position> space;
 
-  SectionLayout(Frame frame, List<GuideRun> runs, TunnelLayout tunnel, Set<Position> space) {
+  SectionLayout(
+      Frame frame, List<GuideRun> runs, @Nullable TunnelLayout tunnel, Set<Position> space) {
     this.frame = frame;
     this.runs = runs;
     this.tunnel = tunnel;
@@ -177,8 +181,10 @@ final class SectionLayout {
     if (blocks.isEmpty()) {
       blocks = own.stream().map(block -> outward(block, across, station, height)).toList();
     }
+    // Only a tunnel has a clear space, and only its blocks bring a single block here.
+    TunnelLayout bore = requireNonNull(tunnel);
     blocks.stream()
-        .filter(block -> !tunnel.onRim(block))
+        .filter(block -> !bore.onRim(block))
         .forEach(block -> frame.loose.merge(block, light, Spare::winner));
   }
 

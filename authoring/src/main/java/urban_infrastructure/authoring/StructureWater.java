@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
 import java.util.Comparator;
@@ -206,7 +208,9 @@ final class StructureWater {
       filledParts.add(at);
     }
     List<SolvedCell> cells =
-        wet.stream().map(at -> new SolvedCell(at, null, waterlogged(parts.get(at)))).toList();
+        wet.stream()
+            .map(at -> new SolvedCell(at, null, waterlogged(requireNonNull(parts.get(at)))))
+            .toList();
     Function<Position, Optional<BlockState>> unmeant =
         at -> waterway.test(at) ? Optional.empty() : after.apply(at);
     // The fill takes no cell that held a source before the structure, so each of these is a new
@@ -215,7 +219,7 @@ final class StructureWater {
         filled.stream()
             .sorted(ORDER)
             .flatMap(at ->
-                wayOut(at, planned.get(at), unmeant)
+                wayOut(at, requireNonNull(planned.get(at)), unmeant)
                     .map(into -> new Spill(at, into, parts.containsKey(at)))
                     .stream())
             .toList();
@@ -302,7 +306,8 @@ final class StructureWater {
     next.addAll(open);
     while (!next.isEmpty()) {
       Position at = next.removeFirst();
-      BlockState dry = planned.get(at);
+      // Every open cell has a state in the plan.
+      BlockState dry = requireNonNull(planned.get(at));
       if (filled.contains(at) || !fills(at, dry, after)) {
         continue;
       }
@@ -331,7 +336,7 @@ final class StructureWater {
     for (Side side : Side.values()) {
       Optional<BlockState> beside = after.apply(side.of(at));
       if (beside.filter(StructureWater::source).isPresent()
-          && (covered(dry, side) | covered(beside.get(), side.turned(2))) != WHOLE) {
+          && (covered(dry, side) | covered(beside.orElseThrow(), side.turned(2))) != WHOLE) {
         sources++;
       }
     }

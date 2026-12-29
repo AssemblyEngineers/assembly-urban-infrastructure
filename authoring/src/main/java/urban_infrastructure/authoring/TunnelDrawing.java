@@ -40,9 +40,9 @@ final class TunnelDrawing {
     Map<Integer, TreeSet<Long>> passage = heights(clear);
     List<SolvedDrawing.Track> tracks =
         List.of(
-            over("roof", profile, at -> profile.at()[at].y()),
-            over("cover", profile, at -> profile.at()[at].y() + profile.cover()[at]),
-            over("cover_needed", profile, at -> profile.at()[at].y() + minCover),
+            over("roof", profile, at -> profile.roof(at).y()),
+            over("cover", profile, at -> profile.roof(at).y() + profile.cover()[at]),
+            over("cover_needed", profile, at -> profile.roof(at).y() + minCover),
             track(
                 "clear_bottom",
                 at -> passage.containsKey(at) ? of(passage.get(at).first()) : OptionalLong.empty()),

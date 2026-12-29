@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Line;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -170,7 +172,8 @@ record HostLine(LaidLine laid, List<Position> roadway) {
       var passed = firstStations(laid.stations(), run.start(), run.end());
       for (int station = run.start(); station <= run.end(); station++) {
         Position at = laid.stations().get(station);
-        Position earlier = laid.stations().get(passed.get(new Position(at.x(), 0, at.z())));
+        Position earlier =
+            laid.stations().get(requireNonNull(passed.get(new Position(at.x(), 0, at.z()))));
         if (Math.abs(at.y() - earlier.y()) > LaidLine.STEP) {
           throw refusal(
               host, "has a line that passes over itself at [" + at.x() + ", " + at.z() + "]");

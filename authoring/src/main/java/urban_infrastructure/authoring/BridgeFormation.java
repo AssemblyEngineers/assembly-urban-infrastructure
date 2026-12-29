@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Formation;
 import earthworks.authoring.NaturalGround;
 import java.util.ArrayList;
@@ -166,7 +168,7 @@ final class BridgeFormation {
                   new Face(
                       Math.toIntExact(column.x()),
                       Math.toIntExact(column.z()),
-                      Math.toIntExact(rows.get(column).top()),
+                      Math.toIntExact(requireNonNull(rows.get(column)).top()),
                       SIDES.get(side)));
             }
           }

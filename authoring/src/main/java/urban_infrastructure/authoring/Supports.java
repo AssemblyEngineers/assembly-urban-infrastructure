@@ -528,7 +528,7 @@ public final class Supports {
           highest.keySet().equals(lowest.keySet()), "each column has a lowest and a highest block");
       for (Map.Entry<Position, Long> column : lowest.entrySet()) {
         require(
-            highest.get(column.getKey()) >= column.getValue(),
+            Objects.requireNonNull(highest.get(column.getKey())) >= column.getValue(),
             "the highest block of a column is not below its lowest");
       }
       require(clearOverRoad >= 0 && clearOverWater >= 0, "a clear height is 0 or more");

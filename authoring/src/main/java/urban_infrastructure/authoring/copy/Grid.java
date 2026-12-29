@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -7,6 +9,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// The built blocks in the coordinates of the line, and which of them no reader has taken yet. Each
 /// reader takes the blocks it explains, so what is left at the end is what nothing placed.
@@ -59,12 +62,12 @@ final class Grid {
   }
 
   /// The block at a place, taken or not, or null.
-  Cell get(int t, int o, int dy) {
+  @Nullable Cell get(int t, int o, int dy) {
     return all.get(new At(t, o, dy));
   }
 
   /// The block at a place that no reader has taken, or null.
-  Cell open(int t, int o, int dy) {
+  @Nullable Cell open(int t, int o, int dy) {
     return open.get(new At(t, o, dy));
   }
 
@@ -109,6 +112,6 @@ final class Grid {
               : new Position(
                   Math.max(max.x(), at.x()), Math.max(max.y(), at.y()), Math.max(max.z(), at.z()));
     }
-    return new Box(min, max);
+    return new Box(requireNonNull(min), requireNonNull(max));
   }
 }

@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring.check;
 
+import static java.util.Objects.requireNonNull;
 import static urban_infrastructure.authoring.check.CheckCells.air;
 
 import java.util.ArrayList;
@@ -325,7 +326,7 @@ final class TunnelRows {
               cells,
               at ->
                   standing.contains(new Position(at.x(), 0, at.z()))
-                      && !air(cells.set().get(at).state()));
+                      && !air(requireNonNull(cells.set().get(at)).state()));
       failing.addAll(WallRows.broken(wall, columns));
       failing.addAll(WallRows.shallow(wall, columns));
       failing.addAll(WallRows.unfounded(cells, wall, columns));
@@ -347,7 +348,7 @@ final class TunnelRows {
   private static List<Position> narrowed(CheckCells cells) {
     return bore(cells).portals().stream()
         .flatMap(portal -> portal.mouth().stream())
-        .filter(at -> cells.portal(at) && !air(cells.set().get(at).state()))
+        .filter(at -> cells.portal(at) && !air(requireNonNull(cells.set().get(at)).state()))
         .toList();
   }
 

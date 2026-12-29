@@ -27,6 +27,7 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureForms;
 
@@ -358,7 +359,7 @@ final class StepBlocks {
   /// the highest one at or under `highest`, where the block is in a row of its role. A cell that
   /// joins a climb of two blocks or more can hang further under its deck, and then it is the next
   /// one over.
-  private Long ownDeck(TreeSet<Long> heights, long highest) {
+  private @Nullable Long ownDeck(@Nullable TreeSet<Long> heights, long highest) {
     if (heights == null) {
       return null;
     }

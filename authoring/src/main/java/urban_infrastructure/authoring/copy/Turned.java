@@ -134,7 +134,7 @@ final class Turned {
       return state;
     }
     var properties = new TreeMap<>(state.properties());
-    properties.put("facing", facing.equals("east") ? "west" : "east");
+    properties.put("facing", "east".equals(facing) ? "west" : "east");
     return new BlockState(state.block(), properties);
   }
 }

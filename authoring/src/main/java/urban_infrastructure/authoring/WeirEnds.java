@@ -141,7 +141,7 @@ record WeirEnds(Water upper, Water lower, Position from, Position to) {
 
   private static Water water(Problem problem, Reach reach, String which) {
     if (reach.named().isPresent()) {
-      WaterAt.Body body = reach.named().get().body();
+      WaterAt.Body body = reach.named().orElseThrow().body();
       return new Water(body.level(), body.bed(), Optional.of(body));
     }
     if (reach.standing().isEmpty()) {
@@ -162,7 +162,9 @@ record WeirEnds(Water upper, Water lower, Position from, Position to) {
                       + " lower."));
     }
     return new Water(
-        reach.standing().get().level(), reach.standing().get().bed(), Optional.empty());
+        reach.standing().orElseThrow().level(),
+        reach.standing().orElseThrow().bed(),
+        Optional.empty());
   }
 
   /// A named body has to be at the end that its member says.
@@ -283,7 +285,7 @@ record WeirEnds(Water upper, Water lower, Position from, Position to) {
             + " is at "
             + StructureBlocks.told(wet.point())
             + " and stands at Y "
-            + wet.standing().get().level()
+            + wet.standing().orElseThrow().level()
             + ", under the dam's water at Y "
             + level
             + ", so it may be the pool or a lake that stands low. Let the upper water stand at Y "
@@ -298,7 +300,7 @@ record WeirEnds(Water upper, Water lower, Position from, Position to) {
   /// Whether the water at one end says that it is the upper one.
   private static Optional<Boolean> upper(Reach reach, long level) {
     if (reach.named().isPresent()) {
-      return Optional.of(reach.named().get().member().equals(Weir.UPPER.name()));
+      return Optional.of(reach.named().orElseThrow().member().equals(Weir.UPPER.name()));
     }
     return reach.standing().map(water -> water.level() >= level);
   }
@@ -348,11 +350,13 @@ record WeirEnds(Water upper, Water lower, Position from, Position to) {
     Water water =
         named
             ? new Water(
-                reach.named().get().body().level(),
-                reach.named().get().body().bed(),
-                Optional.of(reach.named().get().body()))
+                reach.named().orElseThrow().body().level(),
+                reach.named().orElseThrow().body().bed(),
+                Optional.of(reach.named().orElseThrow().body()))
             : new Water(
-                reach.standing().get().level(), reach.standing().get().bed(), Optional.empty());
+                reach.standing().orElseThrow().level(),
+                reach.standing().orElseThrow().bed(),
+                Optional.empty());
     if (water.level() >= level) {
       throw refuse(
           problem,

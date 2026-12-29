@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
@@ -93,7 +95,7 @@ final class WallSeal {
     StructureLine line = design.line();
     Supports.Walked walk =
         Supports.walked(line, design.request().lower(), design.request().roles());
-    long left = 1 - design.type().spec().wall().thick();
+    long left = 1 - design.type().spec().requiredWall().thick();
     for (int station = line.first(); station <= line.last(); station++) {
       for (long across = left; across <= 0; across++) {
         for (Position at : walk.stretch(across, station)) {
@@ -133,12 +135,17 @@ final class WallSeal {
     return open.contains(column) ? level - 1 : level;
   }
 
+  /// The lowest block of the wall in a column that it has.
+  private long bottom(Position column) {
+    return requireNonNull(lowest.get(column));
+  }
+
   /// The runs of the sealed layer: each column under the top from its lowest block to the level.
   Map<Position, Long> runs() {
     var runs = new LinkedHashMap<Position, Long>();
     for (Position column : layer.keySet()) {
-      if (lowest.get(column) <= upTo(column)) {
-        runs.put(column, lowest.get(column));
+      if (bottom(column) <= upTo(column)) {
+        runs.put(column, bottom(column));
       }
     }
     return runs;
@@ -216,7 +223,7 @@ final class WallSeal {
     long most = tops.get(lowest);
     OptionalLong written = design.waterLevel();
     if (written.isPresent() && written.getAsLong() > most) {
-      boolean coping = design.type().spec().wall().coping().isPresent();
+      boolean coping = design.type().spec().requiredWall().coping().isPresent();
       throw new Refusal(
               "The water_level of "
                   + name(design)
@@ -240,7 +247,7 @@ final class WallSeal {
   /// Every cell of a column of the layer is a block of the wall that water does not pass.
   private void requireSealed() {
     layer.forEach((column, station) -> {
-      for (long y = lowest.get(column); y <= upTo(column); y++) {
+      for (long y = bottom(column); y <= upTo(column); y++) {
         var at = new Position(column.x(), y, column.z());
         Optional<BlockState> held =
             Optional.ofNullable(lowered.cells().get(at))
@@ -274,7 +281,7 @@ final class WallSeal {
       return new Refusal(where + "no block." + rule, box).at(design.line().source());
     }
     String block = held.get().block();
-    TypeSpec.Wall wall = design.type().spec().wall();
+    TypeSpec.Wall wall = design.type().spec().requiredWall();
     var parts = new ArrayList<Map.Entry<Name, StopSubject>>();
     parts.add(Map.entry(wall.part(), member("part")));
     for (int i = 0; i < wall.courses().size(); i++) {
@@ -304,7 +311,7 @@ final class WallSeal {
   /// beside it.
   private void requireTightUnder() {
     layer.forEach((column, station) -> {
-      long bottom = lowest.get(column);
+      long bottom = bottom(column);
       long low = bottom - 1;
       for (Position side : beside(column)) {
         low = Math.min(low, lowest.getOrDefault(side, bottom));

@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -124,7 +126,7 @@ final class FixturePlacement {
       into(at).ifPresent(reasons::add);
       if (at.y() == lowest) {
         var under = new Position(at.x(), at.y() - 1, at.z());
-        on(under, part.get(at).content()).ifPresent(reasons::add);
+        on(under, requireNonNull(part.get(at)).content()).ifPresent(reasons::add);
       }
     }
     if (strands(cells)) {

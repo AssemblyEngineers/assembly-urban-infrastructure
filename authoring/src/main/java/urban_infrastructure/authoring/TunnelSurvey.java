@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
 import java.util.ArrayList;
@@ -20,6 +22,7 @@ import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.authoring.check.CheckBore;
 
 /// What the ground around a laid tunnel is, read station by station: the builds that are in its
@@ -32,7 +35,7 @@ final class TunnelSurvey {
       Comparator.comparingLong(Position::x).thenComparingLong(Position::z);
 
   private final StructureContext context;
-  private final StructureRecord record;
+  private final @Nullable StructureRecord record;
   private final StructureLine line;
 
   /// The cells that the tunnel sets or keeps empty, its portals among them, without the carried
@@ -94,7 +97,7 @@ final class TunnelSurvey {
   TunnelSurvey(
       StructureContext context,
       StructureLine line,
-      StructureRecord record,
+      @Nullable StructureRecord record,
       List<Supports.Below> roads,
       List<Position> bore,
       Lowered lowered) {
@@ -213,13 +216,19 @@ final class TunnelSurvey {
     return OptionalLong.empty();
   }
 
+  /// The history of the tunnel. A survey without one is asked for [#profile] alone, which reads
+  /// none.
+  private StructureRecord history() {
+    return requireNonNull(record);
+  }
+
   /// Whether an earthwork fills a cell over a covered column again: the tunnel built there, took
   /// the half of a plant or had the earthwork keep it empty, where air or a plant stood before, and
   /// natural ground is there now or lies over it.
   ///
   /// @param ground the highest natural rock or soil of the column
   boolean refills(Position at, long ground) {
-    return filledSince(at) && (natural(record.now(at)) || at.y() < ground);
+    return filledSince(at) && (natural(history().now(at)) || at.y() < ground);
   }
 
   private boolean natural(Optional<BlockState> there) {
@@ -233,7 +242,7 @@ final class TunnelSurvey {
     if (context.block(at).filter(CheckBore::loose).isEmpty()) {
       return false;
     }
-    return record.owns(at) || opened.getOrDefault(column(at), Set.of()).contains(at.y());
+    return history().owns(at) || opened.getOrDefault(column(at), Set.of()).contains(at.y());
   }
 
   /// How many solid blocks lie on each other directly over a height in a column once an earthwork
@@ -379,8 +388,8 @@ final class TunnelSurvey {
   TunnelProfile profile(long least) {
     int length = line.last() - line.first() + 1;
     var cover = new long[length];
-    var at = new Position[length];
-    var under = new String[length];
+    var at = new @Nullable Position[length];
+    var under = new @Nullable String[length];
     Arrays.fill(cover, Long.MAX_VALUE);
     for (Map.Entry<Position, long[]> column : columns.entrySet()) {
       if (exempt.test(column.getKey())) {
@@ -468,7 +477,7 @@ final class TunnelSurvey {
 
   /// What a stop says lies over a covered column's solid blocks: a block, a cave where ground lies
   /// over the gap, or nothing where the gap is open above.
-  private static String cut(Optional<BlockState> there, boolean buried) {
+  private static @Nullable String cut(Optional<BlockState> there, boolean buried) {
     if (there.filter(CheckBore::loose).isPresent()) {
       return buried ? TunnelProfile.CAVE : null;
     }
@@ -500,10 +509,10 @@ final class TunnelSurvey {
     }
     if (VanillaTraits.logs().contains(block)) {
       // A tree that the tunnel has felled no longer has its leaves. The tunnel took it, so it grew.
-      if (grown.contains(at) || record.felled(at, state)) {
+      if (grown.contains(at) || history().felled(at, state)) {
         return false;
       }
-      if (StructureClearing.grew(context, record, at)) {
+      if (StructureClearing.grew(context, history(), at)) {
         grown.add(at);
         return false;
       }
@@ -513,7 +522,7 @@ final class TunnelSurvey {
   }
 
   /// The cover of one column and what lies over it.
-  record Cover(long blocks, String under) {}
+  record Cover(long blocks, @Nullable String under) {}
 
   private Refusal refuse(String reason, Position at) {
     return new Refusal(reason, new Box(at, at)).at(line.source());

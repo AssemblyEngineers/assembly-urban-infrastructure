@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -224,12 +226,12 @@ final class Webs {
     var states = new ArrayList<String>();
     var held = new TreeMap<String, BlockState>();
     for (At at : line.blocks()) {
-      BlockState state = grid.get(at.t(), at.o(), at.dy()).state();
+      BlockState state = requireNonNull(grid.get(at.t(), at.o(), at.dy())).state();
       states.add(Turned.written(state));
       held.put(states.getLast(), state);
     }
     line.blocks().forEach(grid::claim);
-    BlockState seen = held.get(Tally.most(states));
+    BlockState seen = requireNonNull(held.get(Tally.most(states)));
     braces.note(
         "web",
         line.ends(),

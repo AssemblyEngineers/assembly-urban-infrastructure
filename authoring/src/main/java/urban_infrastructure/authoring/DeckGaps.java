@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -67,7 +69,8 @@ final class DeckGaps {
   /// change more.
   private List<SolvedCell> patch(Spare spare) {
     var drawn = new TreeMap<Position, LoweredCell>(ORDER);
-    drawn.putAll(lower(frame.wholeDeck));
+    // [#cut] made this for a bridge with a deck drawn whole.
+    drawn.putAll(lower(requireNonNull(frame.wholeDeck)));
     drawn.keySet().removeIf(frame::gapped);
     // A section reached into the deck there, so the deck is not wanted back.
     drawn.keySet().removeAll(frame.intoDeck);

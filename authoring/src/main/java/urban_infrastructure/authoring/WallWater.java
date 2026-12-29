@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
@@ -149,7 +151,8 @@ final class WallWater {
   }
 
   private boolean square(Position at, Position way) {
-    return square.get(new Position(at.x(), 0, at.z())).contains(way);
+    // Asked of blocks of the wall alone, each column of which has its ways.
+    return requireNonNull(square.get(new Position(at.x(), 0, at.z()))).contains(way);
   }
 
   /// Whether the bank stays beside a cell of the wall: natural ground, or another block that is no

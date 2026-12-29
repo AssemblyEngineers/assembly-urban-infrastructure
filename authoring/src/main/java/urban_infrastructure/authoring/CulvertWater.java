@@ -10,6 +10,7 @@ import java.util.function.BiPredicate;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.StructureMembers;
 
 /// The water that a culvert carries: what its `channel` says of itself, or what the world holds
@@ -168,7 +169,8 @@ record CulvertWater(long width, long first, long last, List<Long> floors, List<L
     return Optional.empty();
   }
 
-  private static boolean wet(BiPredicate<Position, Long> wet, List<Position> columns, long level) {
+  private static boolean wet(
+      BiPredicate<Position, Long> wet, @Nullable List<Position> columns, long level) {
     return columns != null && columns.stream().anyMatch(at -> wet.test(at, level));
   }
 

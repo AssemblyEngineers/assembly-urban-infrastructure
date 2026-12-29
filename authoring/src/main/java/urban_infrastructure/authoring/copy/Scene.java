@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -77,7 +79,7 @@ record Scene(
       Position under = new Position(at.x(), at.y() - 1, at.z());
       Integer below = changes.get(under);
       if (below != null) {
-        boolean same = built.get(under).block().equals(entry.getValue().block());
+        boolean same = builtAt(under).block().equals(entry.getValue().block());
         if (same || below == 0) {
           changes.put(at, same ? below : 1);
         }
@@ -98,7 +100,7 @@ record Scene(
   private void banded(NavigableSet<Position> grounded) {
     var columns = new HashMap<Position, Set<String>>();
     for (Position at : grounded) {
-      columns.computeIfAbsent(column(at), of -> new TreeSet<>()).add(built.get(at).block());
+      columns.computeIfAbsent(column(at), of -> new TreeSet<>()).add(builtAt(at).block());
     }
     var upward =
         new TreeSet<Position>(Comparator.comparingLong(Position::y).thenComparing(Scene::compare));
@@ -114,6 +116,11 @@ record Scene(
         }
       }
     }
+  }
+
+  /// The block at a place where one is built.
+  private BlockState builtAt(Position at) {
+    return requireNonNull(built.get(at));
   }
 
   private static Position column(Position at) {
@@ -153,7 +160,7 @@ record Scene(
       }
       theirs.addAll(under);
     }
-    return theirs.size() > 1 && row.stream().allMatch(at -> theirs.contains(built.get(at).block()));
+    return theirs.size() > 1 && row.stream().allMatch(at -> theirs.contains(builtAt(at).block()));
   }
 
   private static boolean bears(Ground ground) {

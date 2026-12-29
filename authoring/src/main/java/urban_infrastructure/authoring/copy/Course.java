@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.TreeMap;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// The line of a structure and the way from a block of the world to its station and offset. The
 /// lanes beside the line are those the Engine lays, so a slanted line counts them as the new
@@ -87,7 +88,7 @@ final class Course {
 
   /// The station of a block and how far to the right of the line it lies, or null when it lies
   /// beyond either end of the line.
-  int[] locate(Position at) {
+  int @Nullable [] locate(Position at) {
     double place = along(at);
     if (place < -0.75 || place > places[places.length - 1] + 0.75) {
       return null;

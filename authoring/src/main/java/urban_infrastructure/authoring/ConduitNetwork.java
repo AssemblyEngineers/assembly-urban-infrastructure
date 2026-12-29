@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -19,6 +21,7 @@ import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// The rule of `docs/types.md` under "Where conduits meet", over the shapes of the conduits of a
 /// site. It reads nothing but the shapes, and they are ordered by name before anything else, so
@@ -64,6 +67,11 @@ final class ConduitNetwork {
 
     boolean lined(Position at) {
       return shape.lining().containsKey(at);
+    }
+
+    /// The floor under a block of the clear space. [ConduitShape#floors] gives one to each.
+    long floor(Position clear) {
+      return requireNonNull(floors.get(clear));
     }
   }
 
@@ -275,7 +283,7 @@ final class ConduitNetwork {
     return found;
   }
 
-  private static Name first(Name one, Name other) {
+  private static Name first(Name one, @Nullable Name other) {
     return other == null || one.text().compareTo(other.text()) <= 0 ? one : other;
   }
 
@@ -316,7 +324,7 @@ final class ConduitNetwork {
         }
         if (!between.isEmpty()
             && into.clear(next)
-            && Math.abs(from.floors.get(at) - into.floors.get(next)) <= 1) {
+            && Math.abs(from.floor(at) - into.floor(next)) <= 1) {
           openings.add(new Opening(new Touch(at, next), between));
         }
       }
@@ -346,7 +354,9 @@ final class ConduitNetwork {
     while (!left.isEmpty()) {
       var place = new ArrayList<Touch>();
       for (Position at : around(left)) {
-        blocks.get(at).stream().filter(taken::add).forEach(i -> place.add(all.get(i)));
+        requireNonNull(blocks.get(at)).stream()
+            .filter(taken::add)
+            .forEach(i -> place.add(all.get(i)));
       }
       places.add(place);
     }
@@ -389,7 +399,7 @@ final class ConduitNetwork {
     boolean lowOne = true;
     boolean lowOther = true;
     for (Touch touch : ordered) {
-      long step = other.floors.get(touch.other()) - one.floors.get(touch.one());
+      long step = other.floor(touch.other()) - one.floor(touch.one());
       meets |= Math.abs(step) <= 1;
       lowOne &= step > 0;
       lowOther &= step < 0;
@@ -422,20 +432,15 @@ final class ConduitNetwork {
   private static Clash clash(
       Fault fault, Laid one, Laid other, Position mine, Position met, Position shown) {
     return new Clash(
-        fault,
-        one.shape.name(),
-        other.shape.name(),
-        shown,
-        one.floors.get(mine),
-        other.floors.get(met));
+        fault, one.shape.name(), other.shape.name(), shown, one.floor(mine), other.floor(met));
   }
 
   /// Opens the blocks between an end and what it reaches, two blocks high over the floor, and three
   /// where the floor steps.
   private void open(Laid one, Laid other, Opening opening) {
     Name name = one.shape.name();
-    long left = one.floors.get(opening.touch().one());
-    long right = other.floors.get(opening.touch().other());
+    long left = one.floor(opening.touch().one());
+    long right = other.floor(opening.touch().other());
     for (Position at : opening.between()) {
       opened.merge(at, name, ConduitNetwork::first);
       for (long y = Math.min(left, right); y <= Math.max(left, right) + 1; y++) {
@@ -491,7 +496,7 @@ final class ConduitNetwork {
                             other.shape.name(),
                             at,
                             up.floor(),
-                            other.floors.get(at))));
+                            other.floor(at))));
           }
         }
       }
@@ -502,7 +507,7 @@ final class ConduitNetwork {
     var found = new LinkedHashSet<Position>();
     for (Position at : other.shape.clear()) {
       boolean near = up.clear(at) || Closing.beside(at).stream().anyMatch(up::clear);
-      if (near && other.floors.get(at) >= up.floor() + 2) {
+      if (near && other.floor(at) >= up.floor() + 2) {
         found.add(at);
       }
     }

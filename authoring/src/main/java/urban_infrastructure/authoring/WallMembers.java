@@ -17,7 +17,7 @@ final class WallMembers {
   private WallMembers() {}
 
   static CheckMembers of(Frame frame, WallLayout layout, SupportLayout supports) {
-    TypeSpec.Wall wall = frame.spec.wall();
+    TypeSpec.Wall wall = frame.spec.requiredWall();
     long left = 1 - wall.thick();
     var stations = new ArrayList<CheckMembers.Station>();
     long out = wall.coping().isPresent() ? wall.copingOut() : 0;
@@ -75,7 +75,7 @@ final class WallMembers {
   }
 
   private static List<CheckMembers.End> ends(Frame frame, WallLayout layout) {
-    TypeSpec.Wall wall = frame.spec.wall();
+    TypeSpec.Wall wall = frame.spec.requiredWall();
     long reach = layout.returns();
     var ends = new ArrayList<CheckMembers.End>();
     if (reach == 0) {

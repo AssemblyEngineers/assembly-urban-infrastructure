@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -8,6 +10,7 @@ import java.util.NavigableSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.jspecify.annotations.Nullable;
 
 /// Finds the braces among what is left: the lines across the deck, the upright lines between two
 /// things over each other, and the sloped lines of a web. It takes their blocks.
@@ -112,13 +115,13 @@ final class Braces {
       if (i < columns.size() && columns.get(i) == columns.get(i - 1) + 1) {
         continue;
       }
-      Cell first = row.get(columns.get(start));
+      Cell first = requireNonNull(row.get(columns.get(start)));
       int from = carried(first, columns.get(start), -1);
       int to = carried(first, columns.get(i - 1), 1);
       int middle = anchors.deck().left() + anchors.deck().right();
       if (to - from + 1 >= LEAST_ACROSS && 2 * from < middle && 2 * to > middle) {
         for (int k = start; k < i; k++) {
-          grid.claim(row.get(columns.get(k)).at());
+          grid.claim(requireNonNull(row.get(columns.get(k))).at());
         }
         lines.add(new Across(first.at().t(), first.at().dy(), from, to, first.state()));
       }
@@ -140,10 +143,12 @@ final class Braces {
       var support = new Anchor.OnSupport(i);
       List<Integer> stations = anchors.supports().get(i).stations();
       if (rest.keySet().containsAll(stations)
-          && stations.stream().allMatch(station -> between(rest.get(station), support))) {
+          && stations.stream()
+              .allMatch(station -> between(requireNonNull(rest.get(station)), support))) {
         for (int station : stations) {
-          Across line = rest.remove(station);
-          int up = line.height() - anchors.height(support, station);
+          Across line = requireNonNull(rest.remove(station));
+          // A support has a height at each of its own stations.
+          int up = line.height() - requireNonNull(anchors.height(support, station));
           note(line, new Bracing.Ends(support, line.from(), up, support, line.to(), up, "any"));
         }
       }
@@ -170,8 +175,9 @@ final class Braces {
     var from = member(line, line.from());
     var to = member(line, line.to());
     if (from != null && to != null) {
-      int fromUp = line.height() - anchors.height(from, line.station());
-      int toUp = line.height() - anchors.height(to, line.station());
+      // Only a member that runs at the station is found.
+      int fromUp = line.height() - requireNonNull(anchors.height(from, line.station()));
+      int toUp = line.height() - requireNonNull(anchors.height(to, line.station()));
       if (fromUp == toUp) {
         return new Bracing.Ends(from, line.from(), fromUp, to, line.to(), toUp, "any");
       }
@@ -186,7 +192,7 @@ final class Braces {
         "any");
   }
 
-  private Anchor.OnSupport beside(Across line, int column) {
+  private Anchor.@Nullable OnSupport beside(Across line, int column) {
     for (int o : new int[] {column, column < 0 ? column - 1 : column + 1}) {
       var found = anchors.support(new At(line.station(), o, line.height()));
       if (found != null) {
@@ -196,7 +202,7 @@ final class Braces {
     return null;
   }
 
-  private Anchor.OnMember member(Across line, int column) {
+  private Anchor.@Nullable OnMember member(Across line, int column) {
     Anchor.OnMember best = null;
     int off = NEAR + 1;
     int outward = column < 0 ? column - 1 : column + 1;
@@ -268,7 +274,7 @@ final class Braces {
 
   /// What an upright line stands on. One that runs into a support goes on to the member behind it,
   /// where there is one.
-  private Anchor under(At at) {
+  private @Nullable Anchor under(At at) {
     Anchor first = anchors.at(at);
     if (first instanceof Anchor.OnSupport) {
       for (int height = at.dy() - 1; grid.get(at.t(), at.o(), height) != null; height--) {
@@ -299,7 +305,7 @@ final class Braces {
 
   /// The lines of a kind as a crosshead: across with no support holding them, level, at every
   /// station of a support and at no other. Null for other kinds.
-  private Bracing.Crosshead crosshead(Held held) {
+  private Bracing.@Nullable Crosshead crosshead(Held held) {
     if (held.across.isEmpty()) {
       return null;
     }
@@ -369,6 +375,6 @@ final class Braces {
       written.add(Turned.written(state));
       held.put(written.getLast(), state);
     }
-    return held.get(Tally.most(written));
+    return requireNonNull(held.get(Tally.most(written)));
   }
 }

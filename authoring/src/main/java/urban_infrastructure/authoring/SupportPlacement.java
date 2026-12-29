@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
@@ -21,6 +23,7 @@ import java.util.stream.LongStream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// One answer to one question, as [Supports#place] gives it: the structure's own clearance, then
 /// the places each support can take, then the layout among them.
@@ -118,7 +121,7 @@ final class SupportPlacement {
   private int single;
 
   /// The lowest of the supports that water keeps out and the answer leaves out.
-  private Stopping leftOut;
+  private @Nullable Stopping leftOut;
 
   private final List<Supports.Rejection> rejections = new ArrayList<>();
 
@@ -135,7 +138,7 @@ final class SupportPlacement {
   private final Map<Integer, Integer> moves = new TreeMap<>();
 
   /// The design of each row, once it is asked.
-  private List<String> designs;
+  private @Nullable List<String> designs;
 
   SupportPlacement(Supports.Question question) {
     this(question, Underground.UNKNOWN);
@@ -289,9 +292,10 @@ final class SupportPlacement {
           here.add(Map.entry(new Fault("clearance", Optional.empty()), y));
         }
       }
-      long high = question.highest().get(column);
+      long high = requireNonNull(question.highest().get(column));
       for (int i = 0; i < there.size(); i++) {
-        clears(there.get(i), heights.get(column).get(i), low, high).ifPresent(here::add);
+        clears(there.get(i), requireNonNull(heights.get(column)).get(i), low, high)
+            .ifPresent(here::add);
       }
       if (there.stream().noneMatch(underground::namesColumn)) {
         List<Long> namedHeights = heights.getOrDefault(column, List.of());
@@ -311,7 +315,7 @@ final class SupportPlacement {
     }
 
     for (Fault fault : found) {
-      List<Position> cells = faults.get(fault);
+      List<Position> cells = requireNonNull(faults.get(fault));
       if (fault.reason().equals("clearance")) {
         tooLow(fault, cells);
       } else {
@@ -373,7 +377,7 @@ final class SupportPlacement {
   /// The clear blocks between a block below and the lowest block of the structure in its column,
   /// less than none for a block at that height or over it.
   private long clearOver(Position below) {
-    return question.lowest().get(SupportJudge.column(below)) - below.y() - 1;
+    return requireNonNull(question.lowest().get(SupportJudge.column(below))) - below.y() - 1;
   }
 
   /// Whether the structure takes a cell of a road or water that `crosses` names, from its lowest
@@ -483,7 +487,8 @@ final class SupportPlacement {
       }
     }
 
-    var wanted = new Wanted(row, from, here, free);
+    // The places run over `from`, so the loop judged it.
+    var wanted = new Wanted(row, from, requireNonNull(here), free);
     propose(row, support, from, free.navigableKeySet());
     boolean refused = free.isEmpty() && refuses(support, from, faults);
     markRested(support, free.isEmpty() && !refused, first, last);
@@ -578,7 +583,8 @@ final class SupportPlacement {
     String still =
         faults.isEmpty()
             ? ""
-            : faults.get(nearest(wanted.wanted(), faults.navigableKeySet())).reason();
+            : requireNonNull(faults.get(nearest(wanted.wanted(), faults.navigableKeySet())))
+                .reason();
     return new Stopping(rejection, still);
   }
 
@@ -598,7 +604,7 @@ final class SupportPlacement {
     SupportJudge.Barred barred =
         faults.isEmpty()
             ? (SupportJudge.Barred) wanted.at()
-            : faults.get(nearest(from, faults.navigableKeySet()));
+            : requireNonNull(faults.get(nearest(from, faults.navigableKeySet())));
     // Something unnamed is reported where it is, which may be beside the support's own station.
     int station =
         barred.reason().equals("unnamed") ? station(barred.box().min()) : middle(support, from);
@@ -631,7 +637,7 @@ final class SupportPlacement {
         int from = found.get().get(i).get(standing);
         boolean spanned = loose.get(i).get(standing) == wanted.wanted();
         standing++;
-        SupportJudge.Standing stands = wanted.free().get(from);
+        SupportJudge.Standing stands = requireNonNull(wanted.free().get(from));
         if (support.spacing() instanceof Supports.At) {
           moves.put(i, from - wanted.wanted());
         }
@@ -660,7 +666,7 @@ final class SupportPlacement {
   }
 
   private Supports.Place standing(Wanted wanted, Supports.Row support, int from, boolean spanned) {
-    SupportJudge.Standing stands = wanted.free().get(from);
+    SupportJudge.Standing stands = requireNonNull(wanted.free().get(from));
     String reason = "";
     Optional<Name> crossed = Optional.empty();
     if (from != wanted.wanted()) {
@@ -714,7 +720,7 @@ final class SupportPlacement {
           var found = search.mirrored(group.stream().map(slots::get).toList());
           all = found.isPresent();
           for (int i = 0; all && i < group.size(); i++) {
-            each.set(group.get(i), lists(found.get()).get(i));
+            each.set(group.get(i), lists(found.orElseThrow()).get(i));
           }
         }
       }

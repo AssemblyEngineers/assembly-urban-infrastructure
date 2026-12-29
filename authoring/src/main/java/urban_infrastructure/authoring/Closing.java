@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Refusal;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -13,6 +15,7 @@ import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.SolvedCell;
 
 /// The last passes of a layout beside a host's deck or a clear space, over what the Engine's own
@@ -66,7 +69,7 @@ final class Closing {
   ///   nothing was
   /// @return false when the Engine does not lower the sweep. The plan is then refused for the same
   ///   reason, and nothing can be told about what is left open.
-  boolean fills(Form.Sweep sweep, Form.Sweep whole) {
+  boolean fills(Form.Sweep sweep, Form.@Nullable Sweep whole) {
     Map<Position, LoweredCell> after = lower(sweep);
     after.keySet().stream()
         .filter(frame.reserved::contains)
@@ -124,7 +127,8 @@ final class Closing {
     }
     cells.replaceAll(cell -> {
       Part portal = jambs.get(cell.at());
-      if (portal != null && cell.part().tag().equals(PartClasses.tag(PartClasses.LINING))) {
+      if (portal != null
+          && requireNonNull(cell.part()).tag().equals(PartClasses.tag(PartClasses.LINING))) {
         return new SolvedCell(cell.at(), cell.expected(), portal);
       }
       return cell;

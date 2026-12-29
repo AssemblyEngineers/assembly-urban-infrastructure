@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -278,7 +280,7 @@ final class BridgeCheck {
       if (there.isEmpty()) {
         continue;
       }
-      LoweredCell cell = lowered.cells().get(at);
+      LoweredCell cell = requireNonNull(lowered.cells().get(at));
       if (SupportBlocks.holdsWater(there.get())
           && !(design.inWater() && column(cell.part().orElseThrow()))) {
         String reason =

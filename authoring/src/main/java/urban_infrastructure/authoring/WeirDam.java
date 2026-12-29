@@ -147,7 +147,7 @@ record WeirDam(
             .orElseThrow(() -> refuse(problem, type.text() + " is not a wall_type."));
     return TypeReader.read(
             TypeFields.of(problem.bounds(), type, element), type, StructureType.Kind.WALL)
-        .wall();
+        .requiredWall();
   }
 
   private static Optional<Element> named(List<Element> elements, Name name) {

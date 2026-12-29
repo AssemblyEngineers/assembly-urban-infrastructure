@@ -24,6 +24,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// Copy style: surveys something built and proposes a kit and a structure type that draw it again
 /// along another line. It reads the boxes and writes nothing itself.
@@ -57,7 +58,7 @@ public final class CopyStyle {
       return proposal(problem, job, name);
     } catch (Unreadable unreadable) {
       return new Stopped(
-          unreadable.getMessage(), List.of(new Stop(unreadable.getMessage(), unreadable.box())));
+          unreadable.reason(), List.of(new Stop(unreadable.reason(), unreadable.box())));
     }
   }
 
@@ -98,7 +99,7 @@ public final class CopyStyle {
               && BridgeEvidence.enclosed(shape, scene, problem.boxes().getFirst());
       text = BridgeProposal.write(shape, name, scene.usual());
     } catch (Unreadable unreadable) {
-      if (!problem.settings().has(KIND) && unreadable.getMessage().contains("lies on the ground")) {
+      if (!problem.settings().has(KIND) && unreadable.reason().contains("lies on the ground")) {
         return WallProposal.of(problem, read, name, watch, selected.other());
       }
       // What was left out of the reading may be why.
@@ -196,7 +197,7 @@ public final class CopyStyle {
     };
   }
 
-  private static KindFinder.Kind kind(SurveyProblem problem) {
+  private static KindFinder.@Nullable Kind kind(SurveyProblem problem) {
     if (problem.settings().has(KIND)) {
       return KindFinder.Kind.values()[problem.settings().choice(KIND)];
     }

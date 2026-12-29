@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
 import org.assemblyengine.extension.api.space.BlockState;
+import org.jspecify.annotations.Nullable;
 
 /// One column of a support, from what it holds down to the ground.
 ///
@@ -21,9 +22,9 @@ record Leg(
     int last,
     int top,
     BlockState block,
-    Lower lower,
-    Cap cap,
-    Footing footing,
+    Leg.@Nullable Lower lower,
+    Leg.@Nullable Cap cap,
+    Leg.@Nullable Footing footing,
     boolean rock) {
   /// The leg as it stands from another station.
   Leg at(int station) {

@@ -1,10 +1,13 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// A straight run of the wall's highest blocks. A line can run either way along an axis, since the
 /// higher ground must be on the left. On level ground the lower coordinate comes first.
@@ -39,7 +42,7 @@ record WallLine(
 
   /// Find the longest uninterrupted run along either axis. Use the most frequent edges of its rows,
   /// so that a return or a buttress at a few stations cannot widen the wall.
-  static WallLine find(BoxReader.Read read, Runnable watch) {
+  static @Nullable WallLine find(BoxReader.Read read, Runnable watch) {
     var columns = columns(read.scene());
     WallLine x = along(read, columns, true, watch);
     WallLine z = along(read, columns, false, watch);
@@ -64,7 +67,7 @@ record WallLine(
     return columns;
   }
 
-  private static WallLine along(
+  private static @Nullable WallLine along(
       BoxReader.Read read, Map<Position, Column> columns, boolean x, Runnable watch) {
     var rows = new TreeMap<Long, TreeMap<Long, Column>>();
     columns.forEach((at, column) ->
@@ -79,15 +82,15 @@ record WallLine(
     var heights = new ArrayList<Integer>();
     int standing = 0;
     for (long u = strip.first; u <= strip.last; u++) {
-      var row = rows.get(u);
-      long top = row.get(strip.across).high;
+      var row = requireNonNull(rows.get(u));
+      long top = requireNonNull(row.get(strip.across)).high;
       heights.add(Math.toIntExact(top));
       long low = strip.across;
       long high = low;
-      while (row.containsKey(low - 1) && row.get(low - 1).high == top) {
+      while (level(row, low - 1, top)) {
         low--;
       }
-      while (row.containsKey(high + 1) && row.get(high + 1).high == top) {
+      while (level(row, high + 1, top)) {
         high++;
       }
       edges.add(new Edges(low, high));
@@ -107,7 +110,7 @@ record WallLine(
   /// The footing can run past the end of the top and be a longer strip. Prefer a higher strip on
   /// the same leg where the body stands under it. Keep a deck that goes on at the same height so
   /// the continuity test can see the span.
-  private static Strip crown(TreeMap<Long, TreeMap<Long, Column>> rows, Runnable watch) {
+  private static @Nullable Strip crown(TreeMap<Long, TreeMap<Long, Column>> rows, Runnable watch) {
     var strip = longest(rows, watch, false);
     if (strip == null || strip.length() < Straight.LEAST_STRETCH) {
       return strip;
@@ -130,10 +133,10 @@ record WallLine(
     int width = Math.toIntExact(common.high - common.low + 1);
     int first = 0;
     int last = heights.size() - 1;
-    while (last > first && wider(rows.get(strip.first + last), common, width)) {
+    while (last > first && wider(requireNonNull(rows.get(strip.first + last)), common, width)) {
       last--;
     }
-    while (first < last && wider(rows.get(strip.first + first), common, width)) {
+    while (first < last && wider(requireNonNull(rows.get(strip.first + first)), common, width)) {
       first++;
     }
     if (last - first + 1 < Straight.LEAST_STRETCH) {
@@ -156,7 +159,7 @@ record WallLine(
   }
 
   /// Follow one column at a time through neighboring rows, where the top can step one block.
-  private static Strip longest(
+  private static @Nullable Strip longest(
       TreeMap<Long, TreeMap<Long, Column>> rows, Runnable watch, boolean tall) {
     var runs = new TreeMap<Long, Strip>();
     Strip best = null;
@@ -188,7 +191,7 @@ record WallLine(
 
   /// The same top is used to measure the overhang on both sides. The front is the edge of the body,
   /// so the overhang is taken off before we place the line.
-  private static WallLine oriented(
+  private static @Nullable WallLine oriented(
       BoxReader.Read read,
       TreeMap<Long, TreeMap<Long, Column>> rows,
       Strip strip,
@@ -211,10 +214,11 @@ record WallLine(
           Long.compare(
               surface(read, at(x, u, high + 1, top), false),
               surface(read, at(x, u, low - 1, top), false));
+      var row = requireNonNull(rows.get(u));
       highWater +=
           Long.compare(
-              surface(read, at(x, u, rows.get(u).lastKey() + 1, top), true),
-              surface(read, at(x, u, rows.get(u).firstKey() - 1, top), true));
+              surface(read, at(x, u, row.lastKey() + 1, top), true),
+              surface(read, at(x, u, row.firstKey() - 1, top), true));
     }
     int side = -Integer.signum(highGround != 0 ? highGround : highWater);
     int direction = side == 0 ? 1 : x ? side : -side;
@@ -245,7 +249,7 @@ record WallLine(
       TreeMap<Long, TreeMap<Long, Column>> rows, Strip strip, Edges edges, List<Integer> heights) {
     var overhang = new ArrayList<Integer>();
     for (long u = strip.first; u <= strip.last; u++) {
-      var row = rows.get(u);
+      var row = requireNonNull(rows.get(u));
       long top = heights.get(Math.toIntExact(u - strip.first));
       int out = 0;
       while (edges.low + out < edges.high - out
@@ -259,8 +263,13 @@ record WallLine(
     return Tally.most(overhang);
   }
 
-  private static boolean hanging(Column column, long top) {
+  private static boolean hanging(@Nullable Column column, long top) {
     return column != null && column.low == top && column.high == top;
+  }
+
+  private static boolean level(Map<Long, Column> row, long across, long top) {
+    Column column = row.get(across);
+    return column != null && column.high == top;
   }
 
   private static Position at(boolean x, long u, long v, long y) {

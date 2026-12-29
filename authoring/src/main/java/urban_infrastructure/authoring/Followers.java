@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.NaturalGround;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -16,6 +18,7 @@ import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.SolvedCell;
 
 /// The blocks of elements that follow a structure, such as its fixtures, which stand where its
@@ -41,11 +44,16 @@ final class Followers {
     /// The largest box of a stop whose cells are looked through, far more than a support takes up.
     private static final long LARGEST = 65_536;
 
+    /// Set before `ground` is, which is looked at before this is read.
+    @SuppressWarnings("NullAway.Init")
     Problem problem;
+
+    /// Set as the problem is.
+    @SuppressWarnings("NullAway.Init")
     List<String> replaces;
 
     /// Null until the solve has read its design, and where it takes nothing from followers.
-    NaturalGround ground;
+    @Nullable NaturalGround ground;
 
     final List<Position> used = new ArrayList<>();
 
@@ -125,8 +133,10 @@ final class Followers {
     Map<Boolean, List<Position>> held =
         theirs.stream().collect(Collectors.partitioningBy(at -> record.claimedAt(at) != null));
     Map<Position, BlockState> first =
-        held.get(false).isEmpty() ? Map.of() : problem.firstBlocks(held.get(false));
-    Map<Position, BlockState> built = builtWhereBareIsAChange(held.get(true));
+        requireNonNull(held.get(false)).isEmpty()
+            ? Map.of()
+            : problem.firstBlocks(requireNonNull(held.get(false)));
+    Map<Position, BlockState> built = builtWhereBareIsAChange(requireNonNull(held.get(true)));
     theirs.forEach(at -> {
       BlockState stood = record.claimedAt(at) == null ? first.get(at) : built.get(at);
       // Half of a plant of two blocks is no ground, and its other half may not be asked about.

@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Line;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
@@ -178,7 +180,7 @@ final class LockPlan {
     var host =
         new HeadWall.Host(
             this::wall,
-            at -> columns.get(at).bottom(),
+            at -> requireNonNull(columns.get(at)).bottom(),
             at -> columns.containsKey(new Position(at.x(), 0, at.z())) && at.y() <= design.top(),
             this::tight,
             (where, open) -> untiedStop(upper, where, open));

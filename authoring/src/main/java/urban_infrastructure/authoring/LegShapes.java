@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -9,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.LongSupplier;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// The columns that the legs of a support and their footings stand in. The search, the layout, the
 /// check's members and the drawing all take them from here.
@@ -65,7 +68,11 @@ final class LegShapes {
   ///   what the walk's stretches give where no rectangle can be had
   /// @param pieces the leg and its footing, offset by offset from the left and each along the line
   record Shape(
-      Supports.Across offsets, long move, Turn turn, boolean rectangle, List<Piece> pieces) {
+      Supports.Across offsets,
+      long move,
+      @Nullable Turn turn,
+      boolean rectangle,
+      List<Piece> pieces) {
     /// Whether its pieces are set one by one, as those of no sweep.
     boolean oneByOne() {
       return turn != null;
@@ -97,7 +104,7 @@ final class LegShapes {
 
   /// The lowest surface of the deck in each of its columns, by the column at height 0, once a
   /// rectangle asks.
-  private Map<Position, Long> road;
+  private @Nullable Map<Position, Long> road;
 
   /// @param first the structure's first station
   /// @param last the structure's last station
@@ -163,7 +170,7 @@ final class LegShapes {
 
   /// A leg as its rectangle, or null where it cannot stand so. Where the rectangle is what the walk
   /// gives, as on a straight line along x or z, this is the leg along the line.
-  private Shape rectangle(Supports.Across leg, Placed place, LongSupplier top) {
+  private @Nullable Shape rectangle(Supports.Across leg, Placed place, LongSupplier top) {
     Shape along = following(leg, place);
     Shape square = square(leg, place, 0);
     if (same(along, square)) {
@@ -228,7 +235,7 @@ final class LegShapes {
 
   /// The rectangle moved toward the line by the fewest blocks that bring the leg under the deck, or
   /// null where none does. A leg that stands on both sides of the line may move either way.
-  private Shape broughtUnder(Shape square, Supports.Across leg, Placed place) {
+  private @Nullable Shape broughtUnder(Shape square, Supports.Across leg, Placed place) {
     Set<Position> columns = road().keySet();
     if (columns.containsAll(square.stems())) {
       return square;
@@ -260,7 +267,7 @@ final class LegShapes {
       return false;
     }
     long reaches = top.getAsLong();
-    return added.stream().anyMatch(column -> reaches > road().get(column));
+    return added.stream().anyMatch(column -> reaches > requireNonNull(road().get(column)));
   }
 
   /// Whether a rectangle has the block of the middle station on the offset of the guide it holds

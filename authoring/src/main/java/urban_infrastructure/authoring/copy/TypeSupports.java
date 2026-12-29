@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -7,6 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.authoring.Places;
 import urban_infrastructure.words.SupportStations;
 
@@ -127,7 +130,8 @@ final class TypeSupports {
       // The lower part comes first, since a bridge draws the first of two that share their cells.
       if (foot != null) {
         var fields = new ArrayList<String>(shape(support, at));
-        fields.add("rise = " + at.lower().top());
+        // Every leg of a support has the lower part that its first has.
+        fields.add("rise = " + requireNonNull(at.lower()).top());
         footing(fields, at.footing());
         bearing(fields, at);
         String name = Roles.named(taken, word + "_base", "record " + taken.size());
@@ -267,7 +271,7 @@ final class TypeSupports {
     }
   }
 
-  private void cap(List<String> fields, Leg.Cap cap) {
+  private void cap(List<String> fields, Leg.@Nullable Cap cap) {
     if (cap == null) {
       return;
     }
@@ -280,7 +284,7 @@ final class TypeSupports {
     }
   }
 
-  private void footing(List<String> fields, Leg.Footing footing) {
+  private void footing(List<String> fields, Leg.@Nullable Footing footing) {
     if (footing == null) {
       return;
     }
@@ -475,8 +479,12 @@ final class TypeSupports {
     }
     // A bridge's walls are of the first record's part and stand as it does, unless the type says.
     Written leading = ordered().filter(record -> !record.lower()).findFirst().orElse(null);
-    String role = leading == null ? null : leading.part();
-    if (leading == null || !roles.all().get(role).equals(Turned.written(first.block()))) {
+    String role = null;
+    if (leading != null
+        && requireNonNull(roles.all().get(leading.part())).equals(Turned.written(first.block()))) {
+      role = leading.part();
+    }
+    if (role == null) {
       role = roles.of("abutment", first.block());
       fields.add("abutment = " + role);
     }

@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.GroundHistory;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
@@ -38,6 +40,7 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.Conduit;
 import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
@@ -81,6 +84,8 @@ final class ConduitStructure extends StructureDesign {
   /// The other conduits, empty until the layout is laid.
   private List<ConduitDesign> others = List.of();
 
+  /// Set by [#lay], which the solve calls before anything that reads it.
+  @SuppressWarnings("NullAway.Init")
   private ConduitNetwork network;
 
   /// The cells whose first block only the records of the others hold, while this one reads none.
@@ -98,7 +103,12 @@ final class ConduitStructure extends StructureDesign {
   /// The shapes of this conduit and of the others.
   private final List<ConduitShape> shapes = new ArrayList<>();
 
+  /// Set by [#lay], as the network is.
+  @SuppressWarnings("NullAway.Init")
   private ConduitShape shape;
+
+  /// Set by [#lay], as the network is.
+  @SuppressWarnings("NullAway.Init")
   private ConduitShafts shafts;
 
   /// The shafts of the other conduits, each where the network stands it.
@@ -115,7 +125,12 @@ final class ConduitStructure extends StructureDesign {
   /// The blocks of other conduits that stand in cells of this one.
   private Set<Position> shared = new TreeSet<>(ConduitShape.ORDER);
 
+  /// Set by [#requireSite], which the solve calls before anything that reads it.
+  @SuppressWarnings("NullAway.Init")
   private TunnelProfile profile;
+
+  /// Set by [#requireSite], as the profile is.
+  @SuppressWarnings("NullAway.Init")
   private TunnelCover cover;
 
   private ConduitStructure(
@@ -342,11 +357,11 @@ final class ConduitStructure extends StructureDesign {
         Optional<Position> beside =
             Stream.concat(Stream.of(at), Closing.beside(at).stream())
                 .filter(theirs::containsKey)
-                .filter(next -> Math.abs(theirs.get(next) - floor.getValue()) > 1)
+                .filter(next -> Math.abs(requireNonNull(theirs.get(next)) - floor.getValue()) > 1)
                 .findFirst();
         if (beside.isPresent()) {
           throw ConduitStops.beside(
-              design, other.name(), at, floor.getValue(), theirs.get(beside.get()));
+              design, other.name(), at, floor.getValue(), requireNonNull(theirs.get(beside.get())));
         }
       }
     }
@@ -767,8 +782,8 @@ final class ConduitStructure extends StructureDesign {
     Predicate<String> natural = natural();
     List<Position> doubtful =
         claimed.keySet().stream()
-            .filter(at -> !claimed.get(at).block().equals("minecraft:cave_air"))
-            .filter(at -> !natural.test(claimed.get(at).block()))
+            .filter(at -> !block(claimed, at).equals("minecraft:cave_air"))
+            .filter(at -> !natural.test(block(claimed, at)))
             .sorted(ConduitShape.ORDER)
             .toList();
     // A conduit that the design takes out is among them: its record still holds what it replaced.
@@ -787,10 +802,15 @@ final class ConduitStructure extends StructureDesign {
     }
     unknown =
         doubtful.stream()
-            .filter(at -> !natural.test(told.get(at).block()))
-            .filter(at -> !SupportBlocks.WATER.contains(told.get(at).block()))
+            .filter(at -> !natural.test(block(told, at)))
+            .filter(at -> !SupportBlocks.WATER.contains(block(told, at)))
             .collect(Collectors.toSet());
     return told;
+  }
+
+  /// The block of a cell that the map was made with.
+  private static String block(Map<Position, BlockState> cells, Position at) {
+    return requireNonNull(cells.get(at)).block();
   }
 
   @Override
@@ -811,7 +831,7 @@ final class ConduitStructure extends StructureDesign {
           StructureBlocks.block(problem.world(), at)
               .filter(there -> !there.block().equals(first))
               .isPresent();
-      String known = told.get(at).block();
+      String known = block(told, at);
       if (tracked && !natural.test(known) && !known.equals(first)) {
         told.put(at, new BlockState(first, Map.of()));
       }
@@ -826,9 +846,9 @@ final class ConduitStructure extends StructureDesign {
     Set<Integer> near = nearOpenEnds();
     for (int station = 0; station < cover.length; station++) {
       if (cover[station] < minCover && !near.contains(design.line().first() + station)) {
-        Position roof = profile.at()[station];
+        Position roof = profile.roof(station);
         var above = new Position(roof.x(), roof.y() + 1, roof.z());
-        String under = profile.under()[station];
+        @Nullable String under = profile.under()[station];
         String reason =
             context.subject()
                 + " has "
@@ -857,7 +877,7 @@ final class ConduitStructure extends StructureDesign {
   /// Stops a conduit with an open end that has its cover nowhere: it is not under the ground.
   private void requireUnderGround(StructureContext context) {
     long[] cover = profile.cover();
-    Position[] at = profile.at();
+    @Nullable Position[] at = profile.at();
     int most = -1;
     for (int station = 0; station < cover.length; station++) {
       if (at[station] != null && (most < 0 || cover[station] > cover[most])) {
@@ -867,7 +887,8 @@ final class ConduitStructure extends StructureDesign {
     if (open.isEmpty() || most < 0 || cover[most] >= minCover) {
       return;
     }
-    var above = new Position(at[most].x(), at[most].y() + 1, at[most].z());
+    Position roof = profile.roof(most);
+    var above = new Position(roof.x(), roof.y() + 1, roof.z());
     String reason =
         context.subject()
             + " isn't under the ground. "

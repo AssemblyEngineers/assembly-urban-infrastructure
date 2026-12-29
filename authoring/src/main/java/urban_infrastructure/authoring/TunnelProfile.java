@@ -1,6 +1,9 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// The ground over a tunnel's lining along its line, one entry for each station of the stretch, for
 /// the solve's summary and for whatever draws the line. A station that no column of the tunnel
@@ -12,7 +15,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param at the highest cell of the tunnel in the column that has that least, or null
 /// @param under what lies over that run there: a block, [#CAVE] or [#SKY], or null where it is a
 ///   road's surface or the top of the site
-record TunnelProfile(long[] cover, Position[] at, String[] under) {
+record TunnelProfile(long[] cover, @Nullable Position[] at, @Nullable String[] under) {
   static final long NONE = Long.MAX_VALUE;
 
   static final String CAVE = "a cave";
@@ -38,6 +41,11 @@ record TunnelProfile(long[] cover, Position[] at, String[] under) {
       }
     }
     return thinnest;
+  }
+
+  /// The highest cell of the tunnel at a station that has a cover.
+  Position roof(int station) {
+    return requireNonNull(at[station]);
   }
 
   /// The profile as runs of stations with one cover, such as `0 to 3: 4, 4: 6`.

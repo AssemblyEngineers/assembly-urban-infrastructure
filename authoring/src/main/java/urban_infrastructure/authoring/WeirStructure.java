@@ -27,6 +27,7 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.LockForms;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedInputs;
@@ -47,10 +48,10 @@ final class WeirStructure extends StructureDesign {
   private final WeirDesign design;
 
   /// The laid weir, null before it is laid.
-  private WeirLaid laid;
+  private @Nullable WeirLaid laid;
 
   /// What it keeps empty, null before it is asked.
-  private List<Position> emptied;
+  private @Nullable List<Position> emptied;
 
   /// Sources that the fitting earthwork will clear under the old outlet.
   private List<Position> formerSources = List.of();
@@ -292,7 +293,7 @@ final class WeirStructure extends StructureDesign {
   }
 
   @Override
-  CheckMembers members(TypeLayout layout) {
+  CheckMembers members(@Nullable TypeLayout layout) {
     WeirLaid weir = laid();
     var walls = new LinkedHashMap<Position, CheckWeir.Run>();
     weir.solid.forEach(

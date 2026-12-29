@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.check;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.List;
 import java.util.Map;
 import org.assemblyengine.extension.api.space.Position;
@@ -47,8 +49,12 @@ final class CheckRows {
     return failing.stream()
         .filter(spills::containsKey)
         .findFirst()
-        .map(
-            at -> " A source at " + told(at) + " could pour out into " + told(spills.get(at)) + ".")
+        .map(at ->
+            " A source at "
+                + told(at)
+                + " could pour out into "
+                + told(requireNonNull(spills.get(at)))
+                + ".")
         .orElse("");
   }
 

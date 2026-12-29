@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Refusal;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -17,6 +19,7 @@ import java.util.TreeSet;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// A wall's own body: its top, its columns down to bearing with their batter, the courses, the
 /// coping, the footing and the returns.
@@ -80,7 +83,7 @@ final class WallLayout {
   private long width;
 
   /// The parts of one solve's wall.
-  private record Parts(Part wall, Part footing) {}
+  private record Parts(Part wall, @Nullable Part footing) {}
 
   /// A column of the body, a step of its batter or a return, on the stretch of one offset and
   /// station, that is laid from the ground up to a height.
@@ -115,7 +118,7 @@ final class WallLayout {
 
   private WallLayout(Frame frame) {
     this.frame = frame;
-    this.wall = frame.spec.wall();
+    this.wall = frame.spec.requiredWall();
     this.facesBack =
         frame.request.ground() instanceof WallTerrain terrain
             ? terrain.facesBack()
@@ -451,7 +454,7 @@ final class WallLayout {
     var runs = new ArrayList<Run>();
     for (Position at : frame.walk.stretch(column.across(), column.station())) {
       Position flat = flat(at);
-      long bottom = above(at, floorsOfColumns.get(flat)).orElseThrow();
+      long bottom = above(at, requireNonNull(floorsOfColumns.get(flat))).orElseThrow();
       runs.add(new Run(flat, bottom, high(flat, column.station(), column.high())));
     }
     // The sweep sets the whole stretch, so it ends at the lowest of the heights there too.
@@ -515,7 +518,8 @@ final class WallLayout {
     if (wall.coping().isEmpty()) {
       return;
     }
-    Part part = frame.structural(wall.coping().get(), PartClasses.WALL, "coping", -1, "coping");
+    Part part =
+        frame.structural(wall.coping().orElseThrow(), PartClasses.WALL, "coping", -1, "coping");
     var waiting = new ArrayList<Column>();
     for (Coping coping : copings) {
       for (long across = coping.from(); across <= coping.to(); across++) {
@@ -596,7 +600,9 @@ final class WallLayout {
         base(back - out, back, station, floorsOfColumns, columns, floorsOfFootings);
       }
     }
-    columns.forEach(column -> footing(column, floorsOfFootings, parts.footing()));
+    // Only a wall with a footing is widened.
+    Part footing = requireNonNull(parts.footing());
+    columns.forEach(column -> footing(column, floorsOfFootings, footing));
     sides.forEach(side -> join(side, floorsOfColumns, floorsOfFootings, parts));
     var waiting = new ArrayDeque<>(stacks.keySet());
     settle(waiting, floorsOfColumns, parts);
@@ -623,7 +629,7 @@ final class WallLayout {
     }
 
     buried.forEach((column, surface) -> {
-      if (shortStretch(column, buried) && raise(column, stacks.get(column), surface, parts)) {
+      if (shortStretch(column, buried) && raise(column, stacked(column), surface, parts)) {
         raised.add(column);
       }
     });
@@ -632,7 +638,7 @@ final class WallLayout {
   /// A buried run along the wall can open at the edge. Read both ends against the same outline,
   /// before any column comes up, so the end of a long hump cannot shorten it for the next column.
   private boolean shortStretch(Position column, Map<Position, Long> buried) {
-    Stack stack = stacks.get(column);
+    Stack stack = stacked(column);
     // Behind a retaining face an earthwork can cover the footing. That ground is what the wall
     // holds, and solving over it must leave the footing as it was.
     if (facesBack && stack.across() < frame.left) {
@@ -708,7 +714,7 @@ final class WallLayout {
     var runs = new ArrayList<Run>();
     for (Position at : frame.walk.stretch(column.across(), column.station())) {
       Position flat = flat(at);
-      long bottom = above(at, floorsOfFootings.get(flat)).orElseThrow();
+      long bottom = above(at, requireNonNull(floorsOfFootings.get(flat))).orElseThrow();
       long high = bottom + wall.footingDeep() - 1;
       Long body = standing.get(flat);
       if (body != null) {
@@ -801,8 +807,8 @@ final class WallLayout {
     if ((of & against) != 0 && !standing.containsKey(between)) {
       returnsOf.merge(between, of & against, (a, b) -> a | b);
     }
-    long low = Math.min(stacks.get(one).high(), stacks.get(other).high());
-    Stack beside = stacks.get(one);
+    long low = Math.min(stacked(one).high(), stacked(other).high());
+    Stack beside = stacked(one);
     boolean raised =
         stack(between, beside.across(), beside.station(), floorsOfColumns)
             .filter(stack -> raise(between, stack, low, parts))
@@ -818,15 +824,21 @@ final class WallLayout {
             && copedOnTop(other)
             && coped.getOrDefault(between, Long.MIN_VALUE) <= up.high();
     if (capped) {
-      cope(between, up);
+      // Capped only where the column has a stack.
+      cope(between, requireNonNull(up));
     }
     return raised || capped;
+  }
+
+  /// What a column holds that already has a stack.
+  private Stack stacked(Position column) {
+    return requireNonNull(stacks.get(column));
   }
 
   /// Whether the coping of a column lies on the column, not only over it from beside.
   private boolean copedOnTop(Position column) {
     Long height = coped.get(column);
-    return height != null && height == stacks.get(column).high() + 1;
+    return height != null && height == stacked(column).high() + 1;
   }
 
   /// What a column holds. Where it holds nothing, an empty stack of it from its bearing, or none
@@ -857,7 +869,8 @@ final class WallLayout {
 
   /// Lays the coping on a column.
   private void cope(Position column, Stack stack) {
-    Part part = frame.structural(wall.coping().get(), PartClasses.WALL, "coping", -1, "coping");
+    Part part =
+        frame.structural(wall.coping().orElseThrow(), PartClasses.WALL, "coping", -1, "coping");
     frame.loose.merge(
         new Position(column.x(), frame.world(stack.high() + 1), column.z()),
         new Spare.Held(PartClasses.CLOSING, stack.across(), part),
@@ -871,7 +884,7 @@ final class WallLayout {
     return frame.walk.stretch(side.beyond(), side.station()).stream()
         .filter(at -> floorsOfFootings.containsKey(flat(at)))
         .mapToLong(at -> {
-          long bottom = above(at, floorsOfFootings.get(flat(at))).orElseThrow();
+          long bottom = above(at, requireNonNull(floorsOfFootings.get(flat(at)))).orElseThrow();
           return Math.min(bottom + wall.footingDeep() - 1, top(at, side.station()));
         })
         .max();

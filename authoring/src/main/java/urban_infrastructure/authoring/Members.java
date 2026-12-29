@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -62,15 +64,15 @@ final class Members {
             var thing = new LinkedHashSet<>(leg.blocks());
             thing.addAll(leg.inRock());
             thing.addAll(inRock(leg, blocks(run)));
-            meets.get(run).add(thing);
+            requireNonNull(meets.get(run)).add(thing);
           });
     }
     for (GuideRun run : drawn.keySet()) {
       for (GuideRun before : drawn.keySet()) {
         if (follows(before, run)) {
-          meets.get(run).add(blocks(before));
-          partners.get(run).add(blocks(before));
-          partners.get(before).add(blocks(run));
+          requireNonNull(meets.get(run)).add(blocks(before));
+          requireNonNull(partners.get(run)).add(blocks(before));
+          requireNonNull(partners.get(before)).add(blocks(run));
         }
       }
     }
@@ -78,8 +80,8 @@ final class Members {
         .map(run ->
             new CheckMembers.Guide(
                 own(run.getValue().cells()),
-                reached(meets.get(run.getKey())),
-                partners.get(run.getKey()).stream().map(this::own).toList(),
+                reached(requireNonNull(meets.get(run.getKey()))),
+                requireNonNull(partners.get(run.getKey())).stream().map(this::own).toList(),
                 run.getKey().everBeside(),
                 crossings(run.getValue())))
         .toList();
@@ -107,7 +109,7 @@ final class Members {
   }
 
   private Set<Position> blocks(GuideRun run) {
-    return drawn.get(run).cells();
+    return requireNonNull(drawn.get(run)).cells();
   }
 
   /// The blocks of a leg's columns, at the heights of the guide on it, that bearing rock has taken.

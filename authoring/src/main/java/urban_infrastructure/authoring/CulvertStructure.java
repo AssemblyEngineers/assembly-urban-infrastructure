@@ -19,6 +19,7 @@ import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.Culvert;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedInputs;
@@ -35,10 +36,10 @@ final class CulvertStructure extends StructureDesign {
   private final CulvertDesign design;
 
   /// The laid culvert, null before it is laid.
-  private CulvertPlan plan;
+  private @Nullable CulvertPlan plan;
 
   /// The cells that the culvert keeps empty, null before they are asked for.
-  private List<Position> emptied;
+  private @Nullable List<Position> emptied;
 
   CulvertStructure(CulvertDesign design) {
     this.design = design;
@@ -178,7 +179,7 @@ final class CulvertStructure extends StructureDesign {
   }
 
   @Override
-  CheckMembers members(TypeLayout layout) {
+  CheckMembers members(@Nullable TypeLayout layout) {
     return CheckMembers.of(CulvertChecked.of(design, laid()));
   }
 

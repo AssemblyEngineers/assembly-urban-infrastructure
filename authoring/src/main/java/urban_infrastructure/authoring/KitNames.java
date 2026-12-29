@@ -44,7 +44,7 @@ final class KitNames {
   }
 
   private void wall() {
-    TypeSpec.Wall wall = spec.wall();
+    TypeSpec.Wall wall = spec.requiredWall();
     role(wall.part(), "part", -1, "part");
     wall.footing().ifPresent(name -> role(name, "footing", -1, "footing"));
     for (int i = 0; i < wall.courses().size(); i++) {
@@ -59,7 +59,7 @@ final class KitNames {
   /// A tunnel that draws its lining from a section of the kit does not use the layers of its type.
   /// A drawn portal asks for no role, and a `flush` portal builds nothing.
   private void tunnel() {
-    TypeSpec.Tunnel tunnel = spec.tunnel();
+    TypeSpec.Tunnel tunnel = spec.requiredTunnel();
     guides();
     frame
         .request
@@ -77,8 +77,8 @@ final class KitNames {
   }
 
   private void layers() {
-    for (int i = 0; i < spec.tunnel().lining().size(); i++) {
-      role(spec.tunnel().lining().get(i).part(), "lining", i, "part");
+    for (int i = 0; i < spec.requiredTunnel().lining().size(); i++) {
+      role(spec.requiredTunnel().lining().get(i).part(), "lining", i, "part");
     }
   }
 

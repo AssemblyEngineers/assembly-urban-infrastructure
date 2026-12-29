@@ -76,7 +76,7 @@ final class WallFormation {
   /// Adds the columns that the top follows the ground of: those beside the top, in front of it and
   /// behind, or behind alone where the top is read from there alone.
   private static void crest(WallDesign design, Set<Position> columns) {
-    TypeSpec.Wall wall = design.type().spec().wall();
+    TypeSpec.Wall wall = design.type().spec().requiredWall();
     StructureLine line = design.line();
     Supports.Walked walk = Supports.walked(line, design.problem()::lower, design.request().roles());
     for (int station = line.first(); station <= line.last(); station++) {
@@ -91,7 +91,7 @@ final class WallFormation {
 
   private static void faces(
       WallDesign design, TypeLayout layout, Lowered lowered, Map<Position, Face> faces) {
-    TypeSpec.Wall wall = design.type().spec().wall();
+    TypeSpec.Wall wall = design.type().spec().requiredWall();
     long above = WallLayout.above(wall, design.request().choices());
     StructureLine line = design.line();
     Supports.Walked walk = Supports.walked(line, design.problem()::lower, design.request().roles());

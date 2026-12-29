@@ -1,16 +1,19 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.NavigableSet;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// Where separate structures of different kinds stand in one box, compare the numbers of their
 /// built blocks. Keep the full scene for a single kind, including separate pieces such as lamps.
 record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
   /// The kind a caller asks for takes precedence over the guess.
-  static Kinds of(BoxReader.Read read, KindFinder.Kind asked, Runnable watch) {
+  static Kinds of(BoxReader.Read read, KindFinder.@Nullable Kind asked, Runnable watch) {
     Scene scene = read.scene();
     var left = Scene.positions();
     left.addAll(scene.built().keySet());
@@ -46,7 +49,8 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
             .max(java.util.Comparator.comparingInt(choice -> choice.read.scene().built().size()))
             .orElse(null);
     if (chosen == null) {
-      return new Kinds(asked, read, "");
+      // Without an asked kind every piece stays in, so one is chosen.
+      return new Kinds(requireNonNull(asked), read, "");
     }
     var names =
         choices.stream()
@@ -66,7 +70,7 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
   }
 
   /// Count the lining separately from a span overhead, even when it touches the roof.
-  private static TunnelLine takeTunnel(
+  private static @Nullable TunnelLine takeTunnel(
       BoxReader.Read read, Runnable watch, NavigableSet<Position> left, ArrayList<Kinds> choices) {
     var scene = read.scene();
     var tunnel = TunnelLine.find(read, watch);
@@ -183,7 +187,8 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
     long length = span(x ? xs : zs);
     var across = x ? zs : xs;
     long width = span(across);
-    var full = columns.keySet().stream().filter(v -> columns.get(v) == length).toList();
+    var full =
+        columns.keySet().stream().filter(v -> requireNonNull(columns.get(v)) == length).toList();
     if (full.isEmpty()) {
       return false;
     }

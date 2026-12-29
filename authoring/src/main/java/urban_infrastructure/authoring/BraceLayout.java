@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -21,6 +23,7 @@ import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.lowering.Brace;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.SolvedCell;
 
 /// The straight members between guides and supports: the lines of each record, and the Engine's
@@ -61,7 +64,7 @@ final class BraceLayout {
   private final Map<Stationed, Columns.Span> highest = new HashMap<>();
 
   /// The top of the deck in each column that has one, once [#hangsLow] asks for it.
-  private Map<Position, Long> deckTops;
+  private @Nullable Map<Position, Long> deckTops;
 
   private int names;
 
@@ -75,7 +78,7 @@ final class BraceLayout {
   /// One end of a line: its structure station, its offset and its height.
   ///
   /// @param turn where the rectangle of the leg that it is on lies, or null
-  private record Point(int station, long across, long height, LegShapes.Turn turn) {}
+  private record Point(int station, long across, long height, LegShapes.@Nullable Turn turn) {}
 
   /// The column an end is placed from, and whether the sweep still has it.
   private record Column(long across, boolean built) {}
@@ -272,7 +275,10 @@ final class BraceLayout {
 
   /// The places of the cells that a joint gives way to, which are all but those of air.
   private static List<Position> solid(Collection<SolvedCell> cells) {
-    return cells.stream().filter(cell -> !Closing.air(cell.part())).map(SolvedCell::at).toList();
+    return cells.stream()
+        .filter(cell -> !Closing.air(requireNonNull(cell.part())))
+        .map(SolvedCell::at)
+        .toList();
   }
 
   /// Whether a joint may stand at a place and no block of a line does, so that air which is saved
@@ -656,9 +662,10 @@ final class BraceLayout {
     if (deckTops == null) {
       deckTops = deckTops();
     }
+    Map<Position, Long> tops = deckTops;
     return blocks.stream()
         .anyMatch(at -> {
-          Long top = deckTops.get(new Position(at.x(), 0, at.z()));
+          Long top = tops.get(new Position(at.x(), 0, at.z()));
           return top != null && at.y() > top && at.y() - top <= clear;
         });
   }

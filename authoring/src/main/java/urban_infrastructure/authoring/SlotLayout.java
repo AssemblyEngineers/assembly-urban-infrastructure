@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -13,6 +15,7 @@ import java.util.stream.Stream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.SolvedSlotPoint;
 
 /// The rows of places along a structure that something else can stand at.
@@ -28,7 +31,7 @@ final class SlotLayout {
   /// offset there.
   ///
   /// @param turn where the columns of a leg lie that no sweep can set, or null
-  private record Spot(int station, long height, long column, LegShapes.Turn turn) {}
+  private record Spot(int station, long height, long column, LegShapes.@Nullable Turn turn) {}
 
   /// Where one station of a slot is placed from: the column, the cell of it that is named, and how
   /// far the place is from them.
@@ -36,7 +39,7 @@ final class SlotLayout {
   /// @param turn that of the [Spot] it is the place of, whose columns it counts from instead of the
   ///   walk's
   private record Placed(
-      int station, long column, long cell, long across, long up, LegShapes.Turn turn) {}
+      int station, long column, long cell, long across, long up, LegShapes.@Nullable Turn turn) {}
 
   /// How many offsets to each side of a place a cell to lay a slot from is looked for.
   private static final long BESIDE = 6;
@@ -328,7 +331,8 @@ final class SlotLayout {
             && blocks.stream()
                 .allMatch(block -> alike(held, block) && !frame.reserved.contains(block));
     if (same) {
-      frame.columns.claim(column, station, height, height, held.part(), held.rank(), null);
+      Spare.Held one = requireNonNull(held);
+      frame.columns.claim(column, station, height, height, one.part(), one.rank(), null);
     }
     return same;
   }

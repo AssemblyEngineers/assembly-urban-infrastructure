@@ -15,7 +15,8 @@ final class WallCourses {
   /// Choose the body by its share of all the rows. A row is counted once, not once per block.
   static void write(List<List<String>> rows, Roles roles, Map<String, String> members) {
     String body =
-        Tally.most(rows.stream().flatMap(List::stream).filter(block -> block != null).toList());
+        Tally.mostOrNone(
+            rows.stream().flatMap(List::stream).filter(block -> block != null).toList());
     if (body == null) {
       return;
     }

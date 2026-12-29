@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Formation;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
@@ -192,7 +194,7 @@ public final class StructureSolver implements Solver {
       // Neither is a Refusal. The stop is at the member that gives the line.
       boolean carries = problem.element().has(StructureMembers.CARRIES.name());
       Member line = carries ? StructureMembers.CARRIES : StructureMembers.PATH;
-      return stopped(problem, unwritable.getMessage(), line);
+      return stopped(problem, requireNonNull(unwritable.getMessage()), line);
     }
   }
 

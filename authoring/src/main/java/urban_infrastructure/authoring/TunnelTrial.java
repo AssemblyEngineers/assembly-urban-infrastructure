@@ -205,7 +205,7 @@ public final class TunnelTrial {
   private static CheckBore bore(
       StructureType type, TypeRequest request, TypeLayout layout, Lowered lowered) {
     var line = request.line();
-    var tunnel = type.spec().tunnel();
+    var tunnel = type.spec().requiredTunnel();
     long width = TunnelPortals.width(request, tunnel);
     var taken = new LinkedHashSet<Position>();
     var columns = new ArrayList<CheckBore.Column>();

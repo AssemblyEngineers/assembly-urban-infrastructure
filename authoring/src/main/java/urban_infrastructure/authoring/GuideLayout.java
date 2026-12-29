@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.IntToLongFunction;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.Solved;
 import urban_infrastructure.authoring.check.CheckMembers;
 
@@ -223,11 +224,11 @@ final class GuideLayout {
     var shifts = new long[to - from + 1];
     for (int k = from; k <= to; k++) {
       Ratio t = Ratio.of(k - from, to - from);
-      if (pointed) {
+      if (aside != null) {
         shifts[k - from] = aside.at(t).halfUp();
       }
       Ratio shape =
-          pointed
+          over != null
               ? over.at(t)
               : middle == null
                   ? start.plus(end.minus(start).times(t))
@@ -252,7 +253,7 @@ final class GuideLayout {
 
   /// The heights of a guide over its base at its start, middle and end. A guide that is straight
   /// has no middle.
-  private record Curve(Ratio start, Ratio middle, Ratio end) {}
+  private record Curve(Ratio start, @Nullable Ratio middle, Ratio end) {}
 
   private static Curve curve(TypeSpec.Guide guide, long shared) {
     Ratio start = Ratio.of(guide.up()).plus(guide.share().times(shared));

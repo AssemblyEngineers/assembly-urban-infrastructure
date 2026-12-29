@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.Solved;
 import urban_infrastructure.SteppedHeights;
 
@@ -95,7 +96,7 @@ record LaidLine(
     private final Fault fault;
     private final int corner;
 
-    private Unlayable(Fault fault, int corner, String message) {
+    private Unlayable(Fault fault, int corner, @Nullable String message) {
       super(message);
       this.fault = fault;
       this.corner = corner;

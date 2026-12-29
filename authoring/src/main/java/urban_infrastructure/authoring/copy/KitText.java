@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -12,6 +14,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
+import org.jspecify.annotations.Nullable;
 
 /// The text of the proposed kit: its roles, the blocks of its braces by slope, the deck's section
 /// and whatever other sections and parts were found.
@@ -94,7 +97,7 @@ final class KitText {
         if (seen.containsKey(band)) {
           continue;
         }
-        String block = seen.get(nearest(band, seen));
+        String block = requireNonNull(seen.get(nearest(band, seen)));
         bands.put(band, block);
         filled.computeIfAbsent(block, key -> new java.util.ArrayList<>()).add(band.key());
         thin |= band != Band.STEEP && thin(block);
@@ -115,7 +118,7 @@ final class KitText {
     return notes;
   }
 
-  private static Band nearest(Band band, Map<Band, String> seen) {
+  private static @Nullable Band nearest(Band band, Map<Band, String> seen) {
     Band best = null;
     for (Band other : seen.keySet()) {
       if (best == null

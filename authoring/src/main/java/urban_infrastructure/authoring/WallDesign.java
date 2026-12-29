@@ -62,7 +62,7 @@ record WallDesign(
             ? Optional.empty()
             : Optional.of(StructureMembers.DEFAULT_KIT);
     StructureType type = StructureType.read(problem, typeName, StructureType.Kind.WALL);
-    TypeSpec.Wall wall = type.spec().wall();
+    TypeSpec.Wall wall = type.spec().requiredWall();
     // A top that follows the ground takes nothing from the heights of the line.
     StructureLine line =
         StructureLine.read(
@@ -128,7 +128,7 @@ record WallDesign(
   /// carries it always is.
   boolean followsLine() {
     return problem.element().has(StructureMembers.CARRIES.name())
-        || followsLine(problem.element(), type.spec().wall());
+        || followsLine(problem.element(), type.spec().requiredWall());
   }
 
   /// Whether the top of a wall is set from its line: with `top = line` or a `top_height`, its own
@@ -268,7 +268,7 @@ record WallDesign(
 
   private static Box declared(
       Box site, StructureLine line, TypeSpec spec, TypeRequest.Choices choices) {
-    TypeSpec.Wall wall = spec.wall();
+    TypeSpec.Wall wall = spec.requiredWall();
     Ratio batter =
         wall.batter().compareTo(wall.batterBack()) >= 0 ? wall.batter() : wall.batterBack();
     long reach =

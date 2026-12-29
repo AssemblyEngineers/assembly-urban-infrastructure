@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.check;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -242,7 +244,8 @@ final class CheckCells {
   }
 
   private boolean walked(Position at) {
-    return set.get(at).part().orElseThrow().role().spatialClass() == SpatialClass.SURFACE;
+    return requireNonNull(set.get(at)).part().orElseThrow().role().spatialClass()
+        == SpatialClass.SURFACE;
   }
 
   /// The block the snapshot holds, empty where it holds none.

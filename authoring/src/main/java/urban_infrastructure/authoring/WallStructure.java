@@ -37,6 +37,8 @@ final class WallStructure extends StructureDesign {
   /// The columns of the wall's spillways, set when the wall is laid.
   private DamNotch notch = new DamNotch(List.of(), 0, Set.of());
 
+  /// The wall as laid with no spillway cut. Set by [#lay].
+  @SuppressWarnings("NullAway.Init")
   private TypeLayout whole;
 
   WallStructure(WallDesign design) {
@@ -124,7 +126,7 @@ final class WallStructure extends StructureDesign {
       StructureLine line = design.line();
       Supports.Walked walk =
           Supports.walked(line, design.problem()::lower, design.request().roles());
-      line.requireTopSteps(WallDesign.top(line, design.type().spec().wall(), walk), most);
+      line.requireTopSteps(WallDesign.top(line, design.type().spec().requiredWall(), walk), most);
     }
   }
 
@@ -235,7 +237,7 @@ final class WallStructure extends StructureDesign {
   private String buried(List<Long> tops) {
     StructureLine line = design.line();
     Supports.Walked walk = Supports.walked(line, design.problem()::lower, design.request().roles());
-    TypeSpec.Wall wall = design.type().spec().wall();
+    TypeSpec.Wall wall = design.type().spec().requiredWall();
     int coping = wall.coping().isPresent() ? 1 : 0;
     var stretches = new ArrayList<String>();
     int from = -1;
@@ -261,7 +263,7 @@ final class WallStructure extends StructureDesign {
   }
 
   private boolean under(Supports.Walked walk, int station, long highest) {
-    for (long across = 1 - design.type().spec().wall().thick(); across <= 0; across++) {
+    for (long across = 1 - design.type().spec().requiredWall().thick(); across <= 0; across++) {
       for (Position at : walk.stretch(across, station)) {
         if (design.terrain().surface(at.x(), at.z()) <= highest) {
           return false;
@@ -278,7 +280,7 @@ final class WallStructure extends StructureDesign {
     if (!design.faces()) {
       return hollows;
     }
-    TypeSpec.Wall wall = design.type().spec().wall();
+    TypeSpec.Wall wall = design.type().spec().requiredWall();
     long reach = design.request().choices().returns().orElse(wall.returns());
     StructureLine line = design.line();
     Supports.Walked walk = Supports.walked(line, design.problem()::lower, design.request().roles());

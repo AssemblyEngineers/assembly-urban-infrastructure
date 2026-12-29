@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -21,7 +23,7 @@ final class CulvertChecked {
       floor.add(column.at(plan.floor(column)));
     }
     for (Position at : plan.open()) {
-      int station = plan.columns().get(new Position(at.x(), 0, at.z())).station();
+      int station = requireNonNull(plan.columns().get(new Position(at.x(), 0, at.z()))).station();
       if (station == 0) {
         start.add(at);
       }

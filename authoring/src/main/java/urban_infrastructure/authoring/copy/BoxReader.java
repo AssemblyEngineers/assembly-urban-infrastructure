@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.NaturalGround;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -20,6 +22,7 @@ import org.assemblyengine.extension.api.Setting;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.authoring.SupportWorld;
 
 /// Reads the boxes of a survey and parts what was built in them from the ground: what Earthworks'
@@ -51,15 +54,15 @@ final class BoxReader {
   /// The count of the track rails left out, and where the first is.
   private int rails;
 
-  private Position rail;
+  private @Nullable Position rail;
 
   /// The natural blocks that stand over open air, by id.
   private final Map<String, Integer> hanging = new TreeMap<>();
 
-  private Position hung;
+  private @Nullable Position hung;
 
   /// The first built block with water beside it, or none.
-  private Position wet;
+  private @Nullable Position wet;
 
   /// The built blocks at a side or the top of the boxes that go on past it.
   private final java.util.List<Position> cut = new java.util.ArrayList<>();
@@ -603,7 +606,7 @@ final class BoxReader {
           "Blocks of track rail left out: "
               + rails
               + ", the first at "
-              + written(rail)
+              + written(requireNonNull(rail))
               + ": rails lie on a deck and are no part of the structure.");
     }
     if (!cut.isEmpty()) {
@@ -631,7 +634,7 @@ final class BoxReader {
           "Blocks of Earthworks' natural tables stand over open air ("
               + String.join(", ", held)
               + ", the first at "
-              + written(hung)
+              + written(requireNonNull(hung))
               + "). They are taken for ground and are not copied.");
     }
     return notes;

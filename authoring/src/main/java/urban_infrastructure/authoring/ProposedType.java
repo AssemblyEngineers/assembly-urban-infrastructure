@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -113,11 +115,11 @@ final class ProposedType {
 
       @Override
       public TypeSource record(Name member, int index) {
-        return source(records.get(member.text()).get(index), Map.of(), tunnel);
+        return source(requireNonNull(records.get(member.text())).get(index), Map.of(), tunnel);
       }
 
       private String value(Name name) {
-        return values.get(name.text());
+        return requireNonNull(values.get(name.text()), name.text());
       }
     };
   }

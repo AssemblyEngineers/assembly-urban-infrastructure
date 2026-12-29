@@ -84,7 +84,7 @@ final class CulvertHeadwalls {
     StructureType type =
         StructureType.read(
             problem, structure.elementOrDefault(Culvert.HEADWALL), StructureType.Kind.WALL);
-    TypeSpec.Wall wall = type.spec().wall();
+    TypeSpec.Wall wall = type.spec().requiredWall();
     OptionalLong top =
         wall.topHeight().isPresent() ? OptionalLong.empty() : OptionalLong.of(height + 2);
     var choices =

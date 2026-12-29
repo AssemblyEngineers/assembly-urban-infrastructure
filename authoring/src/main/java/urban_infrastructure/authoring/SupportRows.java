@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,6 +22,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// What [Supports] is asked for a bridge type: one row for each record of its `supports`, in the
 /// type's order, with every leg and cap where [TypeLayout] lays it, and the lowest and highest
@@ -41,7 +44,7 @@ final class SupportRows {
   private final List<GuideRun> built = new ArrayList<>();
 
   /// The answer of [#lowest], which walks every station, once it is asked.
-  private Map<Position, Long> lowest;
+  private @Nullable Map<Position, Long> lowest;
 
   /// The runs of a guide that a support holds up, by the moves that took them there. A repeated
   /// support asks for them at every station.
@@ -249,8 +252,8 @@ final class SupportRows {
     TypeSpec.Aside side;
     long[] across;
     if (frame.spec.guide(on).isPresent()) {
-      side = frame.spec.guide(on).get().side();
-      across = swing(frame.spec.guide(on).get());
+      side = frame.spec.guide(on).orElseThrow().side();
+      across = swing(frame.spec.guide(on).orElseThrow());
     } else {
       TypeSpec.Support support = frame.spec.support(on).orElseThrow();
       side = support.side();
@@ -310,13 +313,13 @@ final class SupportRows {
     long legs = top;
     for (TypeSpec.Guide guide : frame.spec.guides()) {
       if (guide.overSpan() && guide.part().isPresent()) {
-        top = Math.max(top, peaks.get(guide.name()));
+        top = Math.max(top, requireNonNull(peaks.get(guide.name())));
       }
     }
     for (TypeSpec.Drawn record : frame.spec.sections()) {
       if (frame.spec.guide(record.follows()).filter(TypeSpec.Guide::overSpan).isPresent()) {
         long up = grid(record).stream().mapToLong(Section::toUp).max().orElse(0);
-        top = Math.max(top, peaks.get(record.follows()) + record.up() + up);
+        top = Math.max(top, requireNonNull(peaks.get(record.follows())) + record.up() + up);
       }
     }
     for (TypeSpec.Bracing brace : frame.spec.braces()) {
@@ -349,7 +352,7 @@ final class SupportRows {
     if (support.to().isPresent()) {
       // Where the guide does not run, a support is asked about under the deck, which is drawn.
       long rise = Ratio.of(support.rise()).plus(support.shareRise().times(frame.length)).halfUp();
-      return peaks.get(support.to().get()) + (support.hasRise() ? rise : 0);
+      return requireNonNull(peaks.get(support.to().get())) + (support.hasRise() ? rise : 0);
     }
     long top = Long.MIN_VALUE;
     int sign = Frame.signs(support.side()).getFirst();

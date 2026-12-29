@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
 import static urban_infrastructure.StructureMembers.CARRIES;
 import static urban_infrastructure.StructureMembers.FROM;
 import static urban_infrastructure.StructureMembers.FROM_AT;
@@ -111,8 +112,8 @@ record CulvertDesign(
         problem,
         line,
         size(problem),
-        blocks.get("wall"),
-        blocks.get("invert"),
+        requireNonNull(blocks.get("wall")),
+        requireNonNull(blocks.get("invert")),
         channel,
         course,
         world,

@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.util.ArrayDeque;
@@ -341,7 +343,7 @@ final class StructureDrawing {
     var passes = new ArrayList<Pass>();
     while (!left.isEmpty()) {
       Position start = left.firstKey();
-      Crossing least = left.remove(start);
+      Crossing least = requireNonNull(left.remove(start));
       int first = station.applyAsInt(start);
       int last = first;
       var open = new ArrayDeque<Position>(List.of(start));
@@ -350,7 +352,7 @@ final class StructureDrawing {
         int here = station.applyAsInt(at);
         for (Position next : around(at)) {
           if (left.containsKey(next) && Math.abs(station.applyAsInt(next) - here) <= width) {
-            least = least.tighter(left.remove(next));
+            least = least.tighter(requireNonNull(left.remove(next)));
             first = Math.min(first, station.applyAsInt(next));
             last = Math.max(last, station.applyAsInt(next));
             open.push(next);

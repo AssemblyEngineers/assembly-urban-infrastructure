@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// The observed rows of one station, in the coordinates of the wall. A footing is counted from the
 /// bottom of each column, while a course is measured from the top or the front foot.
@@ -25,7 +26,7 @@ final class WallProfile {
         .put(Math.toIntExact(at.y()), Turned.written(state));
   }
 
-  String at(int across, int y) {
+  @Nullable String at(int across, int y) {
     var column = columns.get(across);
     return column == null ? null : column.get(y);
   }
@@ -54,7 +55,7 @@ final class WallProfile {
     return true;
   }
 
-  String crown() {
+  @Nullable String crown() {
     return at(0, crown);
   }
 
@@ -72,7 +73,7 @@ final class WallProfile {
   }
 
   /// A footing widens both sides. The block under the front of the body is its material.
-  String footing() {
+  @Nullable String footing() {
     int bottom = bottom(0);
     String block = at(0, bottom);
     if (block == null || at(1, bottom) == null || at(-thick, bottom) == null) {
@@ -157,7 +158,7 @@ final class WallProfile {
           blocks.add(block);
         }
       }
-      rows.add(Tally.most(blocks));
+      rows.add(Tally.mostOrNone(blocks));
     }
     return rows;
   }

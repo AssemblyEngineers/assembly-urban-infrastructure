@@ -27,7 +27,7 @@ final class ConduitParts {
 
   private ConduitParts(Frame frame, Map<Position, Part> drawn) {
     this.frame = frame;
-    this.tunnel = frame.spec.tunnel();
+    this.tunnel = frame.spec.requiredTunnel();
     this.drawn = drawn;
   }
 

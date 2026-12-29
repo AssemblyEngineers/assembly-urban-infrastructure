@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import java.util.List;
 import java.util.Set;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// One leg of a support that has cells, as braces, slots and the check see it.
 ///
@@ -23,7 +24,7 @@ record Leg(
     Set<Position> blocks,
     List<Position> inRock,
     List<Position> columns,
-    LegShapes.Turn turn) {
+    LegShapes.@Nullable Turn turn) {
   boolean runsAt(int structureStation) {
     return structureStation >= place.from() && structureStation <= place.to();
   }

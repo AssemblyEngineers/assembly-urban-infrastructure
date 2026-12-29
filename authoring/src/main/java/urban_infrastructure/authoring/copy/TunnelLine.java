@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// A straight run of open cells through a built enclosure. Each station measures its own opening,
 /// so an alcove can change one measurement without changing the line of the passage.
@@ -21,7 +22,7 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
 
   /// Look in both directions. A floor or a roof must be built, so a natural cave needs no scan
   /// through the rock. A bridge over open ground has no enclosing sides.
-  static TunnelLine find(BoxReader.Read read, Runnable watch) {
+  static @Nullable TunnelLine find(BoxReader.Read read, Runnable watch) {
     var scene = read.scene();
     var east = new Search(read, true);
     var south = new Search(read, false);
@@ -148,7 +149,7 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
 
     /// Follow the same center, allowing a single step in height. A wider side room still belongs to
     /// this run if its opening contains the passage's center.
-    TunnelLine longest() {
+    @Nullable TunnelLine longest() {
       var runs = new ArrayList<TunnelLine>();
       var active = new TreeMap<Long, List<TunnelLine>>();
       for (var entry : stations.entrySet()) {

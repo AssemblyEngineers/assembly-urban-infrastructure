@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Formation;
 import earthworks.authoring.GroundHistory;
 import earthworks.authoring.NaturalGround;
@@ -41,6 +43,7 @@ import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.HostSlots;
 import urban_infrastructure.Solved;
@@ -201,7 +204,7 @@ final class StructureRecord {
       showAirWhereWaterRuns(clearedNotch);
       for (Position at : clearedNotch) {
         // A dry spillway can have taken ground or lake water out before the dam ever wrote there.
-        if (!SupportBlocks.AIR.contains(originals.get(at).block())) {
+        if (!SupportBlocks.AIR.contains(requireNonNull(originals.get(at)).block())) {
           now(at)
               .filter(state -> SupportBlocks.AIR.contains(state.block()))
               .ifPresent(air -> filled.put(at, air));
@@ -424,7 +427,7 @@ final class StructureRecord {
     return last.stream()
         .filter(StructureRecord::givesGround)
         .filter(cell -> originals.containsKey(cell.at()))
-        .filter(cell -> !now(cell.at()).equals(Optional.of(cell.part().content())))
+        .filter(cell -> !now(cell.at()).equals(Optional.of(requireNonNull(cell.part()).content())))
         .map(SolvedCell::at)
         .toList();
   }
@@ -488,7 +491,7 @@ final class StructureRecord {
     if (!fixtures) {
       recalled.add(at);
     }
-    return originals.get(at).block();
+    return requireNonNull(originals.get(at)).block();
   }
 
   /// Lets a cell go where another block stands in it than the one that it first held.
@@ -518,8 +521,8 @@ final class StructureRecord {
   private static Set<Position> setIntoWater(List<SolvedCell> last) {
     return last.stream()
         .filter(cell -> cell.part() != null && cell.expected() != null)
-        .filter(cell -> cell.expected().block().equals(WATER.block()))
-        .filter(cell -> !fluid(cell.part().content().block()))
+        .filter(cell -> requireNonNull(cell.expected()).block().equals(WATER.block()))
+        .filter(cell -> !fluid(requireNonNull(cell.part()).content().block()))
         .map(SolvedCell::at)
         .collect(Collectors.toSet());
   }
@@ -593,7 +596,8 @@ final class StructureRecord {
   /// Adds what the cell of a new part shows.
   ///
   /// @param first what was there before the element, or null where no claim says
-  private static void addPartSigns(BlockState first, String planned, String now, Set<Sign> signs) {
+  private static void addPartSigns(
+      @Nullable BlockState first, String planned, String now, Set<Sign> signs) {
     boolean asBefore = first != null && first.block().equals(now);
     if (!planned.equals(now)) {
       if (asBefore || now.equals(AIR.block())) {
@@ -613,7 +617,7 @@ final class StructureRecord {
   /// still is the block. Air of any kind is known by its name, and a cell that was followed since
   /// has a plant's name alone, to which the half of a tall one is added.
   private BlockState asFirst(GroundHistory read, Position at, String first) {
-    BlockState claimed = originals.get(at);
+    BlockState claimed = requireNonNull(originals.get(at));
     if (claimed.block().equals(first)) {
       return claimed;
     }
@@ -672,7 +676,7 @@ final class StructureRecord {
     if (!givesWay(first) || there.get().block().equals(first)) {
       return;
     }
-    BlockState claimed = originals.get(at);
+    BlockState claimed = requireNonNull(originals.get(at));
     boolean moved = fluid(claimed.block()) && !claimed.block().equals(first);
     if (rewatered.containsKey(at) || asks(at, there.get(), moved)) {
       if (waterlogged(there.get())) {
@@ -712,7 +716,8 @@ final class StructureRecord {
             .map(GroundHistory.Restoration::cell)
             .collect(Collectors.toSet());
     return filled.keySet().stream()
-        .filter(at -> flows(filled.get(at)) && !set.containsKey(at) && !given.contains(at))
+        .filter(at ->
+            flows(requireNonNull(filled.get(at))) && !set.containsKey(at) && !given.contains(at))
         .filter(at -> SupportBlocks.AIR.contains(history.originalBlock(at)))
         .map(at -> {
           var air = new BlockState(history.originalBlock(at), Map.of());
@@ -835,7 +840,10 @@ final class StructureRecord {
       }
     }
     if (!others.isEmpty()) {
-      throw inGateColumns(others, set.get(others.getFirst()), changed.get(others.getFirst()));
+      throw inGateColumns(
+          others,
+          requireNonNull(set.get(others.getFirst())),
+          requireNonNull(changed.get(others.getFirst())));
     }
   }
 
@@ -965,8 +973,8 @@ final class StructureRecord {
   /// waterlogged block, which leaves it behind, or alone.
   private static boolean waters(
       Optional<HostSlots> last, Map<Position, BlockState> set, Position at) {
-    return waterlogged(set.get(at))
-        || last.get().cells().stream()
+    return waterlogged(requireNonNull(set.get(at)))
+        || last.orElseThrow().cells().stream()
             .anyMatch(cell ->
                 cell.at().equals(at)
                     && cell.part() != null
@@ -1232,7 +1240,7 @@ final class StructureRecord {
 
   /// The block that the last formation claims as the one before the element at a cell that it
   /// claims.
-  BlockState claimedAt(Position at) {
+  @Nullable BlockState claimedAt(Position at) {
     return originals.get(at);
   }
 
@@ -1481,7 +1489,7 @@ final class StructureRecord {
   /// weir's floor. A source that the structure itself holds, as in a lock, goes with it.
   private boolean overSource(Position at, Position below) {
     return AIR.equals(shown.get(at))
-        && flows(filled.get(at))
+        && flows(requireNonNull(filled.get(at)))
         && !originals.containsKey(below)
         && now(below).filter(StructureWater::source).isPresent();
   }

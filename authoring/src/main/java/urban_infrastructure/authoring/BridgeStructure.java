@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.NaturalGround;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -293,7 +295,9 @@ final class BridgeStructure extends StructureDesign {
         .asked()
         .lowest()
         .forEach((column, low) -> {
-          long top = Math.min(site.max().y(), highest.get(column) + BridgeFormation.HEADROOM);
+          long top =
+              Math.min(
+                  site.max().y(), requireNonNull(highest.get(column)) + BridgeFormation.HEADROOM);
           for (long y = Math.max(site.min().y(), low); y <= top; y++) {
             var at = new Position(column.x(), y, column.z());
             if (HostLine.contains(site, at)

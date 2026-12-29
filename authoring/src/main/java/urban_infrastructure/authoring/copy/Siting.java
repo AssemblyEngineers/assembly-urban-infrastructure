@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -152,7 +154,8 @@ final class Siting {
     OptionalLong room =
         left.stream()
             .filter(cell -> lowest.containsKey(column(cell.where())))
-            .mapToLong(cell -> lowest.get(column(cell.where())) - cell.where().y() - 1)
+            .mapToLong(
+                cell -> requireNonNull(lowest.get(column(cell.where()))) - cell.where().y() - 1)
             .filter(clear -> clear >= 0)
             .min();
     if (room.isPresent() && room.getAsLong() < keep) {

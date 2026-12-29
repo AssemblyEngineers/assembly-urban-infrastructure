@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -16,6 +18,7 @@ import java.util.function.LongPredicate;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Section;
+import org.jspecify.annotations.Nullable;
 
 /// The cells of a structure by offset and station, each held by the part of the highest rank that
 /// reaches it. Heights count from the height of the sweep's path.
@@ -23,7 +26,7 @@ final class Columns {
   /// A run of cells of one part.
   ///
   /// @param name the name a guide or a support gives its column, or null
-  record Span(int bottom, int top, Part part, int rank, String name) {
+  record Span(int bottom, int top, Part part, int rank, @Nullable String name) {
     Span cut(int from, int to) {
       return new Span(from, to, part, rank, name);
     }
@@ -48,7 +51,8 @@ final class Columns {
   private final Set<Cell> lent = new HashSet<>();
 
   /// Takes the cells of a run that no part of this rank or a higher one holds.
-  void claim(long across, int station, int bottom, int top, Part part, int rank, String name) {
+  void claim(
+      long across, int station, int bottom, int top, Part part, int rank, @Nullable String name) {
     List<Span> spans =
         columns
             .computeIfAbsent(across, _ -> new TreeMap<>())
@@ -98,7 +102,7 @@ final class Columns {
     for (Span span : spans) {
       for (int height = span.bottom(); height <= span.top(); height++) {
         if (taken.test(height)) {
-          List<Span> held = columns.get(across).get(station);
+          List<Span> held = requireNonNull(requireNonNull(columns.get(across)).get(station));
           ArrayList<Span> left = without(held, height, height);
           held.clear();
           held.addAll(left);
@@ -219,7 +223,7 @@ final class Columns {
   int topBeforeDeck(long across, int station) {
     return highest(across, station)
         .map(Span::top)
-        .orElseGet(() -> yielded.get(across).get(station));
+        .orElseGet(() -> requireNonNull(requireNonNull(yielded.get(across)).get(station)));
   }
 
   private Optional<Long> placing(long across, LongPredicate counts) {
@@ -302,12 +306,10 @@ final class Columns {
     var merged = new ArrayList<Span>();
     for (Span span : spans) {
       Span last = merged.isEmpty() ? null : merged.getLast();
-      boolean same =
-          last != null
-              && last.top() + 1 == span.bottom()
-              && last.part().equals(span.part())
-              && java.util.Objects.equals(last.name(), span.name());
-      if (same) {
+      if (last != null
+          && last.top() + 1 == span.bottom()
+          && last.part().equals(span.part())
+          && java.util.Objects.equals(last.name(), span.name())) {
         merged.set(merged.size() - 1, last.cut(last.bottom(), span.top()));
       } else {
         merged.add(span);

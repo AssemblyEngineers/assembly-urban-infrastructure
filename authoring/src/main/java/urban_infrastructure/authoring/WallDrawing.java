@@ -24,7 +24,7 @@ final class WallDrawing {
   static SolvedDrawing of(
       WallDesign design, TypeLayout layout, Lowered lowered, ByteBuffer formation) {
     StructureLine line = design.line();
-    TypeSpec.Wall wall = design.type().spec().wall();
+    TypeSpec.Wall wall = design.type().spec().requiredWall();
     Supports.Walked walk = Supports.walked(line, design.problem()::lower, design.request().roles());
     int coping = wall.coping().isPresent() ? 1 : 0;
     List<Long> tops = layout.wallTops();

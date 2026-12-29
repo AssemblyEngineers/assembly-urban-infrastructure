@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -67,15 +69,15 @@ record TrialKit(
 
   @Override
   public BlockState role(Name role) {
-    return blocks.get(role.text());
+    return requireNonNull(blocks.get(role.text()), role.text());
   }
 
   @Override
   public Brace.Parts brace(Name brace, KitPainter painter) {
-    Map<Band, BlockState> bands = lines.get(brace.text());
+    Map<Band, BlockState> bands = requireNonNull(lines.get(brace.text()));
     var painted = new ArrayList<Part>();
     for (Band band : Band.values()) {
-      painted.add(painter.paint(brace, bands.get(band)).orElseThrow());
+      painted.add(painter.paint(brace, requireNonNull(bands.get(band))).orElseThrow());
     }
     return new Brace.Parts(painted.get(0), painted.get(1), painted.get(2), painted.get(3));
   }
@@ -87,11 +89,10 @@ record TrialKit(
       throw new LoweringRefusal("a trial draws a section only toward the east");
     }
     var cells = new ArrayList<Section>();
-    drawn
-        .get(section.text())
+    requireNonNull(drawn.get(section.text()))
         .forEach((spot, role) ->
             painter
-                .paint(new Name(role), blocks.get(role))
+                .paint(new Name(role), requireNonNull(blocks.get(role)))
                 .ifPresent(part -> cells.add(new Section(spot.o(), spot.dy(), part))));
     return cells;
   }

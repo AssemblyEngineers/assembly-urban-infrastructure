@@ -19,6 +19,7 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
+import org.jspecify.annotations.Nullable;
 
 /// What every part of one layout reads: the type, the request, the walk of the line and the cells
 /// so far.
@@ -46,11 +47,11 @@ final class Frame {
   final Set<Position> reserved = new HashSet<>();
 
   /// A bridge's own deck as drawn without its gaps, null where it has none.
-  Columns wholeDeck;
+  @Nullable Columns wholeDeck;
 
   /// The role of the deck's section that is drawn with the block of its step role, null as a rule.
   /// [StepBlocks] draws the deck by itself with it, to find the blocks of the role.
-  Name atStep;
+  @Nullable Name atStep;
 
   /// The offsets at which a bridge's own deck has a surface.
   final Set<Long> surfaced = new HashSet<>();
@@ -78,11 +79,11 @@ final class Frame {
   private final Box site;
 
   /// The shapes of the legs, once a support asks for them.
-  private LegShapes shapes;
+  private @Nullable LegShapes shapes;
 
   /// The station of each column, and whether each column asked about so far has no deck, once
   /// [#gapped] asks.
-  private Abreast abreast;
+  private @Nullable Abreast abreast;
 
   private final Map<Position, Boolean> gappedColumns = new HashMap<>();
 
@@ -94,8 +95,8 @@ final class Frame {
   /// sweep gives their blocks up to them where it holds them at a lower rank.
   final Map<Position, Spare.Held> loose = new LinkedHashMap<>();
 
-  private LaidLine laid;
-  private List<Side> headings;
+  private @Nullable LaidLine laid;
+  private @Nullable List<Side> headings;
 
   private record Slope(long rise, long run) {}
 
@@ -176,8 +177,9 @@ final class Frame {
       StructureLine line = request.line();
       abreast = new Abreast(line.corners(), line.radii(), line.stations(), first, last());
     }
+    Abreast columns = abreast;
     return gappedColumns.computeIfAbsent(
-        new Position(block.x(), 0, block.z()), column -> inGap(abreast.station(column)));
+        new Position(block.x(), 0, block.z()), column -> inGap(columns.station(column)));
   }
 
   /// The height of the line at a line station, which is the surface of a deck there.

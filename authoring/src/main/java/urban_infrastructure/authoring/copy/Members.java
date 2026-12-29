@@ -1,11 +1,14 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.jspecify.annotations.Nullable;
 
 /// Finds the members that run along the line and takes their blocks. A member is a run of one block
 /// in one column whose height at each station touches that at the one before, over at least a fifth
@@ -111,7 +114,7 @@ final class Members {
     return runs;
   }
 
-  private Run next(Lane lane, Run last, List<Run> runs) {
+  private @Nullable Run next(Lane lane, Run last, List<Run> runs) {
     Run best = null;
     for (Run run : runs) {
       int gap = run.station() - last.station();
@@ -278,7 +281,7 @@ final class Members {
     if (written.isEmpty()) {
       return new BlockState(lane.block(), java.util.Map.of());
     }
-    return states.get(Tally.most(written));
+    return requireNonNull(states.get(Tally.most(written)));
   }
 
   /// A member carried on into what stands on the ground, where its block goes on at its height.

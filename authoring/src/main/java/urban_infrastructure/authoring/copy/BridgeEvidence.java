@@ -105,7 +105,7 @@ final class BridgeEvidence {
 
   /// A failed brace trial on an open roof needs a reason that makes sense to the surveyor.
   static Unreadable explain(Unreadable failure, boolean asked) {
-    if (asked || !failure.getMessage().contains("braces:")) {
+    if (asked || !failure.reason().contains("braces:")) {
       return failure;
     }
     return new Unreadable(

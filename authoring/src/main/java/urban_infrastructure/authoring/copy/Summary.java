@@ -398,7 +398,8 @@ final class Summary {
         .forEach((where, block) -> {
           int[] found = reading.course().locate(where);
           int station = found == null ? -1 : found[0] - reading.first();
-          if (station >= 0
+          if (found != null
+              && station >= 0
               && station <= shape.length()
               && found[1] >= shape.deck().left()
               && found[1] <= shape.deck().right()

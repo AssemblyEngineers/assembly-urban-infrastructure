@@ -31,7 +31,7 @@ record DamNotch(List<Spillway> spillways, long level, Set<Position> cells) {
     if (spillways.isEmpty()) {
       return new DamNotch(spillways, 0, Set.of());
     }
-    TypeSpec.Wall type = design.type().spec().wall();
+    TypeSpec.Wall type = design.type().spec().requiredWall();
     if (WeirDam.topHeight(dam, type).isEmpty()) {
       throw design.refuse(Wall.TOP, WeirDam.followTheLine(dam.name()));
     }

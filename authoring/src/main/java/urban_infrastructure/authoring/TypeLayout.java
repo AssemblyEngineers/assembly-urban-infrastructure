@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -22,6 +24,7 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SolvedSlotPoint;
@@ -71,7 +74,7 @@ public final class TypeLayout {
   private final long surfaceReach;
 
   /// What a bridge closes the steps of a carried deck with, null where there is none.
-  private final Part steps;
+  private final @Nullable Part steps;
 
   /// The block that each step block of the bridge's own deck stands in place of.
   private final Map<Position, BlockState> unstepped;
@@ -87,12 +90,12 @@ public final class TypeLayout {
       BraceLayout braces,
       List<SolvedCell> joins,
       List<Box> carried,
-      SupportLayout supports,
+      @Nullable SupportLayout supports,
       CheckMembers members,
       List<Long> wallTops,
-      WallLayout wall,
+      @Nullable WallLayout wall,
       long surfaceReach,
-      Part steps,
+      @Nullable Part steps,
       Map<Position, BlockState> unstepped,
       List<TunnelMouth> mouths) {
     this.line = line;
@@ -439,7 +442,7 @@ public final class TypeLayout {
 
   /// The height of a wall's highest block at each station, its coping not counted, and nothing for
   /// a structure that is no wall.
-  private static List<Long> tops(Frame frame, WallLayout wall) {
+  private static List<Long> tops(Frame frame, @Nullable WallLayout wall) {
     var tops = new ArrayList<Long>();
     if (wall != null) {
       for (int station = frame.first; station <= frame.last(); station++) {
@@ -460,7 +463,7 @@ public final class TypeLayout {
     for (Position at :
         CarriedDeck.surface(
             line.stations(), line.line().cells(deck.width()), frame.first, frame.last())) {
-      for (long y = at.y() + 1; y <= at.y() + frame.spec.tunnel().clearHeight(); y++) {
+      for (long y = at.y() + 1; y <= at.y() + frame.spec.requiredTunnel().clearHeight(); y++) {
         all.add(new Position(at.x(), y, at.z()));
       }
     }
@@ -490,7 +493,7 @@ public final class TypeLayout {
       if (cleared.contains(new Position(at.x(), 0, at.z()))) {
         continue;
       }
-      for (long y = at.y() + 1; y <= at.y() + frame.spec.tunnel().clearHeight(); y++) {
+      for (long y = at.y() + 1; y <= at.y() + frame.spec.requiredTunnel().clearHeight(); y++) {
         frame.reserved.add(new Position(at.x(), y, at.z()));
       }
     }
@@ -502,9 +505,9 @@ public final class TypeLayout {
       Frame frame,
       List<GuideRun> guides,
       List<Leg> legs,
-      SupportLayout supports,
-      WallLayout wall,
-      TunnelLayout tunnel,
+      @Nullable SupportLayout supports,
+      @Nullable WallLayout wall,
+      @Nullable TunnelLayout tunnel,
       List<Position> clear,
       Map<GuideRun, GuideLayout.Built> drawn) {
     if (tunnel != null) {
@@ -542,7 +545,8 @@ public final class TypeLayout {
     }
     braces.save(closing::swept, cells);
     // A joint stands where air was saved, so the file has the one there and not both.
-    cells.removeIf(cell -> Closing.air(cell.part()) && braces.jointAlone(cell.at()));
+    cells.removeIf(
+        cell -> Closing.air(requireNonNull(cell.part())) && braces.jointAlone(cell.at()));
     if (lowered) {
       joins = joins(frame, braces.lines(), closing, clear, slots);
       cells.addAll(joins);
@@ -557,8 +561,8 @@ public final class TypeLayout {
     joins = joins.stream().filter(cell -> !frame.joined.leaves(cell)).toList();
     CheckMembers members =
         switch (frame.spec.kind()) {
-          case BRIDGE -> Members.of(frame, drawn, supports, braces);
-          case WALL -> WallMembers.of(frame, wall, supports);
+          case BRIDGE -> Members.of(frame, drawn, requireNonNull(supports), braces);
+          case WALL -> WallMembers.of(frame, requireNonNull(wall), requireNonNull(supports));
           case TUNNEL -> CheckMembers.none();
         };
     return new TypeLayout(
@@ -601,7 +605,7 @@ public final class TypeLayout {
   /// The block of a bridge under the steps of a carried deck: that of the first support with a cap,
   /// of its cap, or else of the first support, or else of the first built guide, or else of its
   /// abutments. It ranks as the deck's own blocks do, so the check takes it for no support.
-  private static Part stepPart(Frame frame) {
+  private static @Nullable Part stepPart(Frame frame) {
     if (frame.spec.kind() != StructureType.Kind.BRIDGE
         || !(frame.request.deck() instanceof TypeDeck.Carried)) {
       return null;
@@ -642,7 +646,7 @@ public final class TypeLayout {
 
   /// What the columns lower to before anything is given up, which only a bend can make less of, or
   /// null where nothing is given up.
-  private static Form.Sweep beforeGivingUp(Frame frame) {
+  private static Form.@Nullable Sweep beforeGivingUp(Frame frame) {
     boolean givesUp =
         !frame.reserved.isEmpty()
             || !frame.loose.isEmpty()
@@ -669,7 +673,7 @@ public final class TypeLayout {
   }
 
   private static SolvedLine emit(
-      Frame frame, SlotLayout slots, BraceLayout braces, SupportLayout supports) {
+      Frame frame, SlotLayout slots, BraceLayout braces, @Nullable SupportLayout supports) {
     return Emitter.emit(
         frame,
         slots.slots(),

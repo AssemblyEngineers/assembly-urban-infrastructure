@@ -127,7 +127,8 @@ record BridgeComparison(
         .forEach((where, block) -> {
           int[] found = line.shape().reading().course().locate(where);
           int station = found == null ? -1 : found[0] - line.shape().reading().first();
-          if (station >= 0
+          if (found != null
+              && station >= 0
               && station <= grid.length()
               && found[1] >= deck.left()
               && found[1] <= deck.right()
@@ -161,7 +162,8 @@ record BridgeComparison(
         .forEach((where, block) -> {
           int[] found = line.shape().reading().course().locate(where);
           int station = found == null ? -1 : found[0] - line.shape().reading().first();
-          if (station >= 0
+          if (found != null
+              && station >= 0
               && station <= grid.length()
               && found[1] >= deck.left()
               && found[1] <= deck.right()

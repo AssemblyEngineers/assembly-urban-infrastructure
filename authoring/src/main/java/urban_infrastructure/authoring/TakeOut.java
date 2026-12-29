@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Formation;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.VanillaTraits;
@@ -22,6 +24,7 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.Conduit;
 import urban_infrastructure.Lock;
 import urban_infrastructure.SolvedCell;
@@ -48,7 +51,7 @@ final class TakeOut extends StructureDesign {
   private final Problem problem;
   private final KeepOut keepOut;
   private final StopSubject source;
-  private WaterAt.Body lower;
+  private WaterAt.@Nullable Body lower;
 
   /// The take-out of the solve's target.
   ///
@@ -176,7 +179,7 @@ final class TakeOut extends StructureDesign {
   /// Whether a cell of the solved file changes the block that it expects.
   private static boolean changes(SolvedCell cell) {
     return cell.part() == null
-        ? !SupportBlocks.AIR.contains(cell.expected().block())
+        ? !SupportBlocks.AIR.contains(requireNonNull(cell.expected()).block())
         : !cell.part().content().equals(cell.expected());
   }
 

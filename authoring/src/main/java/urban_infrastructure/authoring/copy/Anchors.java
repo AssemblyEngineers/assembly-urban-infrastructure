@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /// What stands where, so that an end of a brace can be tied to it: the members, the supports and
 /// the deck.
@@ -11,7 +12,7 @@ import java.util.List;
 /// @param length the number of the line's last station
 record Anchors(List<Member> members, List<Support> supports, Deck deck, int length) {
   /// What has a block at a place, or null.
-  Anchor at(At at) {
+  @Nullable Anchor at(At at) {
     for (int i = 0; i < members.size(); i++) {
       if (members.get(i).holds(at)) {
         return new Anchor.OnMember(i);
@@ -25,7 +26,7 @@ record Anchors(List<Member> members, List<Support> supports, Deck deck, int leng
   }
 
   /// The support with a leg at a place, or null.
-  Anchor.OnSupport support(At at) {
+  Anchor.@Nullable OnSupport support(At at) {
     for (int i = 0; i < supports.size(); i++) {
       Support held = supports.get(i);
       for (Leg leg : held.legs()) {
@@ -42,7 +43,7 @@ record Anchors(List<Member> members, List<Support> supports, Deck deck, int leng
   }
 
   /// The height of an end on something at a station: its highest cell. Null where it does not run.
-  Integer height(Anchor anchor, int station) {
+  @Nullable Integer height(Anchor anchor, int station) {
     return switch (anchor) {
       case Anchor.OnMember on -> {
         Member member = members.get(on.member());

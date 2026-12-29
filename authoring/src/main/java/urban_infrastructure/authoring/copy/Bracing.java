@@ -2,6 +2,7 @@ package urban_infrastructure.authoring.copy;
 
 import java.util.List;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.jspecify.annotations.Nullable;
 
 /// The braces of one kind that one record of a type says: what both ends are on, where on them, and
 /// at what places along the line.
@@ -17,8 +18,8 @@ record Bracing(
     Ends ends,
     Places places,
     List<Seen> lines,
-    BlockState joint,
-    Crosshead crosshead) {
+    @Nullable BlockState joint,
+    @Nullable Crosshead crosshead) {
   /// @param fromColumn the column of the first end, as an offset to the right of the line
   /// @param fromUp how far the first end is above what it is on
   /// @param where `any`, or `above` or `below` where the line is only laid with the first end over

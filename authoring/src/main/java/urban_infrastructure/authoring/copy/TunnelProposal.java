@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,6 +15,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.authoring.TunnelTrial;
 
 /// Read the passage in the coordinates of the line, then compare the actual layout with the box.
@@ -250,7 +253,7 @@ final class TunnelProposal {
   private record Face(String block, int size, int reach, int top) {}
 
   /// A mouth has an opening to the outside and a face of one material around its rim.
-  private Face portal(int station, int sign) {
+  private @Nullable Face portal(int station, int sign) {
     var beyond = line.world(new Position(station + sign, floors[station] + 1, 0));
     var above = new Position(beyond.x(), beyond.y() + 1, beyond.z());
     if (read.scene().world().apply(beyond) != Ground.OPEN
@@ -278,12 +281,14 @@ final class TunnelProposal {
     return new Face(block, cells.size(), reach, top);
   }
 
-  private void portals(Face first, Face end, TunnelLayers layers) {
+  private void portals(@Nullable Face first, @Nullable Face end, TunnelLayers layers) {
     if (first == null && end == null) {
       type.put("portal_form", "flush");
       return;
     }
-    var chosen = first == null || end != null && end.size > first.size ? end : first;
+    // One of the two is a portal, or the method has returned.
+    var chosen =
+        requireNonNull(first == null || end != null && end.size > first.size ? end : first);
     if (first != null && end != null && !first.equals(end)) {
       var other = chosen == first ? end : first;
       notes.add(

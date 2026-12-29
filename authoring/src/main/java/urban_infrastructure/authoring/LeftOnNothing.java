@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.VanillaTraits;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -133,7 +135,7 @@ final class LeftOnNothing {
       var natural = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);
       for (int next = 0; next < cells.size(); next++) {
         Position at = cells.get(next);
-        found.get(at).ifPresent(block -> natural.put(at, block));
+        requireNonNull(found.get(at)).ifPresent(block -> natural.put(at, block));
         for (Position side : SIDES) {
           Position other = beside(at, side);
           if (found.containsKey(other) && seen.add(other)) {

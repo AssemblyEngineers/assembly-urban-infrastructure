@@ -1,11 +1,14 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.TreeMap;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// What stands on the ground under or beside the deck: the walls under its ends, the legs of its
 /// supports with their caps and footings. It takes their blocks.
@@ -69,7 +72,7 @@ final class Standing {
     tops.forEach((station, top) -> {
       if (stretches.isEmpty()
           || stretches.getLast()[1] < station - 1
-          || Math.abs(top - tops.get(station - 1)) > STEP) {
+          || Math.abs(top - requireNonNull(tops.get(station - 1))) > STEP) {
         stretches.add(new int[] {station, station, top});
       } else {
         stretches.getLast()[1] = station;
@@ -161,7 +164,7 @@ final class Standing {
   /// The beam across the deck that the legs of a support hold: the full rows of one block directly
   /// under the deck at the support's middle station, over rows that are narrower. A row of two
   /// blocks is the legs running up with something beside them, which a cap cannot say.
-  private Leg.Cap cap(int first, int last) {
+  private Leg.@Nullable Cap cap(int first, int last) {
     int middle = (first + last) / 2;
     int under = deck.soffit() - 1;
     int deep = 0;
@@ -251,7 +254,7 @@ final class Standing {
 
   /// Reads one leg from its lanes: its shaft is what most of its rows have, and the rows at its
   /// foot that reach farther are its footing.
-  private void leg(List<List<Cell>> lanes, Leg.Cap cap) {
+  private void leg(List<List<Cell>> lanes, Leg.@Nullable Cap cap) {
     var rows = new TreeMap<Integer, List<Cell>>();
     lanes.forEach(cells ->
         cells.forEach(
@@ -311,7 +314,7 @@ final class Standing {
     return footed;
   }
 
-  private Leg.Footing footing(Shape shape, List<Cell> footed) {
+  private Leg.@Nullable Footing footing(Shape shape, List<Cell> footed) {
     if (footed.isEmpty()) {
       return null;
     }
@@ -326,15 +329,15 @@ final class Standing {
       Collection<List<Cell>> rows,
       List<Cell> footed,
       BlockState block,
-      Leg.Lower lower,
-      Leg.Footing footing) {
+      Leg.@Nullable Lower lower,
+      Leg.@Nullable Footing footing) {
     for (var row : rows) {
       for (Cell cell : row) {
         if (footed.contains(cell) || shape.inside(cell)) {
           grid.claim(cell.at());
           BlockState drawn =
               footed.contains(cell)
-                  ? footing.block()
+                  ? requireNonNull(footing).block() // A footed leg has a footing.
                   : lower != null && cell.at().dy() <= lower.top() ? lower.block() : block;
           if (!cell.block().equals(drawn.block())) {
             others.add(cell);
@@ -347,7 +350,7 @@ final class Standing {
   /// The lower part of a leg whose material changes once with the height: every row below one
   /// height is nearly all of one block, and every row from there up of another. Null for a leg of
   /// one block, or of blocks that are mixed some other way.
-  private static Leg.Lower lower(List<Cell> cells) {
+  private static Leg.@Nullable Lower lower(List<Cell> cells) {
     var rows = new TreeMap<Integer, List<Cell>>();
     cells.forEach(
         cell -> rows.computeIfAbsent(cell.at().dy(), height -> new ArrayList<>()).add(cell));
@@ -469,6 +472,6 @@ final class Standing {
       written.add(Turned.written(cell.kept()));
       states.put(written.getLast(), cell.kept());
     }
-    return states.get(Tally.most(written));
+    return requireNonNull(states.get(Tally.most(written)));
   }
 }

@@ -109,10 +109,12 @@ final class TunnelStructure extends StructureDesign {
   /// The stations that are built and the ends that get a portal.
   private TunnelPortals.Stretch stretch;
 
-  /// The layout, once it is laid.
+  /// The layout, once it is laid. Set by [#lay], which every solve runs before it reads this.
+  @SuppressWarnings("NullAway.Init")
   private TypeLayout layout;
 
-  /// What the portals ask of an earthwork, once the site is looked at.
+  /// What the portals ask of an earthwork, once the site is looked at. Set by [#requireSite].
+  @SuppressWarnings("NullAway.Init")
   private TunnelApproach approach;
 
   /// The columns of the collar stations, which ask for no cover.
@@ -120,7 +122,8 @@ final class TunnelStructure extends StructureDesign {
 
   private final List<Supports.Below> crossed;
 
-  /// The other tunnels of the carried road, once the site is known.
+  /// The other tunnels of the carried road, once the site is known. Set by [#prepare].
+  @SuppressWarnings("NullAway.Init")
   private TunnelNeighbors neighbors;
 
   /// The least ground over the lining.
@@ -136,10 +139,12 @@ final class TunnelStructure extends StructureDesign {
   /// What the last solve asked of an earthwork.
   private final TunnelCover.Asked asked;
 
-  /// The ground over the lining, once the site is looked at.
+  /// The ground over the lining, once the site is looked at. Set by [#requireSite].
+  @SuppressWarnings("NullAway.Init")
   private TunnelProfile profile;
 
-  /// The covered stretches, once the site is looked at.
+  /// The covered stretches, once the site is looked at. Set by [#requireSite].
+  @SuppressWarnings("NullAway.Init")
   private TunnelCover cover;
 
   /// The covered stations with nothing under a column of theirs.
@@ -319,7 +324,7 @@ final class TunnelStructure extends StructureDesign {
   /// Leaves the approach of a bored end out of the tunnel, and finds the ends that get a portal.
   @Override
   boolean prepare(StructureContext context) {
-    TypeSpec.Tunnel tunnel = type.spec().tunnel();
+    TypeSpec.Tunnel tunnel = type.spec().requiredTunnel();
     TunnelWorked.require(
         problem, request.ground(), written, tunnel, request, type.method().equals("bored"));
     neighbors = TunnelNeighbors.of(problem, written);
@@ -368,7 +373,7 @@ final class TunnelStructure extends StructureDesign {
   @Override
   protected Box declared() {
     TypeSpec spec = type.spec();
-    TypeSpec.Tunnel tunnel = spec.tunnel();
+    TypeSpec.Tunnel tunnel = spec.requiredTunnel();
     long width =
         tunnel.clearWidth().orElse(request.deck() instanceof TypeDeck.Carried c ? c.width() : 1);
     long beside = 0;
@@ -461,7 +466,7 @@ final class TunnelStructure extends StructureDesign {
   /// looked at on each level.
   @Override
   Optional<CheckBore> bore() {
-    TypeSpec.Tunnel tunnel = type.spec().tunnel();
+    TypeSpec.Tunnel tunnel = type.spec().requiredTunnel();
     long width =
         tunnel.clearWidth().orElse(request.deck() instanceof TypeDeck.Carried c ? c.width() : 1);
     Map<Position, List<Long>> laid = new TreeMap<>(COLUMNS);
@@ -508,7 +513,7 @@ final class TunnelStructure extends StructureDesign {
         .mouths()
         .forEach(mouth -> mouth.way().forEach(at -> taken.add(new Position(at.x(), 0, at.z()))));
     Supports.Walked walk = Supports.walked(line, problem::lower, request.roles());
-    TypeSpec.Tunnel tunnel = type.spec().tunnel();
+    TypeSpec.Tunnel tunnel = type.spec().requiredTunnel();
     long width = TunnelPortals.width(request, tunnel);
     return layout.mouths().stream()
         .map(mouth -> TunnelPortalCover.of(mouth, tunnel, line, walk, taken, width))
@@ -577,7 +582,7 @@ final class TunnelStructure extends StructureDesign {
       highest = Math.max(highest, at.y() + 1);
     }
     long bottom = lowest;
-    long top = highest + type.spec().tunnel().clearHeight() - 1;
+    long top = highest + type.spec().requiredTunnel().clearHeight() - 1;
     if (heights.stream().noneMatch(y -> y >= bottom && y <= top)) {
       return Optional.empty();
     }
@@ -624,7 +629,7 @@ final class TunnelStructure extends StructureDesign {
     cover = TunnelCover.of(survey, natural, type.method(), minCover, asked(layout));
     survey.requireShortVoids(
         context.subject(),
-        type.spec().tunnel().maxVoid(),
+        type.spec().requiredTunnel().maxVoid(),
         type.name().text(),
         station -> cover.covered(station) || stretch.collar(station));
     unfounded = survey.unfounded(cover::covered);
@@ -744,7 +749,7 @@ final class TunnelStructure extends StructureDesign {
       return;
     }
     long cover = profile.cover()[station];
-    Position roof = profile.at()[station];
+    Position roof = profile.roof(station);
     var above = new Position(roof.x(), roof.y() + 1, roof.z());
     String under = profile.under()[station];
     // Deeper adds the block at the top of the lining to what is under a cave, where there was one.
@@ -784,7 +789,7 @@ final class TunnelStructure extends StructureDesign {
         + " blocks, at station "
         + station
         + ", "
-        + StructureBlocks.told(profile.at()[station])
+        + StructureBlocks.told(profile.roof(station))
         + "."
         + (felled.isEmpty() ? "" : " Trees felled: " + felled.size() + ".")
         + (cover.any() ? covering() : "")
@@ -834,10 +839,10 @@ final class TunnelStructure extends StructureDesign {
         left > 0
             ? ", with " + left + (left == 1 ? " station" : " stations") + " left to the approach"
             : "";
-    if (portal && type.spec().tunnel().portals()) {
+    if (portal && type.spec().requiredTunnel().portals()) {
       return " The " + end + " portal stands at station " + station + " of the line" + after + ".";
     }
-    if (!type.spec().tunnel().portals()) {
+    if (!type.spec().requiredTunnel().portals()) {
       return left > 0
           ? " The " + end + " mouth is at station " + station + " of the line" + after + "."
           : "";

@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -98,7 +100,7 @@ final class Ornaments {
     kinds.forEach((key, small) -> {
       if (small.places().size() > 1) {
         parts.add(small);
-        members.get(key).forEach(cell -> grid.leave(cell.at()));
+        requireNonNull(members.get(key)).forEach(cell -> grid.leave(cell.at()));
       }
     });
     return parts;

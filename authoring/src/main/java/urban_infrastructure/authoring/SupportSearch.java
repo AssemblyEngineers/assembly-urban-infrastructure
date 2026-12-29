@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -12,6 +14,7 @@ import java.util.OptionalLong;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 
 /// The exact search for where the supports stand, among the places each of them can take. It places
 /// them in the order of the stations they end up at, and keeps, for each way the ones so far can
@@ -52,7 +55,7 @@ final class SupportSearch {
   ///
   /// @param total how far they have moved in all
   /// @param toward how much closer to the middle their moves have brought them
-  private record Way(long total, long toward, Way before, int row, int place) {}
+  private record Way(long total, long toward, @Nullable Way before, int row, int place) {}
 
   /// One run of the search.
   ///
@@ -64,8 +67,12 @@ final class SupportSearch {
   /// @param whole the rows whose first halves `rows` holds, or null when `rows` is all of them
   /// @param lacking for two single rows, what [#lacking] found, plus 2, or 0 before it was asked
   private record Pass(
-      List<List<Slot>> rows, int[] mate, int[] ahead, List<List<Slot>> whole, int[][] lacking) {
-    Pass(List<List<Slot>> rows, int[] mate, int[] ahead, List<List<Slot>> whole) {
+      List<List<Slot>> rows,
+      int[] mate,
+      int[] ahead,
+      @Nullable List<List<Slot>> whole,
+      int[][] lacking) {
+    Pass(List<List<Slot>> rows, int[] mate, int[] ahead, @Nullable List<List<Slot>> whole) {
       this(rows, mate, ahead, whole, new int[rows.size()][rows.size()]);
     }
 
@@ -537,7 +544,7 @@ final class SupportSearch {
   private boolean join(int[] key, Pass pass, int row, int mate) {
     int mine = key[2 * row];
     int theirs = key[2 * mate];
-    List<Slot> slots = pass.whole().get(row);
+    List<Slot> slots = requireNonNull(pass.whole()).get(row);
     // With nothing to mirror, and at the middle support of an odd row, nothing is left to join.
     boolean odd = mate == row && slots.size() % 2 == 1;
     if (odd || mine == 0 || theirs == 0 || key[2 * row + 1] < 0 || key[2 * mate + 1] < 0) {
@@ -635,8 +642,9 @@ final class SupportSearch {
     while (a != b) {
       places(one, a, pass);
       places(other, b, pass);
-      a = a.before();
-      b = b.before();
+      // Both have placed as many supports from the one start, where they meet at the latest.
+      a = requireNonNull(a.before());
+      b = requireNonNull(b.before());
     }
     Collections.sort(one);
     Collections.sort(other);

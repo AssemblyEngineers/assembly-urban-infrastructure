@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -13,6 +15,7 @@ import java.util.Set;
 import java.util.function.IntToLongFunction;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.SolvedSupport;
 import urban_infrastructure.authoring.check.CheckMembers;
 
@@ -89,7 +92,7 @@ final class SupportLayout {
           tell(place, sign, Set.of(), Set.of(), List.of(), OptionalLong.empty(), Optional.empty());
         }
       } else {
-        keep(place, support, shapes.get(place));
+        keep(place, support, requireNonNull(shapes.get(place)));
       }
     }
   }
@@ -277,12 +280,13 @@ final class SupportLayout {
       shapes.putAll(follow);
       follow.clear();
       for (Placement place : fixed) {
-        List<LegShapes.Shape> legs = shapes.get(place);
+        List<LegShapes.Shape> legs = requireNonNull(shapes.get(place));
         boolean meets =
             LegShapes.turned(legs)
                 && fixed.stream()
                     .anyMatch(other ->
-                        !other.equals(place) && LegShapes.reaches(legs, shapes.get(other)));
+                        !other.equals(place)
+                            && LegShapes.reaches(legs, requireNonNull(shapes.get(other))));
         if (meets) {
           TypeSpec.Support support = frame.spec.supports().get(place.entry());
           List<LegShapes.Shape> along = along(place, support);
@@ -424,7 +428,7 @@ final class SupportLayout {
       LegShapes.Shape shape,
       long top,
       Part column,
-      Part footing) {
+      @Nullable Part footing) {
     long deep = footing == null ? 0 : support.footingDeep();
     long floor = top - support.down();
 
@@ -606,7 +610,8 @@ final class SupportLayout {
   /// that stands as no sweep can set it, where that is not in the deck or over it.
   private void cap(
       Placement place, TypeSpec.Support support, List<LegShapes.Shape> legs, int rank) {
-    Part column = frame.structural(support.cap().get(), rank, "supports", place.entry(), "cap");
+    Part column =
+        frame.structural(support.cap().orElseThrow(), rank, "supports", place.entry(), "cap");
     Part part = Part.of(column.role(), PartClasses.capTag(rank), column.content());
     long under = this.under.applyAsLong(places.middleOf(place));
     long first = frame.left - support.capOut();

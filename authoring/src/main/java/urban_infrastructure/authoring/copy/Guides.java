@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -34,7 +36,7 @@ final class Guides {
 
   /// The guide of a member.
   String member(int member) {
-    return members.get(member);
+    return requireNonNull(members.get(member));
   }
 
   List<String> points() {
@@ -203,13 +205,13 @@ final class Guides {
 
   /// The guide with a name.
   Guide get(String name) {
-    return guides.get(name);
+    return requireNonNull(guides.get(name));
   }
 
   /// How far a column lies outward of the column that a guide's record stands on, which is what an
   /// end of a brace on it is moved across.
   int outward(String name, int column) {
-    Guide guide = guides.get(name);
+    Guide guide = get(name);
     int mirrored = deck.left() + deck.right() - column;
     return switch (guide.side()) {
       case "left" -> deck.left() - guide.across() - column;

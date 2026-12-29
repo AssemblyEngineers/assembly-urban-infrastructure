@@ -73,7 +73,7 @@ record ConduitType(
   }
 
   TypeSpec.Tunnel tunnel() {
-    return type.spec().tunnel();
+    return type.spec().requiredTunnel();
   }
 
   /// The size of a conduit of this type.

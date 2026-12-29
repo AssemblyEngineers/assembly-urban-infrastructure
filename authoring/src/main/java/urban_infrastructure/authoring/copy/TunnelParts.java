@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -7,6 +9,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.authoring.Places;
 
 /// Repeated rings and fittings. The layout spaces rings between the portal faces and lights over
@@ -52,7 +55,7 @@ final class TunnelParts {
     return new Rings(Set.of(), sectionBlocks);
   }
 
-  private static String ring(Map<Spot, String> row, int left, int right, int height) {
+  private static @Nullable String ring(Map<Spot, String> row, int left, int right, int height) {
     String block = row.get(new Spot(left - 1, 0));
     if (block == null) {
       return null;
@@ -172,7 +175,7 @@ final class TunnelParts {
     });
     names.forEach((name, cells) -> {
       kit.section(name, cells, 1);
-      var stations = places.get(name);
+      var stations = requireNonNull(places.get(name));
       String prefix = "{ section = " + name + " follows = center";
       String spacing = spacing(stations, last, from, to);
       if (spacing != null) {
@@ -189,7 +192,7 @@ final class TunnelParts {
     return " every = " + (last + 1) + " spacing = fixed start = " + station;
   }
 
-  private static String spacing(List<Integer> stations, int last, int from, int to) {
+  private static @Nullable String spacing(List<Integer> stations, int last, int from, int to) {
     if (stations.size() == 1) {
       return single(last, stations.getFirst());
     }

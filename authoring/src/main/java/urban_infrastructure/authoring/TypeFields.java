@@ -8,6 +8,7 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Box;
+import org.jspecify.annotations.Nullable;
 
 /// The members of a type, or the fields of one of its records, with stops that name the type, the
 /// record, the field and the value.
@@ -20,10 +21,10 @@ final class TypeFields {
   /// The element's members, or the fields of one record.
   private final TypeSource source;
 
-  private final Name member;
+  private final @Nullable Name member;
   private final int row;
 
-  private TypeFields(Box site, Name type, TypeSource source, Name member, int row) {
+  private TypeFields(Box site, Name type, TypeSource source, @Nullable Name member, int row) {
     this.site = site;
     this.type = type;
     this.source = source;
@@ -102,7 +103,7 @@ final class TypeFields {
   }
 
   /// A number field, or null when it is left out.
-  Ratio number(String field, long minimum, long maximum) {
+  @Nullable Ratio number(String field, long minimum, long maximum) {
     return has(field) ? requiredNumber(field, minimum, maximum) : null;
   }
 

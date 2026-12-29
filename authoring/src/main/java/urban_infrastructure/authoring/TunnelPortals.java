@@ -68,7 +68,7 @@ final class TunnelPortals {
       long minCover,
       List<Supports.Below> crossed,
       TunnelNeighbors neighbors) {
-    TypeSpec.Tunnel tunnel = type.spec().tunnel();
+    TypeSpec.Tunnel tunnel = type.spec().requiredTunnel();
     int first = written.first();
     int last = written.last();
     // A covered end is the end of the line, since its earthwork gives the cover, and a type that

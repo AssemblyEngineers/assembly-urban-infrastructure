@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.extension.api.Name;
+import org.jspecify.annotations.Nullable;
 
 /// Read successive shells around the opening. The floor and roof own the corners of a layer that
 /// also has walls. A section preserves an irregular cross section without new type members.
@@ -131,7 +132,7 @@ final class TunnelLayers {
     return cells;
   }
 
-  private static String uniform(Map<Spot, String> blocks, List<Spot> cells) {
+  private static @Nullable String uniform(Map<Spot, String> blocks, List<Spot> cells) {
     String first = blocks.get(cells.getFirst());
     return first != null && cells.stream().allMatch(cell -> first.equals(blocks.get(cell)))
         ? first

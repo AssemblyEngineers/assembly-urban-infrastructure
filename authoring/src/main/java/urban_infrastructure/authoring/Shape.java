@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -11,6 +13,7 @@ import java.util.function.BiPredicate;
 import java.util.function.IntToLongFunction;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// One thing a type draws, such as a column of a guide or of a kit section, as runs of cells for
 /// each station. Heights count from the height of the sweep's path.
@@ -69,14 +72,14 @@ final class Shape {
   /// Gives every cell to the columns, at a rank.
   ///
   /// @param name the name of the column at `named`, or null
-  void claim(Columns into, int rank, String name, long named) {
+  void claim(Columns into, int rank, @Nullable String name, long named) {
     claim(into, rank, name, _ -> named);
   }
 
   /// The same for a thing whose named column is not the same at every station.
   ///
   /// @param named the offset of the named column at a station
-  void claim(Columns into, int rank, String name, IntToLongFunction named) {
+  void claim(Columns into, int rank, @Nullable String name, IntToLongFunction named) {
     columns.forEach((across, stations) ->
         stations.forEach((station, runs) -> {
           String column = across == named.applyAsLong(station) ? name : null;
@@ -115,7 +118,7 @@ final class Shape {
     }
     // Only into cells the column leaves empty, which every run already there has a say in.
     for (Map.Entry<Integer, Run> fill : fills) {
-      List<Run> runs = stations.get(fill.getKey());
+      List<Run> runs = requireNonNull(stations.get(fill.getKey()));
       for (Run empty : empty(fill.getValue(), runs)) {
         runs.add(empty);
       }

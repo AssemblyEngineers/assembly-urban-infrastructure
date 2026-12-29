@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,6 +22,7 @@ import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.SolvedCell;
 
 /// A tunnel's clear space, its lining, ribs and portals. A clear space sits on the line: its floor
@@ -33,7 +36,7 @@ final class TunnelLayout {
   private final int firstInside;
   private final int lastInside;
   private final List<Integer> rings = new ArrayList<>();
-  private Part rib;
+  private @Nullable Part rib;
 
   /// The portal face and the cells of it that no section of the sweep reaches on a slant.
   private final Set<Position> rim = new HashSet<>();
@@ -76,7 +79,7 @@ final class TunnelLayout {
 
   private TunnelLayout(Frame frame, long height, long deep, TunnelEnds ends) {
     this.frame = frame;
-    this.tunnel = frame.spec.tunnel();
+    this.tunnel = frame.spec.requiredTunnel();
     this.height = height;
     this.deep = deep;
     this.ends = ends;
@@ -90,7 +93,7 @@ final class TunnelLayout {
   ///
   /// @param ends the ends that get the type's portal
   static TunnelLayout of(Frame frame, TunnelEnds ends) {
-    TypeSpec.Tunnel tunnel = frame.spec.tunnel();
+    TypeSpec.Tunnel tunnel = frame.spec.requiredTunnel();
     long deep = 0;
     OptionalLong width = tunnel.clearWidth();
     if (frame.request.deck() instanceof TypeDeck.Carried carried) {
@@ -563,7 +566,8 @@ final class TunnelLayout {
   /// Keep the original claims, including the stretches that a slot can name. The material is that
   /// of the lining until the finished sweep tells us which individual cells to paint.
   private void ribCell(long across, int station, long up, TypeSpec.Sides side, boolean straight) {
-    Part part = straight ? rib : liningAt(across, station, up, side);
+    // Only [#ribs] comes here, once it has the part of a rib.
+    Part part = straight ? requireNonNull(rib) : liningAt(across, station, up, side);
     int rank = PartClasses.RIB;
     if (!shared(across, station, frame.line(station) + up, part, rank)) {
       column(station, across, up, up, part, rank);
@@ -584,7 +588,7 @@ final class TunnelLayout {
   /// Put the ribs of a slant or bend on the finished lining, after the Engine fills its holes.
   void finishRibs(Form.Sweep sweep, List<SolvedCell> cells, List<Position> clear) {
     if (!rings.isEmpty()) {
-      TunnelRibs.lay(frame, sweep, cells, clear, rim, rings, rib, deep);
+      TunnelRibs.lay(frame, sweep, cells, clear, rim, rings, requireNonNull(rib), deep);
     }
   }
 
@@ -754,7 +758,7 @@ final class TunnelLayout {
       return;
     }
     int reach = Closing.reach(frame.right - frame.left + 1);
-    for (Columns.Span span : courses.get(sill.station())) {
+    for (Columns.Span span : requireNonNull(courses.get(sill.station()))) {
       for (long up = span.bottom(); up <= span.top(); up++) {
         long y = frame.world(up);
         var at = new Position(column.x(), y, column.z());

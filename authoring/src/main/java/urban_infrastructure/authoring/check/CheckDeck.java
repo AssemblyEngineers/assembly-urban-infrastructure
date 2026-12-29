@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.check;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -90,7 +92,7 @@ final class CheckDeck {
     var next = new ArrayDeque<>(List.of(start));
     while (!next.isEmpty()) {
       Position column = next.remove();
-      long top = tops.get(column);
+      long top = requireNonNull(tops.get(column));
       piece.add(at(column, top));
       for (Position side : CheckCells.beside(column)) {
         Long other = tops.get(side);

@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NavigableMap;
@@ -263,7 +265,7 @@ final class DeckReader {
       Position at = entry.getKey();
       int[] found = course.locate(at);
       int station = found == null ? -1 : found[0] - first;
-      if (station < 0 || station > grid.length()) {
+      if (found == null || station < 0 || station > grid.length()) {
         grid.beyond(at);
         continue;
       }
@@ -409,7 +411,7 @@ final class DeckReader {
       String candidate = Turned.written(asTop(grid, cell));
       written.add(states.containsKey(candidate) ? candidate : Turned.written(cell.state()));
     }
-    return states.get(Tally.most(written));
+    return requireNonNull(states.get(Tally.most(written)));
   }
 
   /// The smallest number of stations after which nine in ten cross-sections come again. Only for

@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.CornerRadii;
 import earthworks.authoring.Line;
 import earthworks.authoring.Refusal;
@@ -25,6 +27,7 @@ import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.SteppedHeights;
 import urban_infrastructure.StructureMembers;
 
@@ -314,7 +317,7 @@ public record StructureLine(
   /// time. A radius that helps one corner says nothing about the next, so each is tried on its own.
   /// When every few corners can be laid, the stop is for the whole path.
   private static Refusal unfit(
-      Element structure, List<Position> corners, List<Long> radii, String cause) {
+      Element structure, List<Position> corners, List<Long> radii, @Nullable String cause) {
     var fault = fault(corners, radii, Line::stations);
     if (fault.isEmpty()) {
       return new Refusal(
@@ -482,7 +485,7 @@ public record StructureLine(
       use.accept(new Line(corners, radii));
       return Optional.empty();
     } catch (IllegalArgumentException unfit) {
-      return Optional.of(unfit.getMessage());
+      return Optional.of(requireNonNull(unfit.getMessage()));
     }
   }
 
@@ -862,7 +865,7 @@ public record StructureLine(
         var beside = new Position(column.x() + side.x(), 0, column.z() + side.z());
         Integer other = deck.get(beside);
         if (other != null) {
-          requireStep(column, deck.get(column), beside, other, most, advice);
+          requireStep(column, requireNonNull(deck.get(column)), beside, other, most, advice);
         }
       }
     }
@@ -921,8 +924,8 @@ public record StructureLine(
 
     Position column = earliest.get();
     Position beside = stepBeside(column, tops, most).orElseThrow();
-    Position here = new Position(column.x(), tops.get(column), column.z());
-    Position there = new Position(beside.x(), tops.get(beside), beside.z());
+    Position here = new Position(column.x(), requireNonNull(tops.get(column)), column.z());
+    Position there = new Position(beside.x(), requireNonNull(tops.get(beside)), beside.z());
     throw new Refusal(
             what
                 + source.element().text()
@@ -943,7 +946,7 @@ public record StructureLine(
   /// The first column beside one whose highest cell is two blocks or more above or below its own.
   private static Optional<Position> stepBeside(
       Position column, Map<Position, Long> tops, long most) {
-    long top = tops.get(column);
+    long top = requireNonNull(tops.get(column));
     return SIDES.stream()
         .map(side -> new Position(column.x() + side.x(), 0, column.z() + side.z()))
         .filter(beside -> tops.containsKey(beside) && Math.abs(tops.get(beside) - top) > most)
@@ -1014,11 +1017,11 @@ public record StructureLine(
   /// The stop for a band that cannot be laid. The cause can be anywhere on the line, the stretch or
   /// not, so it names the corners where a few of them alone cannot carry the band, and gives their
   /// reason.
-  private Refusal unfitDeck(long left, long right, String cause) {
+  private Refusal unfitDeck(long left, long right, @Nullable String cause) {
     var fault = fault(corners, radii, few -> few.path().band(left, right));
     String where = "";
     Box box = around(stations.subList(first, last + 1));
-    String reason = cause;
+    @Nullable String reason = cause;
     if (fault.isPresent()) {
       int start = fault.get().first();
       int end = fault.get().last();

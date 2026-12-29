@@ -24,6 +24,7 @@ import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.Lock;
 import urban_infrastructure.LockForms;
 import urban_infrastructure.SolvedCell;
@@ -46,10 +47,10 @@ final class LockStructure extends StructureDesign {
   private final LockDesign design;
 
   /// The laid lock, null before it is laid.
-  private LockPlan plan;
+  private @Nullable LockPlan plan;
 
   /// The cells that the lock keeps empty, null before they are asked for.
-  private List<Position> emptied;
+  private @Nullable List<Position> emptied;
 
   LockStructure(LockDesign design) {
     this.design = design;
@@ -233,7 +234,7 @@ final class LockStructure extends StructureDesign {
   }
 
   @Override
-  CheckMembers members(TypeLayout layout) {
+  CheckMembers members(@Nullable TypeLayout layout) {
     return CheckMembers.of(LockChecked.of(design, laid()));
   }
 

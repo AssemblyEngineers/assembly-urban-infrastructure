@@ -14,6 +14,7 @@ import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.StructureMembers;
 
 /// Reads a type element and checks what the Engine cannot: ranges, which fields belong together and
@@ -44,8 +45,8 @@ final class TypeReader {
 
   /// The same for a type that is no element of the design yet, as a survey proposes one.
   static TypeSpec read(TypeFields type, Name name, StructureType.Kind kind) {
-    TypeSpec.Wall wall = kind == StructureType.Kind.WALL ? wall(type) : null;
-    TypeSpec.Tunnel tunnel = kind == StructureType.Kind.TUNNEL ? tunnel(type) : null;
+    TypeSpec.@Nullable Wall wall = kind == StructureType.Kind.WALL ? wall(type) : null;
+    TypeSpec.@Nullable Tunnel tunnel = kind == StructureType.Kind.TUNNEL ? tunnel(type) : null;
     List<TypeSpec.Support> supports =
         kind == StructureType.Kind.TUNNEL ? List.of() : supports(type, kind);
     List<TypeSpec.Guide> guides = guides(type, kind, supports);
@@ -158,7 +159,7 @@ final class TypeReader {
 
   private static TypeSpec.Support support(TypeFields fields, boolean bridge) {
     long every = fields.integer("every", 0, 1, SPACING);
-    Ratio at = fields.number("at", 0, 1);
+    @Nullable Ratio at = fields.number("at", 0, 1);
     requirePlaces(fields, every, at);
     long least = every == 0 ? 0 : fields.integer("least", (every + 1) / 2, 1, every);
 
@@ -221,7 +222,7 @@ final class TypeReader {
   }
 
   /// Refuses what says where a support stands and does not go together.
-  private static void requirePlaces(TypeFields fields, long every, Ratio at) {
+  private static void requirePlaces(TypeFields fields, long every, @Nullable Ratio at) {
     if ((every == 0) == (at == null)) {
       throw fields.stop("at", "a support has exactly one of every and at");
     }
@@ -380,7 +381,7 @@ final class TypeReader {
 
   private static TypeSpec.Bracing brace(TypeFields fields, boolean bridge) {
     long every = fields.integer("every", 0, 1, SPACING);
-    Ratio at = fields.number("at", 0, 1);
+    @Nullable Ratio at = fields.number("at", 0, 1);
     if (every > 0 && at != null) {
       throw fields.stop("at", "a brace has at most one of every and at");
     }

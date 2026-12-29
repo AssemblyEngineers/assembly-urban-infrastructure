@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -30,6 +32,7 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedInputs;
@@ -147,12 +150,12 @@ public final class SolvedWriter {
       boolean follows =
           to != null && column.z() == to.z() && column.x() == to.x() + 1 && column.y() == to.y();
       if (!follows) {
-        if (from != null) runs.add(new Box(from, to));
+        if (from != null) runs.add(new Box(from, requireNonNull(to)));
         from = column;
       }
       to = column;
     }
-    if (from != null) runs.add(new Box(from, to));
+    if (from != null) runs.add(new Box(from, requireNonNull(to)));
 
     return new SolvedLine(
         line.stations(),
@@ -173,8 +176,8 @@ public final class SolvedWriter {
   public static ByteBuffer write(
       int revision,
       SolvedInputs inputs,
-      ByteBuffer formation,
-      SolvedLine line,
+      @Nullable ByteBuffer formation,
+      @Nullable SolvedLine line,
       List<SolvedCell> cells) {
     for (int i = 0; i < inputs.size(); i++) {
       if (inputs.member(i).equals(StructureMembers.CARRIES.name())) {
@@ -192,8 +195,8 @@ public final class SolvedWriter {
   public static ByteBuffer write(
       int revision,
       SolvedInputs inputs,
-      ByteBuffer formation,
-      SolvedLine line,
+      @Nullable ByteBuffer formation,
+      @Nullable SolvedLine line,
       List<SolvedCell> cells,
       List<Box> carried) {
     return write(revision, inputs, formation, line, cells, carried, SolvedDrawing.NONE);
@@ -219,8 +222,8 @@ public final class SolvedWriter {
   public static ByteBuffer write(
       int revision,
       SolvedInputs inputs,
-      ByteBuffer formation,
-      SolvedLine line,
+      @Nullable ByteBuffer formation,
+      @Nullable SolvedLine line,
       List<SolvedCell> cells,
       List<Box> carried,
       SolvedDrawing drawing) {
@@ -256,7 +259,8 @@ public final class SolvedWriter {
 
   // The tables, filled in the order the file uses what they hold
 
-  private void collect(SolvedLine line, List<SolvedSupport> supports, List<SolvedCell> cells) {
+  private void collect(
+      @Nullable SolvedLine line, List<SolvedSupport> supports, List<SolvedCell> cells) {
     if (line != null) {
       requireWritable(line);
       collect(line.sweep(), line.slots());
@@ -429,7 +433,8 @@ public final class SolvedWriter {
 
   // The file, section by section
 
-  private void header(int revision, SolvedInputs inputs, ByteBuffer formation) throws IOException {
+  private void header(int revision, SolvedInputs inputs, @Nullable ByteBuffer formation)
+      throws IOException {
     data.writeInt(Solved.MAGIC);
     // The tables are collected, so the classes of the parts are known.
     data.writeByte(roles.containsKey(6) ? Solved.VERSION : Solved.WITHOUT_ENVELOPE);
@@ -472,7 +477,7 @@ public final class SolvedWriter {
     for (Part part : parts.keySet()) {
       data.writeByte(code(part));
       token(part.tag());
-      data.writeInt(palette.get(part.content()));
+      data.writeInt(index(palette, part.content()));
     }
   }
 
@@ -509,7 +514,7 @@ public final class SolvedWriter {
         integer(section.across());
         integer(section.up());
         integer(section.toUp());
-        data.writeInt(parts.get(section.part()));
+        data.writeInt(index(parts, section.part()));
         optionalName(section.name());
       }
     }
@@ -519,7 +524,7 @@ public final class SolvedWriter {
     data.writeInt(slots.size());
     for (int i = 0; i < slots.size(); i++) {
       Slot slot = slots.get(i);
-      data.writeInt(names.get(slot.name()));
+      data.writeInt(index(names, slot.name()));
       integer(slot.across());
       integer(slot.up());
       integer(slot.every());
@@ -549,7 +554,7 @@ public final class SolvedWriter {
     data.writeInt(braces.size());
     for (Brace brace : braces) {
       for (Brace.End end : List.of(brace.from(), brace.to())) {
-        data.writeInt(names.get(end.section()));
+        data.writeInt(index(names, end.section()));
         integer(end.across());
         integer(end.up());
       }
@@ -562,9 +567,15 @@ public final class SolvedWriter {
     }
   }
 
+  /// The place of a value in its table. The tables are filled with every value before it is
+  /// written.
+  private static <K> int index(Map<K, Integer> table, K value) {
+    return requireNonNull(table.get(value));
+  }
+
   private void indices(Brace.Parts slopes) throws IOException {
     for (Part part : slopes(slopes)) {
-      data.writeInt(parts.get(part));
+      data.writeInt(index(parts, part));
     }
   }
 
@@ -572,7 +583,7 @@ public final class SolvedWriter {
     data.writeInt(supports.size());
     for (SolvedSupport support : supports) {
       data.writeInt(support.entry());
-      data.writeInt(names.get(new Name(support.part())));
+      data.writeInt(index(names, new Name(support.part())));
       data.writeInt(support.planned());
       data.writeByte(support.side());
       data.writeByte(support.outcome());

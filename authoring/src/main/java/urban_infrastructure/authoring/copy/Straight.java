@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.NavigableSet;
 import java.util.TreeMap;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// The line along x or z through the middle of a layer that can be walked. The layer is cut into
 /// slices across the axis it runs farther along, and the line is the middle of the two edges that
@@ -41,7 +42,7 @@ record Straight(Position from, Position to, boolean eastward, boolean curved) {
 
   /// The line of a layer, or null when the layer leaves it and no stretch along x or z is long
   /// enough.
-  static Straight of(NavigableSet<Position> layer) {
+  static @Nullable Straight of(NavigableSet<Position> layer) {
     boolean eastward = spread(layer, true) >= spread(layer, false);
     var slices = new TreeMap<Long, Edges>();
     for (Position at : layer) {

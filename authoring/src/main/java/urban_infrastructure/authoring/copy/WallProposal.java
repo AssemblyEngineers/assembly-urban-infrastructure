@@ -111,7 +111,7 @@ final class WallProposal {
     WallButtresses.write(profiles, line.thick(), coping, deep, returns, roles, type);
     var path = path(false);
     var result = trial(name, path);
-    if (returns > 0 && type.get("top").equals("crest") && loss(result) > 0) {
+    if (returns > 0 && "crest".equals(type.get("top")) && loss(result) > 0) {
       var crest = new LinkedHashMap<>(type);
       var straight = path(true);
       var alternate = trial(name, straight);

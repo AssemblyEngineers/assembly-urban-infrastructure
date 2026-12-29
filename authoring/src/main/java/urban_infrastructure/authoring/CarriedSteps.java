@@ -19,6 +19,7 @@ import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedSlotPoint;
 import urban_infrastructure.StructureMembers;
@@ -78,7 +79,7 @@ final class CarriedSteps {
   private final Supplier<Set<Position>> clearing;
 
   /// What `clearing` gave, null until it is asked.
-  private Set<Position> cleared;
+  private @Nullable Set<Position> cleared;
 
   /// The height of the highest block of ground that the host's formation asks for in each of its
   /// columns, by the column.

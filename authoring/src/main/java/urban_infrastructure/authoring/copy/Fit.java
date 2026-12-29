@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.NavigableSet;
 import java.util.TreeSet;
 import java.util.function.BiPredicate;
+import org.jspecify.annotations.Nullable;
 import urban_infrastructure.authoring.Places;
 
 /// Reads the places of a brace's lines as a spacing where one lays them all and no line that would
@@ -42,7 +43,7 @@ final class Fit {
     return once;
   }
 
-  private static Bracing.Places spaced(
+  private static Bracing.@Nullable Places spaced(
       NavigableSet<Integer> seen, int[] stretch, int over, BiPredicate<Integer, Integer> hidden) {
     int span = stretch[1] - stretch[0];
     if (seen.size() < 2 || span <= 0) {

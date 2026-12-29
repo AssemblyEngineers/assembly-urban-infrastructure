@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Line;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -172,8 +174,10 @@ record CulvertCourse(
       }
     }
 
+    /// Of a station of the path, which [#requireWater] found in the channel's water. The sides are
+    /// those of the band that the water covers.
     private long side(Position at) {
-      return sides.get(new Position(at.x(), 0, at.z()));
+      return requireNonNull(sides.get(new Position(at.x(), 0, at.z())));
     }
 
     private String name() {

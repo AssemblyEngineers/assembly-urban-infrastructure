@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -211,14 +213,17 @@ final class BridgeProposal {
           if (previous != null && !previous.equals(cell.state())) {
             inconsistent.add(role);
           }
-        } else if (!DeckReader.sectionState(grid, cell, deck.section().get(spot))
-            .equals(deck.section().get(spot))) {
-          inconsistent.add(role);
+        } else {
+          var drawn = requireNonNull(deck.section().get(spot));
+          if (!DeckReader.sectionState(grid, cell, drawn).equals(drawn)) {
+            inconsistent.add(role);
+          }
         }
       }
     }
     steps.forEach((role, state) -> {
-      if (!inconsistent.contains(role) && !roles.all().get(role).equals(Turned.written(state))) {
+      if (!inconsistent.contains(role)
+          && !requireNonNull(roles.all().get(role)).equals(Turned.written(state))) {
         roles.of(role + "_step", state);
       }
     });

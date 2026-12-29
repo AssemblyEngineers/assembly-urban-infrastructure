@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring.check;
 
+import static java.util.Objects.requireNonNull;
 import static urban_infrastructure.authoring.check.CheckCells.air;
 import static urban_infrastructure.authoring.check.CheckCells.holdsWater;
 
@@ -99,7 +100,8 @@ final class CheckWater {
     var next = new ArrayDeque<Position>(open);
     while (!next.isEmpty()) {
       Position at = next.removeFirst();
-      BlockState state = after.get(at);
+      // Every open cell has a state in `after`.
+      BlockState state = requireNonNull(after.get(at));
       if (formed.contains(at) || !forms(cells, after, at, state)) {
         continue;
       }
@@ -126,7 +128,7 @@ final class CheckWater {
   /// The first cell beside or under a source that its water could run into.
   private static Optional<Position> into(
       CheckCells cells, Map<Position, BlockState> after, Position at) {
-    BlockState source = after.get(at);
+    BlockState source = requireNonNull(after.get(at));
     Optional<Position> beside =
         CheckCells.beside(at).stream()
             .filter(next ->
@@ -236,7 +238,8 @@ final class CheckWater {
             : beside.x() < at.x() ? "west" : beside.z() > at.z() ? "south" : "north";
     return !List.of("lower-first", "lower-second", "upper-first", "upper-second").stream()
         .allMatch(quarter ->
-            closes(into, toward, quarter) || closes(from, OPPOSITE.get(toward), quarter));
+            closes(into, toward, quarter)
+                || closes(from, requireNonNull(OPPOSITE.get(toward)), quarter));
   }
 
   /// Whether a block's face on a side closes a quarter of it: the lower or upper half, and in it

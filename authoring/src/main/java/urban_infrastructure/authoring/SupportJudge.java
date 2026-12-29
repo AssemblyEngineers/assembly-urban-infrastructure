@@ -17,6 +17,7 @@ import java.util.stream.LongStream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// Judges one support of a row at one first station: what it would stand on, what it would stand in
 /// and whether its cap is held. It lays the legs, footings and cap as `TypeLayout` does.
@@ -559,10 +560,10 @@ final class SupportJudge {
     final Set<Position> cap = new TreeSet<>();
     private final Set<Position> footprint = new HashSet<>();
     long low;
-    private String bar;
+    private @Nullable String bar;
     private Optional<Position> obstruction = Optional.empty();
     private Optional<Name> crossed = Optional.empty();
-    private String fault;
+    private @Nullable String fault;
     private Optional<Name> faulted = Optional.empty();
 
     Trial(Supports.Row row, int from) {
@@ -647,7 +648,7 @@ final class SupportJudge {
     Verdict verdict(List<OptionalLong> footings) {
       // The survey can also see the lining as a built block. That bar must not let a pier
       // disappear when the tunnel leaves it no place.
-      if ("built".equals(fault)) {
+      if (fault != null && fault.equals("built")) {
         return new Barred(fault, faulted, false, box(), Optional.empty());
       }
       if (bar != null) {
