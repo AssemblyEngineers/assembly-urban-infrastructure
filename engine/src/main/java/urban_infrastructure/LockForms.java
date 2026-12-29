@@ -9,6 +9,7 @@ import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
+import org.jspecify.annotations.Nullable;
 
 /// The forms of a lock: every block is a cell of its own, and each gate slot is a sweep without a
 /// block that runs from one place of the slot to the next.
@@ -27,7 +28,7 @@ public final class LockForms {
   /// @param line the line of the solved file, with the gates' slots and their places, or null for a
   ///   lock that is taken out
   /// @param cells the cells that the lock sets and clears
-  public static List<Form> forms(SolvedLine line, List<SolvedCell> cells) {
+  public static List<Form> forms(@Nullable SolvedLine line, List<SolvedCell> cells) {
     List<Form> forms = new ArrayList<Form>();
     StructureForms.add(forms, cells);
     if (line == null) {

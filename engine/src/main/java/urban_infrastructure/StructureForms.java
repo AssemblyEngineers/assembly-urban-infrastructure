@@ -121,7 +121,9 @@ public final class StructureForms {
     Map.Entry<Position, Part>[] entries = new Map.Entry[cells.size()];
     for (int i = 0; i < entries.length; i++) {
       SolvedCell cell = cells.get(i);
-      entries[i] = Map.entry(cell.at(), cell.part());
+      Part part = cell.part();
+      if (part == null) throw new IllegalStateException("a cell with no part has no block to lay");
+      entries[i] = Map.entry(cell.at(), part);
     }
     return new Form.Cells(Map.ofEntries(entries));
   }

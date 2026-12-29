@@ -23,6 +23,7 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
+import org.jspecify.annotations.Nullable;
 
 /// Reads a structure's solved file, the AEUI format that `docs/formats.md` in the repository
 /// describes. The authoring part's `SolvedWriter` writes it.
@@ -118,13 +119,13 @@ public final class Solved {
   private final List<Box> carried = new ArrayList<Box>();
   private int version;
   private int revision;
-  private SolvedLine line;
+  private @Nullable SolvedLine line;
 
   // Of the line being read: the structure's first and last station, and which names its sections
   // have.
   private int first;
   private int last;
-  private boolean[] built;
+  private boolean[] built = new boolean[0];
 
   private Solved(Wire wire) {
     this.wire = wire;
@@ -147,7 +148,7 @@ public final class Solved {
   /// @throws IllegalStateException when two roles have one spatial class, or one has a class that
   ///   no part of a structure has, which is a mistake in the component
   public static Solved read(
-      ByteBuffer bytes, List<Role> roles, SolvedInputs inputs, ByteBuffer formation)
+      ByteBuffer bytes, List<Role> roles, SolvedInputs inputs, @Nullable ByteBuffer formation)
       throws LoweringRefusal {
     var solved = new Solved(new Wire(bytes, MAX_BYTES));
     solved.place(roles);
@@ -222,7 +223,7 @@ public final class Solved {
   }
 
   /// @return the line and what is laid along it, or null for a structure without one
-  public SolvedLine line() {
+  public @Nullable SolvedLine line() {
     return line;
   }
 
@@ -271,7 +272,8 @@ public final class Solved {
     return version;
   }
 
-  private void readHeader(SolvedInputs inputs, ByteBuffer formation) throws LoweringRefusal {
+  private void readHeader(SolvedInputs inputs, @Nullable ByteBuffer formation)
+      throws LoweringRefusal {
     if (wire.word("magic") != MAGIC) throw Wire.stale();
     version = version(wire);
     revision = wire.word("solver revision", 1, Wire.MAX_WORD);
@@ -325,7 +327,7 @@ public final class Solved {
     return fresh;
   }
 
-  private boolean readFormation(ByteBuffer formation) throws LoweringRefusal {
+  private boolean readFormation(@Nullable ByteBuffer formation) throws LoweringRefusal {
     if (wire.choice("formation flag", 1) == 0) return formation == null;
 
     int length = wire.word("formation length", 0, Wire.MAX_WORD);

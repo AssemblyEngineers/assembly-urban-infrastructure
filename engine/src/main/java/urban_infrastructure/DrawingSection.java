@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.jspecify.annotations.Nullable;
 
 /// Checks the drawing section of a solved file, which Studio draws from and nothing is built from.
 /// The lowerer refuses one whose length or form is wrong, as it does any other part of the file, so
@@ -36,7 +37,7 @@ final class DrawingSection {
   /// Reads the section and the length that follows it, which is the end of the file.
   ///
   /// @param line the structure's line, or null when it has none
-  static void check(Wire wire, SolvedLine line) throws LoweringRefusal {
+  static void check(Wire wire, @Nullable SolvedLine line) throws LoweringRefusal {
     int length = wire.last("length of the drawing section");
     int room = wire.left() - WORD_BYTES;
     if (length != room) {
@@ -50,7 +51,7 @@ final class DrawingSection {
     wire.word("length of the drawing section");
   }
 
-  private void read(SolvedLine line) throws LoweringRefusal {
+  private void read(@Nullable SolvedLine line) throws LoweringRefusal {
     readStrings();
     int stations = readStations(line);
     int entries = readTracks(stations);
@@ -74,7 +75,7 @@ final class DrawingSection {
   }
 
   /// The stations are those of the structure's line, all of them or, without a line, none.
-  private int readStations(SolvedLine line) throws LoweringRefusal {
+  private int readStations(@Nullable SolvedLine line) throws LoweringRefusal {
     first = wire.word("first station of the drawing", 0, Solved.MAX_STATIONS - 1);
     int count = wire.count("stations of the drawing", STATION_BYTES, Solved.MAX_STATIONS);
     boolean matches =

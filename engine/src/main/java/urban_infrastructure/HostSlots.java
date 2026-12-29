@@ -9,6 +9,7 @@ import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// What an element reads of its host's solved file to stand something at the places of a slot or
 /// beside the host's lanes: the line, the slots with their places, the lanes and the cells of the
@@ -28,7 +29,7 @@ import org.assemblyengine.extension.api.space.Position;
 ///
 /// The parts of the file get this extension's role of their class.
 public final class HostSlots {
-  private final SolvedLine line;
+  private final @Nullable SolvedLine line;
   private final List<SolvedCell> cells;
   private final List<Box> carried;
   private final List<Position> waterway;
@@ -82,7 +83,7 @@ public final class HostSlots {
 
   /// @return the host's line and what is laid along it, or null for a host without one, which has
   ///   no slot
-  public SolvedLine line() {
+  public @Nullable SolvedLine line() {
     return line;
   }
 
@@ -98,6 +99,7 @@ public final class HostSlots {
   /// @param slot the place of a slot in [#slots]
   /// @return the places of the slot, along the line
   public List<SolvedSlotPoint> points(int slot) {
+    if (line == null) throw new IllegalStateException("a host without a line has no slot");
     return line.points(slot);
   }
 

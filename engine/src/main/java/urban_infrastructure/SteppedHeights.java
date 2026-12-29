@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.TreeMap;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// The heights of a line's stations where its deck has to climb in small steps. A road places its
 /// steps with it, and a structure that carries the road reads the road's line with the same call,
@@ -83,7 +84,7 @@ public final class SteppedHeights {
     }
 
     /// The station of the column at x and z, or null.
-    private Long get(long x, long z) {
+    private @Nullable Long get(long x, long z) {
       TreeMap<Long, Long> along = stations.get(x);
       return along == null ? null : along.get(z);
     }
@@ -130,7 +131,7 @@ public final class SteppedHeights {
   /// @param decks the decks that have to keep the largest step, each by its own columns
   /// @param step the most by which two columns that share a side may differ, 1 or more
   /// @return the heights, or null when no heights keep the largest step
-  public static long[] place(
+  public static long @Nullable [] place(
       List<Position> walk, List<Position> corners, int[] at, List<Deck> decks, long step) {
     // Stations side by side are at most one step apart, so no steeper run can be stepped. This also
     // bounds every number below by the length of the line.
@@ -174,7 +175,7 @@ public final class SteppedHeights {
   /// The heights that hold each pair of stations to the largest step, or null when none do. Where
   /// the line only climbs, or only falls, its level legs are held not to turn back if heights allow
   /// that as well.
-  private static long[] placed(
+  private static long @Nullable [] placed(
       List<Position> corners, int[] at, Exact grade, long[] drawn, List<int[]> pairs, long step) {
     if (keeps(drawn, pairs, step)) {
       return drawn;
@@ -189,7 +190,8 @@ public final class SteppedHeights {
   }
 
   /// The heights closest to the grade that keep every limit and both ends, or null when none do.
-  private static long[] closest(List<Position> corners, int[] at, Exact grade, List<Limit> limits) {
+  private static long @Nullable [] closest(
+      List<Position> corners, int[] at, Exact grade, List<Limit> limits) {
     int stations = grade.over.length;
     long base = corners.get(0).y();
     long end = corners.get(at.length - 1).y() - base;
