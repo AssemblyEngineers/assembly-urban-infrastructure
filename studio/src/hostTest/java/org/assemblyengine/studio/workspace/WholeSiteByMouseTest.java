@@ -65,7 +65,8 @@ class WholeSiteByMouseTest {
     placeCarrier(window, mouse, "bridge", 73, 102);
     mouse.press("view.inspector");
     mouse.addSetting("type");
-    mouse.awaitSettled();
+    window.awaitDesign(DESIGN, "type = ");
+    mouse.awaitReread();
     mouse.press(mouse.labeled("std_truss"));
     window.awaitDesign(DESIGN, "type = std_truss");
     mouse.press("view.site");
@@ -107,13 +108,18 @@ class WholeSiteByMouseTest {
     mouse.block(200, 4, 60);
     mouse.press("tools.commit");
     window.awaitDesign(DESIGN, "earthwork earthwork_1");
+    // A water body joins the fits of the selected earthwork only once Earthworks has read it, and
+    // one drawn before then is left out without a word. Solve is offered from that moment.
+    window.await(
+        () -> window.reason("extension.earthworks.action.solve") == null,
+        "Earthworks to read the new earthwork");
     mouse.opening("extension.earthworks.action.water");
     mouse.block(189, 4, 40);
     mouse.block(197, 4, 40);
     mouse.block(197, 4, 52);
     mouse.block(189, 4, 52);
     mouse.press("tools.commit");
-    window.awaitDesign(DESIGN, "water_body water_1");
+    window.awaitDesign(DESIGN, "water_body water_1", "fits = [water_1]");
   }
 
   private static void solveAndAccept(HostWindow window, MouseSite mouse) throws Exception {

@@ -22,6 +22,7 @@ import org.assemblyengine.studio.actions.MenuBars;
 import org.assemblyengine.studio.actions.PaletteChoice;
 import org.assemblyengine.studio.schematic.SchematicView;
 import org.assemblyengine.studio.ui.Buttons;
+import org.assemblyengine.studio.workspace.inspector.ElementInspector;
 import org.assemblyengine.studio.workspace.plan.PlanCapture;
 import org.assemblyengine.studio.workspace.plan.PlanForm;
 
@@ -50,7 +51,7 @@ final class MouseSite {
 
   private AbstractButton button(String what, Predicate<AbstractButton> wanted) throws Exception {
     Predicate<AbstractButton> ready =
-        found -> wanted.test(found) && found.isEnabled() && found.getWidth() > 0;
+        found -> wanted.test(found) && Buttons.acts(found) && found.getWidth() > 0;
     window.await(() -> !buttons(ready).isEmpty(), what);
     return edt(() -> buttons(ready).getFirst());
   }
@@ -278,12 +279,43 @@ final class MouseSite {
     pointer.release(list, cell.x + 20, cell.y + cell.height / 2);
   }
 
-  /// Gives the Inspector time to read the design again after it adds a setting. A choice pressed
+  /// Waits until the Inspector has read the design again after it added a setting. A choice pressed
   /// before then is refused with "Type wasn’t updated because the design changed", and stays
   /// highlighted although the design keeps the old value. Nothing that the window offers says when
-  /// that reading has ended, so this waits a fixed time.
-  void awaitSettled() throws Exception {
-    Thread.sleep(2_000);
+  /// that reading has ended, so this asks the Inspector itself.
+  void awaitReread() throws Exception {
+    window.await(this::inspectorIsCurrent, "the Inspector to read the design again");
+  }
+
+  private boolean inspectorIsCurrent() {
+    try {
+      var inspector =
+          all(window.view, ElementInspector.class, found -> found.getWidth() > 0).getFirst();
+      var publication = call(field(inspector, "formState"), "publication");
+      return publication != null
+          && (boolean) call(inspector, "editable", call(publication, "source"))
+          && !(boolean) call(field(inspector, "lsp"), "checkingDesign");
+    } catch (ReflectiveOperationException failure) {
+      throw new AssertionError(failure);
+    }
+  }
+
+  private static Object field(Object owner, String name) throws ReflectiveOperationException {
+    var field = owner.getClass().getDeclaredField(name);
+    field.setAccessible(true);
+    return field.get(owner);
+  }
+
+  /// Calls the method of this name that takes as many arguments, however it is declared.
+  private static Object call(Object owner, String name, Object... arguments)
+      throws ReflectiveOperationException {
+    for (var method : owner.getClass().getDeclaredMethods()) {
+      if (method.getName().equals(name) && method.getParameterCount() == arguments.length) {
+        method.setAccessible(true);
+        return method.invoke(owner, arguments);
+      }
+    }
+    throw new NoSuchMethodException(owner.getClass() + "." + name);
   }
 
   private List<JList<?>> lists() {
