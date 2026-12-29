@@ -15,27 +15,74 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "demo"))
 
 import everything  # noqa: E402
 import gate  # noqa: E402
+from gate_capture import Capture  # noqa: E402
 import gate_rules  # noqa: E402
 import gate_sandbox  # noqa: E402
 import land  # noqa: E402
+from proof.catalog import CASES  # noqa: E402
 import recorder  # noqa: E402
 import tour  # noqa: E402
 
+SELECTOR = re.compile(
+    r"@a\[x=(-?\d+),y=(-?\d+),z=(-?\d+),dx=(\d+),dy=(\d+),dz=(\d+)\] demo_stop (\d+)$"
+)
+# Half the width of a standing player, and the height.
+HALF_WIDTH, TALL = 0.3, 1.8
+
+
+def stops_at(commands, x, y, z):
+    """The stops whose selector in the `where` function takes a player with the feet at x, y, z. A
+    box from a selector ends one block past its last one, and takes whoever reaches into it."""
+    body = ((x - HALF_WIDTH, x + HALF_WIDTH), (y, y + TALL), (z - HALF_WIDTH, z + HALF_WIDTH))
+    found = set()
+    for command in commands:
+        match = SELECTOR.search(command)
+        if match:
+            *box, number = map(int, match.groups())
+            ends = zip(box[:3], box[3:], body, strict=True)
+            if all(low < first + size + 1 and first < high for first, size, (low, high) in ends):
+                found.add(number)
+    return found
+
 
 class TourTest(unittest.TestCase):
-    def test_every_view_stands_in_the_plot_whose_name_the_bar_shows(self):
+    def test_every_view_stands_in_a_plot_whose_name_the_bar_shows(self):
         for stop in tour.STOPS:
-            x1, x2, z1, z2 = stop.plot
             for view in stop.views:
-                x, _, z = view.at
-                self.assertTrue(x1 <= x <= x2 and z1 <= z <= z2, (stop.title, view.label))
+                x, y, z = view.at
+                holding = [
+                    (x1, x2, z1, z2)
+                    for (x1, x2, z1, z2), (y1, y2) in stop.parts()
+                    if x1 <= x <= x2 and y1 <= y <= y2 and z1 <= z <= z2
+                ]
+                self.assertTrue(holding, (stop.title, view.label))
 
-    def test_no_two_plots_share_a_column(self):
+    def test_no_player_can_stand_in_the_plots_of_two_stops(self):
+        # Plots over one another have to leave more than a player's height between them.
         for one, other in combinations(tour.STOPS, 2):
-            ax1, ax2, az1, az2 = one.plot
-            bx1, bx2, bz1, bz2 = other.plot
-            apart = ax2 < bx1 or bx2 < ax1 or az2 < bz1 or bz2 < az1
-            self.assertTrue(apart, (one.title, other.title))
+            for (ax1, ax2, az1, az2), (ay1, ay2) in one.parts():
+                for (bx1, bx2, bz1, bz2), (by1, by2) in other.parts():
+                    beside = ax2 < bx1 or bx2 < ax1 or az2 < bz1 or bz2 < az1
+                    over = max(by1 - ay2, ay1 - by2) > TALL + 1
+                    self.assertTrue(beside or over, (one.title, other.title))
+
+    def test_the_bar_names_the_right_stop_over_and_under_another(self):
+        where = tour.functions("abc1234")["where"]
+        for stop, at in (
+            (14, (80.5, 8, 512.5)),  # on the road
+            (15, (120.5, 8, 512.5)),  # on the bridge
+            (15, (120.5, -4, 500.5)),  # in the valley
+            (15, (135.5, 7, 500.5)),  # on the last slope of the valley
+            (15, (145.5, 8, 512.5)),  # on the road over the sewer
+            (15, (141.5, 8, 494.5)),  # on the ground at the north shaft
+            (15, (141.5, 7.1875, 494.5)),  # on its closed hatch
+            (15, (153.5, 8, 512.5)),  # in the mouth of the tunnel
+            (19, (180.5, 8, 512.5)),  # in the tunnel
+            (18, (141.5, 5, 494.5)),  # on the ladder of the north shaft
+            (18, (141.5, 8, 530.5)),  # at the south shaft
+            *((18, (142.5, -4, z + 0.5)) for z in range(494, 531)),  # in the sewer
+        ):
+            self.assertEqual(stops_at(where, *at), {stop}, at)
 
     def test_a_view_looks_from_the_eyes_at_its_point(self):
         eyes = tour.EYES
@@ -172,6 +219,43 @@ earthwork grade {
             with mock.patch.object(everything, "DEMO", Path(folder)):
                 with self.assertRaisesRegex(ValueError, "both declare"):
                     everything.write(Path(folder) / "moved")
+
+    def test_the_world_holds_the_proofs_ground_moved(self):
+        dx, dy, dz = everything.MOVE
+        columns = {"valley": (75, 5), "ridge": (124, 10), "stream": (23, 5), "flat": (10, 60)}
+        proof = Capture(CASES[everything.CASE].world())
+        world = land.world()
+        wanted = {((x + dx) // 16, (z + dz) // 16) for x, z in columns.values()}
+        there = [chunk for chunk in world["chunks"] if tuple(chunk["chunk"]) in wanted]
+        demo = Capture({**world, "chunks": there})
+
+        def top(capture, x, z):
+            for y in range(319, -65, -1):
+                content = capture.state((x, y, z))
+                if content["block"] != "minecraft:air":
+                    return y, content["block"]
+            return None
+
+        for name, (x, z) in columns.items():
+            with self.subTest(name):
+                y, block = top(proof, x, z)
+                self.assertEqual(top(demo, x + dx, z + dz), (y + dy, block))
+
+    def test_a_site_that_the_demos_definition_does_not_cover_stops_the_build(self):
+        definition = (everything.DEMO / "designs/site.ae").read_text(encoding="utf-8")
+        for old, new, wanted in (
+            (r"max = \[.*?\]", "max = [271, 95, 463]", "does not fit"),
+            (r', "roadfixture"', "", "does not use"),
+        ):
+            with self.subTest(wanted), tempfile.TemporaryDirectory() as folder:
+                designs = Path(folder) / "designs"
+                designs.mkdir()
+                changed, count = re.subn(old, new, definition)
+                self.assertEqual(count, 1)
+                (designs / "site.ae").write_text(changed, encoding="utf-8")
+                with mock.patch.object(everything, "DEMO", Path(folder)):
+                    with self.assertRaisesRegex(ValueError, wanted):
+                        everything.write(Path(folder) / "moved")
 
     def test_its_ground_lies_past_the_first_thirteen_stops_and_inside_the_world(self):
         columns = set()

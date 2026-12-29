@@ -27,8 +27,10 @@ class View:
 
 @dataclass(frozen=True)
 class Stop:
-    """One plot. `plot` is its first and last x and z, and holds every view. Going to a view of a
-    `night` stop sets the time to midnight, and going to any other view sets it to noon."""
+    """One stop. Its plot is `plot`, the first and last x and z, at `heights`, the first and last y.
+    `more` holds further plots of the stop, each with its heights. The bar names the stop in all of
+    them, and they hold every view. Going to a view of a `night` stop sets the time to midnight, and
+    going to any other view sets it to noon."""
 
     title: str
     kit: str
@@ -37,7 +39,16 @@ class Stop:
     question: str
     views: tuple
     night: bool = False
+    heights: tuple = (BOTTOM, TOP)
+    more: tuple = ()
 
+    def parts(self):
+        return ((self.plot, self.heights), *self.more)
+
+
+# Where one stop lies over another, on the ground of the combined site, whose top block is at y 7. A
+# player is nearly two blocks tall, so the two blocks between these keep anyone from being in both.
+UNDER_GROUND, OVER_GROUND = (BOTTOM, 5), (8, TOP)
 
 STOPS = (
     Stop(
@@ -202,13 +213,15 @@ STOPS = (
         "Bridge into the tunnel",
         "every kind",
         "ASS-572",
-        (104, 155, 480, 519),
+        (104, 135, 480, 519),
         "Can you walk over the truss bridge into the tunnel with no step or gap on the way?",
         (
             View("from the valley", (106, 17, 488), (124, 8, 512)),
             View("on the bridge", (108, 8, 512), (152, 11, 512), True),
             View("in the mouth", (153, 8, 512), (180, 10, 512), True),
         ),
+        # East of the valley the sewer runs under the road.
+        more=(((136, 155, 480, 519), OVER_GROUND),),
     ),
     Stop(
         "Canal, lock and weir",
@@ -244,6 +257,7 @@ STOPS = (
             View("inside", (142, -4, 527), (142, -3, 500), True),
             View("a shaft from above", (143, 10, 532), (141, 7, 530)),
         ),
+        more=(((136, 155, 480, 519), UNDER_GROUND),),
     ),
     Stop(
         "Lamps and tunnel at night",
@@ -416,12 +430,10 @@ def functions(version, seen=()):
             f"bossbar set {bar} color yellow",
             f"bossbar set {bar} max 1",
         ]
-        x1, x2, z1, z2 = stop.plot
-        inside = f"x={x1},y={BOTTOM},z={z1},dx={x2 - x1},dy={TOP - BOTTOM},dz={z2 - z1}"
-        made["where"] += [
-            f"scoreboard players set @a[{inside}] demo_stop {number}",
-            f"bossbar set {bar} players @a[scores={{demo_stop={number}}}]",
-        ]
+        for (x1, x2, z1, z2), (y1, y2) in stop.parts():
+            inside = f"x={x1},y={y1},z={z1},dx={x2 - x1},dy={y2 - y1},dz={z2 - z1}"
+            made["where"].append(f"scoreboard players set @a[{inside}] demo_stop {number}")
+        made["where"].append(f"bossbar set {bar} players @a[scores={{demo_stop={number}}}]")
         made[f"stop{number}"] = stop_menu(number, stop)
         for place, view in enumerate(stop.views, 1):
             value = view_number(number, place)
