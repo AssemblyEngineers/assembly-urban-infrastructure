@@ -1787,12 +1787,15 @@ structure finds the other from the road that both carry. One that is
   columns, and `std_arch` now and then. The message names the structure that the bridge meets and
   the stations. Meet on a straight piece along x or z, or take another type.
 * Now and then a check of the finished structure stops the solve at such a joint instead: the
-  supports of a `std_arch`, or the portal walls of a tunnel beside `std_bents`.
+  supports of a `std_arch`, or the portal walls of a tunnel beside `std_bents` or just past a tight
+  bend.
 * A `std_arch` bridge that solves there can still show gaps under its deck near the joint, where a
   post or a part of an abutment had an end in the other's columns.
 * Only the columns within 32 blocks of the joint are shared out. A [lock](#locks) takes no part.
-* A structure of only two stations between two others can stop the solve with `AE3004`, since the
-  outer two are not compared. Give the middle one at least three stations.
+* A short structure between two others on a slant or a curve can leave the outer two claiming the
+  same cells, since those two are not compared. The solve finishes, and the plan stops with
+  `AE3004` for both. Two covered tunnels with a bridge or a wall of two to four stations between
+  them do this most. Give the middle one five stations or more.
 * A structure cannot take over blocks that another has built. A structure added beside one that
   stands already on a slant or a curve, or a joint moved between two that stand, can stop the solve
   on those blocks, which it takes for somebody's own. [Take the built structures
@@ -3203,8 +3206,13 @@ the row just over its first sources, across the width of the passage. The weir c
 water there and remembers what stood there before. The earthwork can then put its bed or bank back.
 A source or a block put in the waterway still stops the solve.
 
-* Between two channels, a narrower or wider weir, a longer floor, and an upper or lower level one
-  block down apply as before.
+* Between two channels, a narrower or wider weir, a longer floor, and an upper level one block down
+  apply as before. So does a lower level one block down where the lower channel begins right under
+  the fall.
+* Where a floor leads to a dug lower channel, a lower `level` of that channel stops the weir's solve
+  with `water_as_stated` at the channel's old first sources, whether water has run or not.
+  [Take the weir out](#taking-a-structure-out) and lower the channel in the same plan, solve and
+  apply until a plan writes nothing, then take `remove` out again.
 * A weir can move sideways between two dug channels, and a spillway can move along its dam.
 * If a weir or an open lock moves downstream with the upper channel after water has run, the first
   plan can leave ground across the channel where the crest stood. Apply, solve again and apply the
