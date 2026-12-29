@@ -81,7 +81,7 @@ def build(built):
     return summaries, set(changes)
 
 
-def round_trip(built, declare, turns=False, water=None):
+def round_trip(built, declare, turns=False, water=None, bank=()):
     """Leave a mixture of unchanged and turned cells, then check the same ground both ways. Where
     `water` is a box, every plan is applied against the scripted mod, the water then runs in the
     box and stands there for the next step."""
@@ -125,6 +125,13 @@ def round_trip(built, declare, turns=False, water=None):
             assert not soil, (step, list(soil.items())[:8])
 
         _, again = plan(built)
+        if step == "out" and bank and again:
+            # The weir clears running water first. The earthwork can then line the bank.
+            lining = {at: (now[at], block_state("minecraft:clay")) for at in bank}
+            assert again == lining, again
+            assert built.deliver() == lining
+            run_water(built, water)
+            _, again = plan(built)
         assert not again, (step, sorted(again.items())[:8])
         if step == "first":
             first = now
@@ -285,7 +292,8 @@ def a_weir_over_mixed_soil(runtime, target):
                     text.replace("replant = none", "replant = none\n  shoreline = change")
                 )
 
-        round_trip(built, declare, water=box)
+        bank = {(25, -5, z) for z in range(15, 18)}
+        round_trip(built, declare, water=box, bank=bank)
 
 
 def a_conduit_under_mixed_soil(runtime, target):
