@@ -1442,6 +1442,32 @@ def a_weir_with_a_floor_over_a_lowered_channel(runtime, target):
 """
     head = channel("head", [(27, 66), (27, 84)], 3, 3, 7)
 
+    def switch_body():
+        """The earthwork can still fit the first canal even when the weir names a second one."""
+        with private_site(target) as site:
+            case = Wet(runtime / "ae", site, capture, box)
+            built = Standing(case, "grade", area, ("spill",))
+            points = [(27, 90), (27, 104)]
+            tail = channel("tail", points, -1, 3, 7)
+            other = channel("other", points, -2, 3, 7)
+            case.write("weir.ae", weir, ("spill",))
+            case.write("grade.ae", head + tail + earthwork, ("grade",), "solved")
+            built.settle()
+
+            case.write("weir.ae", weir.replace("lower = tail", "lower = other"), ("spill",))
+            case.write("grade.ae", head + tail + other + earthwork, ("grade",), "solved")
+            event = run(case.ae, site, "solve", "--stale", *case.inputs, expect=1)[-1]
+            stop = event["result"]["report"]["stops"][0]
+            assert stop["box"] == {"min": [25, -1, 90], "max": [25, -1, 90]}, stop
+            assert stop["subject"] == {"element": "tail", "member": "points"}, stop
+
+            changed = earthwork.replace("head, tail", "head, other")
+            case.write("grade.ae", head + tail + other + changed, ("grade",), "solved")
+            built.settle()
+            now = built.now()
+            assert all(now[x, -1, 90] == AIR and now[x, -2, 90] == SOURCE for x in range(25, 30))
+            return now
+
     def build(levels, wet, receipts=True):
         with private_site(target) as site:
             case = Wet(runtime / "ae", site, capture, box)
@@ -1479,6 +1505,7 @@ def a_weir_with_a_floor_over_a_lowered_channel(runtime, target):
             return now
 
     build((-1, -2), False, receipts=False)
+    assert_world(switch_body(), build((-2,), False))
     for wet in (False, True):
         for lower in (-2, -3):
             fresh = build((lower,), wet)
