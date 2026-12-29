@@ -120,6 +120,7 @@ public final class Solved {
   private int version;
   private int revision;
   private @Nullable SolvedLine line;
+  private boolean sweptEnvelope;
 
   // Of the line being read: the structure's first and last station, and which names its sections
   // have.
@@ -786,8 +787,16 @@ public final class Solved {
     return wire.word(what, -MAX_OFFSET, MAX_OFFSET);
   }
 
+  /// Whether a section, brace or joint uses the envelope class.
+  boolean sweptEnvelope() {
+    return sweptEnvelope;
+  }
+
+  /// Only the sweep reads parts here. The cells beside it read the table directly.
   private Part part(String what) throws LoweringRefusal {
-    return parts.get(parts.index(what));
+    Part part = parts.get(parts.index(what));
+    if (part.role().spatialClass() == SpatialClass.ENVELOPE) sweptEnvelope = true;
+    return part;
   }
 
   /// Reads the name of a section, which one of the keys has.

@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.SpatialClass;
-import org.assemblyengine.extension.api.lowering.Brace;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Slot;
@@ -80,33 +79,8 @@ public final class HostSlots {
     // The reader needs a role even for the open water that HostSlots leaves out of the forms.
     if (!envelope) roles.add(StructureRoles.WATERWAY);
     Solved solved = Solved.open(file, roles);
-    SolvedLine line = solved.line();
-    if (!envelope && line != null) checkSweep(line.sweep());
+    if (!envelope && solved.sweptEnvelope()) throw Solved.missingRole(SpatialClass.ENVELOPE);
     return new HostSlots(solved);
-  }
-
-  /// The stand-in for open water must never reach the caller in the line or its forms.
-  private static void checkSweep(Form.Sweep sweep) throws LoweringRefusal {
-    for (var key : sweep.keys()) {
-      for (var section : key.sections()) {
-        if (section.part().role().spatialClass() == SpatialClass.ENVELOPE) {
-          throw Solved.missingRole(SpatialClass.ENVELOPE);
-        }
-      }
-    }
-    for (Brace brace : sweep.braces()) {
-      checkBrace(brace.parts());
-      if (brace.joints().isPresent()) checkBrace(brace.joints().get());
-    }
-  }
-
-  private static void checkBrace(Brace.Parts parts) throws LoweringRefusal {
-    if (parts.flat().role().spatialClass() == SpatialClass.ENVELOPE
-        || parts.gentle().role().spatialClass() == SpatialClass.ENVELOPE
-        || parts.diagonal().role().spatialClass() == SpatialClass.ENVELOPE
-        || parts.steep().role().spatialClass() == SpatialClass.ENVELOPE) {
-      throw Solved.missingRole(SpatialClass.ENVELOPE);
-    }
   }
 
   /// The open waterway in the saved file, including the cells the plan found empty.
