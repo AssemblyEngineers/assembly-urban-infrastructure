@@ -647,6 +647,11 @@ def start_sandbox(sandbox, case, runtime, mod, result):
     """Create the sandbox with the case's world in it, start it and set its rules."""
     world = case.world()
     require_margin(world, case.box)
+    return start_world(sandbox, world, runtime, mod, result)
+
+
+def start_world(sandbox, world, runtime, mod, result):
+    """The same for a world that no case states."""
     sandbox.create(mod, runtime)
     sandbox.write_world(world_archive(world))
     sandbox.start()

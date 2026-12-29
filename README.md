@@ -4612,6 +4612,19 @@ hangers and beams of each, and that both sides are alike. `climbing-curve`, `mov
 line. The cases from `hollow-wall` to `wall-types` are the gate of the walls, and `planTest`
 measures what each builds.
 
+`studio` is no case. It has Studio drive the gate with the pointer alone, and needs the built
+checkout that [testing the Studio module](#testing-the-studio-module) needs:
+
+```sh
+python3 -E -B tests/gate.py studio --studio-checkout ../assembly-studio
+```
+
+The sandbox starts on the ground of `everything-together` with its road alone. `WholeSiteApplyTest`
+places, solves and plans the whole site there, applies it and rolls it back, and the harness
+compares the world from outside: after the apply it holds the planned cells and no other change,
+and after the rollback it is as at the start. Studio's log is `studio.log` in the run's directory.
+`studioHostTest` skips the test, since it has no sandbox.
+
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
 ticks run with no player online, so run it after changing the harness. Its rollback is refused
 because water then stands in the cell the plan cleared, which the rollback expects to hold air.

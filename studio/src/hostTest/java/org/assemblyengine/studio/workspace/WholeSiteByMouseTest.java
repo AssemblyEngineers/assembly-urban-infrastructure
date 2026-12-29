@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 import javax.swing.JLabel;
 import org.assemblyengine.studio.artifacts.PlanCells;
 import org.assemblyengine.studio.artifacts.PlanInspection;
@@ -23,41 +24,50 @@ class WholeSiteByMouseTest {
   /// The design the tools write into.
   private static final String DESIGN = "copied.ae";
 
+  /// Each structure of the site, placed with its tool in this order. The elements that the review
+  /// and the plan have to hold are read from here, so a further structure is one entry. A weir is
+  /// left out while the pinned Studio cannot read a plan with running water.
+  private static final List<Placement> PLACEMENTS =
+      List.of(
+          new Placement("bridge_1", WholeSiteByMouseTest::placeBridge),
+          new Placement("tunnel_1", WholeSiteByMouseTest::placeTunnel),
+          new Placement("wall_1", drawn("wall", new long[][] {{36, 26}, {64, 26}})),
+          // Lamps that pick the bridge name a parapet slot, which a bridge under this road lacks,
+          // and the solve stops. They run along a path of their own instead.
+          new Placement("fixtures_1", drawn("fixtures", new long[][] {{40, 38}, {60, 38}})),
+          new Placement("culvert_1", drawn("culvert", new long[][] {{23, 26}, {23, 38}})),
+          new Placement("earthwork_1", WholeSiteByMouseTest::placeEarthwork));
+
   private static final List<String> STRUCTURES =
-      List.of("bridge_1", "culvert_1", "earthwork_1", "fixtures_1", "tunnel_1", "wall_1");
+      PLACEMENTS.stream().map(Placement::element).toList();
 
   /// What the solve reviews: the structures and the road's two elements.
   private static final List<String> SOLVED =
-      List.of(
-          "approach",
-          "bridge_1",
-          "culvert_1",
-          "earthwork_1",
-          "fixtures_1",
-          "street",
-          "tunnel_1",
-          "wall_1");
+      Stream.concat(STRUCTURES.stream(), Stream.of("approach", "street")).sorted().toList();
+
+  private interface Place {
+    void in(HostWindow window, MouseSite mouse) throws Exception;
+  }
+
+  private record Placement(String element, Place place) {}
 
   @TempDir Path temporary;
 
   @Test
   void aSiteOfEveryStructureIsPlacedSolvedReviewedAndPlannedByMouse() throws Exception {
     try (var window = HostWindow.openBeside(temporary, Theme.LIGHT, "city")) {
-      var mouse = new MouseSite(window);
-      mouse.press(mouse.labeled("Top"));
-      mouse.write(DESIGN);
-      placeBridge(window, mouse);
-      placeTunnel(window, mouse);
-      placeDrawn(window, mouse, "wall", new long[][] {{36, 26}, {64, 26}});
-      // Lamps that pick the bridge name a parapet slot, which a bridge under this road lacks, and
-      // the solve stops. They run along a path of their own instead.
-      placeDrawn(window, mouse, "fixtures", new long[][] {{40, 38}, {60, 38}});
-      placeDrawn(window, mouse, "culvert", new long[][] {{23, 26}, {23, 38}});
-      placeEarthwork(window, mouse);
-      solveAndAccept(window, mouse);
-      mouse.createPlan();
-      assertPlan(window.site);
+      buildAndPlan(window, new MouseSite(window));
     }
+  }
+
+  /// Places, solves, accepts and plans the whole site in a window opened on its ground.
+  static void buildAndPlan(HostWindow window, MouseSite mouse) throws Exception {
+    mouse.press(mouse.labeled("Top"));
+    mouse.write(DESIGN);
+    for (var placement : PLACEMENTS) placement.place().in(window, mouse);
+    solveAndAccept(window, mouse);
+    mouse.createPlan();
+    assertPlan(window.site);
   }
 
   /// A truss over the valley that carries the street, its type chosen in the Inspector.
@@ -92,13 +102,14 @@ class WholeSiteByMouseTest {
   }
 
   /// A structure drawn as a path: a click for each point, then the check mark.
-  private static void placeDrawn(HostWindow window, MouseSite mouse, String tool, long[][] points)
-      throws Exception {
-    mouse.tool(tool);
-    for (var point : points) mouse.block(point[0], 4, point[1]);
-    mouse.press("tools.commit");
-    window.awaitDesign(DESIGN, tool + " " + tool + "_1");
-    mouse.write(DESIGN);
+  private static Place drawn(String tool, long[][] points) {
+    return (window, mouse) -> {
+      mouse.tool(tool);
+      for (var point : points) mouse.block(point[0], 4, point[1]);
+      mouse.press("tools.commit");
+      window.awaitDesign(DESIGN, tool + " " + tool + "_1");
+      mouse.write(DESIGN);
+    };
   }
 
   /// A graded area on the flat ground east of the ridge, with a pond in it.

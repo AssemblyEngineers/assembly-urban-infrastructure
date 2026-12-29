@@ -160,10 +160,30 @@ def againstStudio = { Test task ->
         rootProject.layout.buildDirectory.dir('fixture').get().asFile.absolutePath
     task.outputs.upToDateWhen { false }
 }
+// Where gate.py studio prepared the site and server that the sandbox test drives.
+def studioSandbox = providers.gradleProperty('studioSandbox')
 tasks.register('studioHostTest', Test) {
     againstStudio(it)
     description = 'Runs every host test in the Studio host, offline and without a window.'
     skipWithout(it, missingStudio)
+    // Gradle does not print why JUnit left a test out.
+    doFirst {
+        logger.lifecycle('Skipping WholeSiteApplyTest. It needs the gate\'s sandbox:' +
+            ' python3 -E -B tests/gate.py studio')
+    }
+}
+tasks.register('studioSandboxTest', Test) {
+    againstStudio(it)
+    description = 'Applies the whole site to the gate\'s sandbox and rolls it back, from gate.py.'
+    useJUnitPlatform { includeTags 'sandbox' }
+    skipWithout(it) {
+        missingStudio() + (studioSandbox.present ? []
+            : ['It needs the gate\'s sandbox: python3 -E -B tests/gate.py studio'])
+    }
+    if (studioSandbox.present) {
+        systemProperty 'urban_infrastructure.sandbox', studioSandbox.get()
+    }
+    testLogging.exceptionFormat = 'full'
 }
 tasks.register('studioScreenshots', Test) {
     againstStudio(it)

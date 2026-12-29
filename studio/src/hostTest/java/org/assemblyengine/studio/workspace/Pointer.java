@@ -9,6 +9,7 @@ import java.awt.Point;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
+import javax.swing.JList;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 
@@ -73,6 +74,19 @@ final class Pointer {
       }
       tree.setSelectionRow(tree.getRowForLocation(x, y));
     });
+  }
+
+  /// Clicks a list row. A list throws on a press where there is no screen, so the row is selected
+  /// as a press would select it and the button is let go over it.
+  void choose(JList<?> list, int row) throws Exception {
+    var bounds =
+        edt(() -> {
+          Screenshots.layOut(root);
+          list.ensureIndexIsVisible(row);
+          list.setSelectedIndex(row);
+          return list.getCellBounds(row, row);
+        });
+    release(list, bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
   }
 
   /// Presses at one pixel of a component, drags along its row to another and lets go.

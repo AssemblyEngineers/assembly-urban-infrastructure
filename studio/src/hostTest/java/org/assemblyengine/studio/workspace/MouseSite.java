@@ -49,6 +49,11 @@ final class MouseSite {
     return button("the button " + words, found -> words.equals(found.getText()));
   }
 
+  /// The button of this component name, once it can be pressed.
+  AbstractButton named(String name) throws Exception {
+    return button("the button " + name, found -> name.equals(found.getName()));
+  }
+
   private AbstractButton button(String what, Predicate<AbstractButton> wanted) throws Exception {
     Predicate<AbstractButton> ready =
         found -> wanted.test(found) && Buttons.acts(found) && found.getWidth() > 0;
