@@ -1,0 +1,43 @@
+# Two roads on a slant, each carried by a bridge over a valley and then by a tunnel into a hill. The
+# two structures of a road meet at one station.
+road joins_road {
+  line = [[24, 7, 576], [120, 7, 608]]
+  width = 9
+  fill = 0
+  kit = "kits/proof_road.aekit"
+}
+
+bridge joins_bridge {
+  carries = joins_road
+  type = std_bents
+  to = 68
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+tunnel joins_tunnel {
+  carries = joins_road
+  type = std_covered
+  from = 69
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+road joins_diagonal_road {
+  line = [[160, 7, 560], [216, 7, 616]]
+  width = 9
+  fill = 0
+  kit = "kits/proof_road.aekit"
+}
+
+bridge joins_diagonal_bridge {
+  carries = joins_diagonal_road
+  type = std_bents
+  to = 68
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+tunnel joins_diagonal_tunnel {
+  carries = joins_diagonal_road
+  type = std_covered
+  from = 69
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}

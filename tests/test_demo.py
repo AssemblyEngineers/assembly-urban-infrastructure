@@ -81,6 +81,8 @@ class TourTest(unittest.TestCase):
             (18, (141.5, 5, 494.5)),  # on the ladder of the north shaft
             (18, (141.5, 8, 530.5)),  # at the south shaft
             *((18, (142.5, -4, z + 0.5)) for z in range(494, 531)),  # in the sewer
+            (20, (65.5, 8, 590.5)),  # on the first of the slanted roads
+            (20, (201.5, 8, 601.5)),  # in the tunnel of the second one
         ):
             self.assertEqual(stops_at(where, *at), {stop}, at)
 
@@ -270,6 +272,35 @@ earthwork grade {
         past = max(stop.plot[3] for stop in tour.STOPS[:13])
         self.assertTrue(0 <= min(xs) and max(xs) < width, (min(xs), max(xs)))
         self.assertTrue(past < min(zs) and max(zs) < depth, (min(zs), max(zs)))
+
+
+class JoinsTest(unittest.TestCase):
+    def test_the_designs_meet_where_the_hill_starts(self):
+        text = (everything.DEMO / "designs/joins.ae").read_text(encoding="utf-8")
+        lines = re.findall(r"line = \[\[(\d+), 7, (\d+)\], \[(\d+), 7, (\d+)\]\]", text)
+        made = [((int(a), int(b)), (int(c) - int(a), int(d) - int(b))) for a, b, c, d in lines]
+        self.assertEqual(made, list(land.JOINS))
+        ends = [int(station) for station in re.findall(r"\bto = (\d+)", text)]
+        starts = [int(station) for station in re.findall(r"\bfrom = (\d+)", text)]
+        self.assertEqual(ends, [land.JOINS_TUNNEL - 1] * len(land.JOINS))
+        self.assertEqual(starts, [land.JOINS_TUNNEL] * len(land.JOINS))
+
+    def test_no_rock_stands_on_a_bridge_and_the_hill_covers_each_tunnel(self):
+        for (x0, z0), (dx, dz) in land.JOINS:
+            for station in range(dx + dz + 1):
+                # A column on the line that is `station` steps in x and z from the start.
+                along_x = round(station * dx / (dx + dz))
+                top = land.surface(x0 + along_x, z0 + station - along_x)
+                if station < land.JOINS_TUNNEL:
+                    self.assertLessEqual(top, land.BASE, (x0, station))
+                else:
+                    self.assertEqual(top, land.BASE + 14, (x0, station))
+
+    def test_their_ground_leaves_the_other_stops_as_they_were(self):
+        past = max(stop.plot[3] for stop in tour.STOPS[:19])
+        width, depth = (16 * chunks for chunks in land.CHUNKS)
+        changed = {z for x in range(width) for z in range(depth) if land.joins(x, z)}
+        self.assertTrue(past < min(changed) and max(changed) < depth, (min(changed), max(changed)))
 
 
 def in_demo(code):

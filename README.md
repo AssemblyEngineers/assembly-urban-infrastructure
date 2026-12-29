@@ -4762,6 +4762,10 @@ not know stops the build, because it may hold a coordinate. Opening a view of th
 time to midnight, and joining or opening any other view sets it to noon. The time is the same for
 every player.
 
+Stop 20 is two roads on a slant, each with a bridge over a valley and a tunnel into a hill that
+starts at the station after the bridge ends, as
+[structures that meet on one road](#structures-that-meet-on-one-road) describes.
+
 What players answer and type is kept in `~/.local/state/urban-infrastructure-demo/record`, with the
 stop, the position and the commit. `down` does not remove it.
 

@@ -272,6 +272,18 @@ STOPS = (
         ),
         True,
     ),
+    Stop(
+        "Joins on a slanted road",
+        "modern concrete",
+        "ASS-643",
+        (0, 271, 544, 639),
+        "On both roads, do the bridge and the tunnel meet with no step, gap or leftover block?",
+        (
+            View("side of the joint", (59, 8, 615), (75, 9, 593), True),
+            View("into the tunnel", (65, 8, 590), (90, 10, 598), True),
+            View("out of the other tunnel", (201, 8, 601), (180, 8, 580), True),
+        ),
+    ),
 )
 START = View("start", (-12, 70, 136), (110, 10, 136))
 # One trigger carries every click. A view is 10 * stop + view, and these are below the first.

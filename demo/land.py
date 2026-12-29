@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
 import everything  # noqa: E402
 from proof.terrain import Land, block_state, plain  # noqa: E402
 
-CHUNKS = (17, 34)
+CHUNKS = (17, 40)
 BASE = 7
 RIVER = (166, 233)
 STREAM = (190, 205)
@@ -24,6 +24,10 @@ RIDGES_Z = (366, 449)
 RIDGE_UP = 20
 # How deep the sand and the gravel of the second ridge go.
 SOFT = 6
+# The two slanted roads of the joins, each where it starts and how far it runs in x and z, and the
+# first station of the tunnel on both. A station of a road on a slant is one step in x or z.
+JOINS = (((24, 576), (96, 32)), ((160, 560), (56, 56)))
+JOINS_TUNNEL = 69
 SIDES = ("east", "north", "south", "west")
 FENCE = block_state("minecraft:oak_fence", waterlogged="false", **dict.fromkeys(SIDES, "false"))
 
@@ -36,6 +40,23 @@ def ramp(value, low, high):
 def ridge(value, low, high, slope):
     """1 between `low` and `high`, falling to 0 over `slope` blocks on both sides."""
     return min(ramp(value, low - slope, low), 1 - ramp(value, high, high + slope))
+
+
+def joins(x, z):
+    """What the ground of the joins adds: under each road a valley for its bridge and a hill that its
+    tunnel goes into, both square to the road."""
+    added = 0
+    for (x0, z0), (dx, dz) in JOINS:
+        part = ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz)
+        station = part * (dx + dz)
+        aside = ((z - z0) * dx - (x - x0) * dz) / (dx * dx + dz * dz) ** 0.5
+        valley = 11 * ridge(station, 22, 58, 8) * ridge(aside, -18, 18, 6)
+        # The face of the hill is a cliff, so that no rock stands on the last stations of the bridge,
+        # and the hill goes on to the end of the road, where the far mouth of the tunnel is.
+        face = ramp(station, JOINS_TUNNEL - 0.6, JOINS_TUNNEL - 0.5)
+        end = 1 - ramp(station, dx + dz + 0.5, dx + dz + 0.6)
+        added += 14 * face * end * ridge(aside, -12, 12, 10) - valley
+    return added * ramp(z, 546, 551)
 
 
 def surface(x, z):
@@ -65,6 +86,7 @@ def surface(x, z):
         height += (5 + 8 * ramp(x, 156, 212)) * ramp(x, 140, 148) * ramp(z, 290, 298)
     for low, high in RIDGES:
         height += RIDGE_UP * ridge(x, low, high, RIDGE_UP * 5 / 2) * ridge(z, *RIDGES_Z, 13)
+    height += joins(x, z)
     return BASE + round(height)
 
 
