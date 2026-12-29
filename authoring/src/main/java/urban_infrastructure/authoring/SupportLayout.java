@@ -468,6 +468,9 @@ final class SupportLayout {
       }
     }
     blocks.addAll(stems);
+    if (atEnd(support)) {
+      frame.share(blocks);
+    }
     long named = frame.outward(sign, acrossUnder(place, support, sign)) + shape.move();
     legs.add(new Leg(place, sign, named, top, blocks, inRock, columns, shape.turn()));
     Optional<CheckMembers.Rectangle> rectangle =
@@ -584,6 +587,10 @@ final class SupportLayout {
     }
   }
 
+  private static boolean atEnd(TypeSpec.Support support) {
+    return support.at() != null && Places.atEnd(support.at());
+  }
+
   private void stand(
       Placement place,
       TypeSpec.Support support,
@@ -628,13 +635,11 @@ final class SupportLayout {
         int station = frame.first + k;
         long[] found = bearing(support, frame.walk.stretch(across, station), floor);
         if (found.length != 0) {
-          claim(
-              across,
-              station,
-              Math.max(under - support.capDeep(), lowest(found) + 1),
-              under - 1,
-              part,
-              PartClasses.SUPPORT - place.entry());
+          long bottom = Math.max(under - support.capDeep(), lowest(found) + 1);
+          claim(across, station, bottom, under - 1, part, PartClasses.SUPPORT - place.entry());
+          if (atEnd(support)) {
+            frame.share(across, station, bottom, under - 1);
+          }
         }
       }
     }
@@ -645,6 +650,11 @@ final class SupportLayout {
         long bottom = Math.max(under - support.capDeep(), lowest(found) + 1);
         long top = Math.min(under - 1, underDeck(piece.columns()));
         single(piece, bottom, top, part, PartClasses.SUPPORT - place.entry());
+        if (atEnd(support)) {
+          for (long height = bottom; height <= top; height++) {
+            frame.share(at(piece.columns(), height));
+          }
+        }
       }
     }
   }

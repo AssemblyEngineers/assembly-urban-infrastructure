@@ -98,13 +98,15 @@ final class SupportJudge {
 
   private final Set<Position> seen = new TreeSet<>(FIRST);
 
+  /// @param unseen the cells of the bridges beside that the judge takes to be free
   SupportJudge(
       Supports.Question question,
       LegShapes shapes,
       SupportColumns columns,
       SupportColumns firm,
       boolean inWater,
-      SupportPlacement.Underground underground) {
+      SupportPlacement.Underground underground,
+      Set<Position> unseen) {
     this.question = question;
     this.shapes = shapes;
     this.columns = columns;
@@ -114,6 +116,9 @@ final class SupportJudge {
     this.length = question.last() - question.first();
     for (Supports.Below below : question.below()) {
       for (Position at : below.cells()) {
+        if (below.kind() == Supports.Below.Kind.BESIDE && unseen.contains(at)) {
+          continue;
+        }
         named.computeIfAbsent(column(at), _ -> new ArrayList<>()).add(new Named(at.y(), below));
       }
     }

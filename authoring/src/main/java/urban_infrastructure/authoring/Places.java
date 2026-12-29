@@ -36,6 +36,12 @@ public final class Places {
     return longest;
   }
 
+  /// Whether a support wanted at a fraction of the structure is at one of its ends, as an abutment
+  /// is.
+  static boolean atEnd(Ratio place) {
+    return place.equals(Ratio.ZERO) || place.equals(Ratio.ONE);
+  }
+
   /// The first station of a thing `long` stations thick whose middle is nearest a place. A thing as
   /// near on both sides goes toward the middle of the stretch, and at the middle it takes the
   /// earlier stations. What would reach past an end is moved in.

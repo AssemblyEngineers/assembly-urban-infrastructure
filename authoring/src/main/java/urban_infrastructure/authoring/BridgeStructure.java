@@ -69,7 +69,8 @@ final class BridgeStructure extends StructureDesign {
                 .filter(below -> below.kind() == Supports.Below.Kind.BUILT)
                 .map(Supports.Below::name)
                 .collect(Collectors.toSet()),
-            cells -> design.bridgeBlocks(cells).keySet());
+            cells -> design.bridgeBlocks(cells).keySet(),
+            design.walls());
     this.placed =
         SupportRounds.place(
             moves -> question(design, walk, asked.rows(moves), lying, resting),

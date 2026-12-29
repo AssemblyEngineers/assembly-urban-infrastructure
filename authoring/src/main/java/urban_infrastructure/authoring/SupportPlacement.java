@@ -61,13 +61,16 @@ final class SupportPlacement {
   /// @param structures the named structures that a leg or footing must stand clear of
   /// @param otherBridges those of some cells that hold a block of another bridge, which the deck
   ///   passes over though nothing names it
+  /// @param walls the full blocks of the bridges beside, which an end of the bridge can leave to
+  ///   them
   record Underground(
       Predicate<Position> ground,
       Set<Position> abutments,
       Set<Name> structures,
-      Function<List<Position>, Set<Position>> otherBridges) {
+      Function<List<Position>, Set<Position>> otherBridges,
+      Set<Position> walls) {
     static final Underground UNKNOWN =
-        new Underground(_ -> false, Set.of(), Set.of(), _ -> Set.of());
+        new Underground(_ -> false, Set.of(), Set.of(), _ -> Set.of(), Set.of());
 
     /// A road names the whole column. A structure read from its solved file names only its cells,
     /// and a bridge beside names nothing.
@@ -124,6 +127,9 @@ final class SupportPlacement {
   /// Judges as the bridge would with `in_water`.
   private final SupportJudge wading;
 
+  /// Judges a support at an end of the line, which leaves to a bridge beside its full blocks.
+  private final SupportJudge sharing;
+
   /// What [#stops] gives, those of the supports first.
   private final List<Stopping> stops = new ArrayList<>();
 
@@ -168,8 +174,13 @@ final class SupportPlacement {
     this.firm = new SupportColumns(question.world(), true);
     this.shapes =
         new LegShapes(question.walk(), question.first(), question.last(), question.deck());
-    this.judge = new SupportJudge(question, shapes, columns, firm, question.inWater(), underground);
-    this.wading = new SupportJudge(question, shapes, columns, firm, true, underground);
+    this.judge =
+        new SupportJudge(
+            question, shapes, columns, firm, question.inWater(), underground, Set.of());
+    this.wading = new SupportJudge(question, shapes, columns, firm, true, underground, Set.of());
+    this.sharing =
+        new SupportJudge(
+            question, shapes, columns, firm, question.inWater(), underground, underground.walls());
   }
 
   /// The length in stations of the span that was too long, once [#answer] has refused a layout for
@@ -528,6 +539,8 @@ final class SupportPlacement {
       }
     }
 
+    shareAtEnd(support, from, free);
+
     // The places run over `from`, so the loop judged it.
     var wanted = new Wanted(row, from, requireNonNull(here), free);
     propose(row, support, from, free.navigableKeySet());
@@ -549,6 +562,18 @@ final class SupportPlacement {
       }
     }
     return refused ? Optional.empty() : Optional.of(wanted);
+  }
+
+  /// An end of the line is where it is. Where no place in reach is free, a support there stands at
+  /// its own and leaves to a bridge beside the full blocks of that bridge.
+  private void shareAtEnd(
+      Supports.Row support, int from, TreeMap<Integer, SupportJudge.Standing> free) {
+    if (free.isEmpty()
+        && support.spacing() instanceof Supports.At at
+        && Places.atEnd(Ratio.of(at.at()))
+        && sharing.judge(support, from) instanceof SupportJudge.Standing standing) {
+      free.put(from, standing);
+    }
   }
 
   /// Marks where the ground holds the deck in the place of a support that is left out.
