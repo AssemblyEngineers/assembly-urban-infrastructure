@@ -46,8 +46,8 @@ public final class Engine implements Component {
   public static final Name KIT = new Name("kit");
 
   /// Whether the road is a street, which saves the columns of its surface as its lanes: `no`, the
-  /// word at 0, `yes`, [#TAKEN] or [#RAISED]. The kit draws the walks and the median of a street as
-  /// its edge.
+  /// word at 0, `yes`, [#TAKEN], [#RAISED], `slabs`, [#WALLED], [#SCREENED] or [#MOATED]. The kit
+  /// draws the walks and the median of a street as its edge.
   public static final Name STREET = new Name("street");
 
   /// The word `taken` of [#STREET]: a crossing took the whole width, so the road lays no block.
@@ -59,6 +59,20 @@ public final class Engine implements Component {
 
   /// The word `slabs` of [#STREET]: a bottom slab on the lower side of each step.
   public static final int SLABS = 4;
+
+  /// The word `walled` of [#STREET]: a street with a wall one block high beside each long side of a
+  /// road that runs north and south, off its width.
+  public static final int WALLED = 5;
+
+  /// The word `screened` of [#STREET]: the walls of [#WALLED] as high as [#SCREEN].
+  public static final int SCREENED = 6;
+
+  /// The height of the walls of a screened street, over its deck.
+  public static final int SCREEN = 9;
+
+  /// The word `moated` of [#STREET]: water in the ground where the walls of [#WALLED] would stand
+  /// on it.
+  public static final int MOATED = 7;
 
   /// The first and the last station of a street where another road wins, so that it lays nothing
   /// there.
@@ -83,7 +97,17 @@ public final class Engine implements Component {
                 new Member(WIDTH, Member.Type.INTEGER),
                 Member.optional(FILL, Member.Type.INTEGER),
                 Member.kitFile(KIT),
-                Member.optional(Member.choice(STREET, "no", "yes", "taken", "raised", "slabs")),
+                Member.optional(
+                    Member.choice(
+                        STREET,
+                        "no",
+                        "yes",
+                        "taken",
+                        "raised",
+                        "slabs",
+                        "walled",
+                        "screened",
+                        "moated")),
                 Member.optional(CROSSED, Member.Type.INTEGERS),
                 Member.solvedDataFile(FORMATION),
                 Member.solvedDataFile(SOLVED)),

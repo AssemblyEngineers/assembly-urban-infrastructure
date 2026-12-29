@@ -12,6 +12,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -174,7 +175,42 @@ final class RoadSolver implements Solver {
     if (design.street() == Engine.SLABS) {
       slabSteps(cells);
     }
+    if (design.street() == Engine.WALLED) {
+      beside(cells, 1, 1, Optional.empty());
+    }
+    if (design.street() == Engine.SCREENED) {
+      beside(cells, 1, Engine.SCREEN, Optional.empty());
+    }
+    if (design.street() == Engine.MOATED) {
+      beside(cells, 0, 0, Optional.of(new BlockState("minecraft:water", Map.of("level", "0"))));
+    }
     return cells;
+  }
+
+  /// Cells in the columns east and west of the deck, from `low` to `high` over it, of `state` or
+  /// else of the edge block.
+  private static void beside(
+      Map<Position, LoweredCell> cells, int low, int high, Optional<BlockState> state) {
+    var deck = new LinkedHashSet<Position>();
+    cells.keySet().forEach(at -> deck.add(new Position(at.x(), 0, at.z())));
+    var added = new LinkedHashMap<Position, LoweredCell>();
+    cells.forEach((at, cell) -> {
+      if (cell.part().filter(part -> part.role().equals(Engine.EDGE)).isEmpty()) return;
+
+      LoweredCell laid = state.map(RoadSolver::edge).orElse(cell);
+      for (long x : new long[] {at.x() - 1, at.x() + 1}) {
+        if (deck.contains(new Position(x, 0, at.z()))) continue;
+
+        for (int up = low; up <= high; up++) {
+          added.put(new Position(x, at.y() + up, at.z()), laid);
+        }
+      }
+    });
+    cells.putAll(added);
+  }
+
+  private static LoweredCell edge(BlockState state) {
+    return new LoweredCell(state, Optional.of(Part.of(Engine.EDGE, "edge", state)));
   }
 
   /// On a climb, each deck cell beside a higher one gets a bottom slab.
@@ -182,7 +218,7 @@ final class RoadSolver implements Solver {
     var slab =
         new BlockState(
             "minecraft:smooth_stone_slab", Map.of("type", "bottom", "waterlogged", "false"));
-    var part = Part.of(Engine.EDGE, "edge", slab);
+    LoweredCell laid = edge(slab);
     // A slab laid on the lower side of a step must not start another step.
     var steps = new ArrayList<Position>();
     for (Position at : cells.keySet()) {
@@ -195,7 +231,7 @@ final class RoadSolver implements Solver {
       }
     }
     for (Position at : steps) {
-      cells.put(at, new LoweredCell(slab, Optional.of(part)));
+      cells.put(at, laid);
     }
   }
 
