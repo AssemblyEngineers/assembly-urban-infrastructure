@@ -61,6 +61,44 @@ class GateStudio(unittest.TestCase):
         self.assertEqual([], result["findings"])
         self.assertEqual([[1, 100, 1]], [one["at"] for one in result["connection_updates"]])
 
+    def test_only_the_level_of_the_water_below_the_weir_may_differ(self):
+        def block(name, **properties):
+            return {"block": f"minecraft:{name}", "properties": properties}
+
+        air, stone, flowing = block("air"), block("stone"), block("water", level="3")
+        # Two cells the plan clears and two it doesn't name, in the box, and one beyond it.
+        cleared, fallen = (57, 0, 48), (60, -1, 48)
+        lost, built, beyond = (57, 1, 48), (58, 0, 48), (55, 0, 48)
+        ground = flat_capture(3, 2, 2, 2)
+        before = with_blocks(
+            ground, {cleared: stone, lost: stone, fallen: air, built: air, beyond: air}
+        )
+        written = [
+            {"kind": "clear", "at": list(cleared)},
+            {"kind": "clear", "at": list(lost)},
+        ]
+
+        def judged(placed):
+            result = {"findings": []}
+            with tempfile.TemporaryDirectory() as folder:
+                (Path(folder) / ".ae/plans/one").mkdir(parents=True)
+                with mock.patch.object(gate_studio, "planned_cells", return_value=written):
+                    gate_studio.judge_applied(
+                        Path(folder),
+                        Capture(before),
+                        Capture(with_blocks(before, placed)),
+                        result,
+                    )
+            gate_studio.require_water(result)
+            return [one["kind"] for one in result["findings"]]
+
+        ran = {cleared: flowing, lost: air, fallen: flowing}
+        self.assertEqual([], judged(ran))
+        self.assertEqual(["other_change"], judged({**ran, beyond: flowing}))
+        self.assertEqual(["other_change"], judged({**ran, built: stone}))
+        self.assertEqual(["unapplied"], judged({**ran, lost: stone}))
+        self.assertEqual(["dry"], judged({cleared: air, lost: air}))
+
 
 if __name__ == "__main__":
     unittest.main()

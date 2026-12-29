@@ -4750,8 +4750,12 @@ places, solves and plans the whole site there, applies it and rolls it back, and
 compares the world from outside: after the apply it holds the planned cells and no other change,
 and after the rollback it is as at the start. As in the cases, a block beside a planned cell that
 only changed how it connects isn't counted, and the result lists it as `connection_updates`.
-Studio's log is `studio.log` in the run's directory. `studioHostTest` skips the test, since it has
-no sandbox.
+
+The site has a weir with its upper and lower channel, so water runs on after the apply. Over the
+weir's crest and along the lower channel a cell may differ from the plan by the level of its water,
+from none to full. The result lists those cells as `running_water`, and the run fails if there are
+none. Studio's log is `studio.log` in the run's directory. `studioHostTest` skips the test, since it
+has no sandbox.
 
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
 ticks run with no player online, so run it after changing the harness. Its rollback is refused

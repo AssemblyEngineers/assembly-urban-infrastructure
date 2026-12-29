@@ -45,6 +45,11 @@ import studio_host_site
 CASE = SimpleNamespace(name="studio", expect=PASS, cameras=())
 # What the test leaves when the apply is done and when the rollback is, and what it waits for.
 APPLIED, CAPTURED, ROLLED_BACK = "applied", "captured", "rolled-back"
+# The box over the crest of the site's weir and along its lower channel. The upper water runs over
+# the crest once the blocks stand, so these cells can hold another level of water than the plan says.
+WATER_WITHIN = ((56, -2, 47), (66, 1, 49))
+# A cell differs by level only if it is to hold, and does hold, nothing but water or air.
+LEVELS = {"minecraft:air", "minecraft:water"}
 
 
 def city_site(site):
@@ -120,23 +125,42 @@ def require_done(folder, status, log):
         raise GateFailure(f"The sandbox test exited with {status}{unmade}, see {log}")
 
 
+def ran_water(change):
+    """Whether water running on from the weir accounts for a cell that isn't as it should be."""
+    position, wanted, held = change
+    low, high = WATER_WITHIN
+    inside = all(low[axis] <= position[axis] <= high[axis] for axis in range(3))
+    return inside and {wanted["block"], held["block"]} <= LEVELS
+
+
 def judge_applied(site, before, applied, result):
-    """The world has to hold each cell the saved plan writes, and no other change. A block beside
-    the plan that only changed how it connects is listed and isn't counted."""
+    """The world has to hold each cell the saved plan writes, and no other change but the level of
+    the water that runs on from the weir. A block beside the plan that only changed how it connects
+    is listed and isn't counted."""
     (plan,) = (site / ".ae/plans").iterdir()
     planned = planned_contents(planned_cells(plan))
     if not planned:
         raise GateFailure("The plan writes nothing")
     left, wrong = strays(before, applied, planned)
+    running = [one for one in left + wrong if ran_water(one)]
+    left = [one for one in left if not ran_water(one)]
+    wrong = [one for one in wrong if not ran_water(one)]
     result["plan"] = {"id": plan.name, "cells": len(planned)}
     result["applied_changes"] = listed(differences(before, applied))
     result["connection_updates"] = list(connection_updates(before, applied, planned).values())
+    result["running_water"] = listed(running)
     if left:
         result["unplanned"] = listed(left)
         find(result, "other_change", f"{len(left)} blocks changed without the plan")
     if wrong:
         result["unlike_plan"] = listed(wrong)
         find(result, "unapplied", f"{len(wrong)} cells are not as the plan writes them")
+
+
+def require_water(result):
+    """A weir with no water over it would pass the comparison without having been run."""
+    if not result["running_water"]["count"]:
+        find(result, "dry", "No water ran on from the weir")
 
 
 def judge_restored(before, restored, result):
@@ -170,6 +194,7 @@ def build_and_compare(session, sandbox, before, folder, checkout, result):
         sandbox.wait_ticks(SETTLE_TICKS)
         applied = session.capture("applied")
         judge_applied(folder / "site", before, applied, result)
+        require_water(result)
 
     log = directory / "studio.log"
     print("driving Studio, log in", log, "when it ends", flush=True)
