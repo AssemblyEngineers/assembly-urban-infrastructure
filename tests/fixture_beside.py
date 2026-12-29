@@ -734,7 +734,8 @@ def a_wrong_name_and_a_cycle(runtime, target):
             return found, events[-1]
 
         found, _ = refused(over("a", 8, "ghost"), over("b", 24))
-        assert ("AE3003", "a cannot be lowered: unknown_read.") in found, found
+        unread = "no extension element is named ghost, so correct the name or declare it"
+        assert ("AE3003", f"a cannot be lowered: unknown_read: {unread}") in found, found
 
         found, last = refused(over("a", 8, "lane"), road)
         summary = last["result"]["report"]["summary"]

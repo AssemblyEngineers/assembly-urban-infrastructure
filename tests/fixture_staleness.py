@@ -389,6 +389,7 @@ def refuse_a_cycle(ae, site, inputs):
         ("AE3003", "cycle", "grade"),
         ("AE3005", "stale", "road"),
         ("AE3003", "cycle", "span"),
+        ("AE3005", "stale", "span"),
         ("AE8029", "cycle", "grade, span"),
     ], found
     assert [saved(site, name) for name in ALL] == before

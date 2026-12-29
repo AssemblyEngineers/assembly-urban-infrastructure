@@ -7,8 +7,10 @@ import json
 import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 from fixture_ae import run
+from fixture_capture import canonical
 
 SERVER = "sandbox"
 # The answer of a mod to `GET /v1/info`, with the dimension that these sites are in.
@@ -21,6 +23,20 @@ INFO = (
     b'"forceloaded":{"minecraft:overworld":[[0,0],[1,0],[0,1]]},"random_tick_speed":3,'
     b'"saving":true,"tile_drops":true,"transaction_item_drops":false},"tick":1728000}'
 )
+
+
+def cut(snapshot, query):
+    """The stored capture cut to the chunks asked for, since the Engine takes no other box."""
+    box = {name: int(query[name][0]) for name in ("cx", "cz", "count_x", "count_z")}
+    capture = json.loads(snapshot.read_bytes())
+    capture["box"] = box
+    capture["chunks"] = [
+        chunk
+        for chunk in capture["chunks"]
+        if box["cx"] <= chunk["chunk"][0] < box["cx"] + box["count_x"]
+        and box["cz"] <= chunk["chunk"][1] < box["cz"] + box["count_z"]
+    ]
+    return canonical(capture)
 
 
 class Mod(BaseHTTPRequestHandler):
@@ -36,12 +52,13 @@ class Mod(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        path = self.path.split("?")[0]
-        stored = {"/v1/registry": self.server.registry, "/v1/snapshot": self.server.snapshot}
-        if path == "/v1/info":
+        url = urlsplit(self.path)
+        if url.path == "/v1/info":
             self.answer(200, INFO)
-        elif path in stored:
-            self.answer(200, stored[path].read_bytes())
+        elif url.path == "/v1/registry":
+            self.answer(200, self.server.registry.read_bytes())
+        elif url.path == "/v1/snapshot":
+            self.answer(200, cut(self.server.snapshot, parse_qs(url.query)))
         else:
             self.answer(404, b"")
 
