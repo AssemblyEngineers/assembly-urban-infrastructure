@@ -44,6 +44,16 @@ public final class Engine implements Component {
   /// The kind's name.
   public static final Name KIND = new Name("lane");
 
+  /// A caller that reads a solved host through its own roles.
+  public static final Name PROBE = new Name("host_probe");
+
+  /// The host whose solved blocks the caller reads.
+  public static final Member SOURCE = new Member(new Name("source"), Member.Type.ELEMENT);
+
+  /// Whether the caller supplies an envelope role.
+  public static final Member OMIT_ENVELOPE =
+      Member.optional(Member.choice(new Name("omit_envelope"), "no", "yes"));
+
   /// The roles of the lane, which its solver also lays the bridge's type under to try it.
   public static final Role BODY = role("body", SpatialClass.BODY);
 
@@ -56,12 +66,32 @@ public final class Engine implements Component {
   /// A lamp, which no lane has.
   public static final Role FIXTURE = role("fixture", SpatialClass.FIXTURE);
 
+  /// A painted marking.
+  public static final Role OVERLAY = role("overlay", SpatialClass.OVERLAY);
+
+  /// Ground returned by a moved host.
+  public static final Role GROUND = role("ground", SpatialClass.EARTH);
+
+  /// The open water of a waterway.
+  public static final Role WATERWAY =
+      new Role(new RoleName("lanefixture:waterway"), SpatialClass.ENVELOPE, Scope.UNSCOPED, true);
+
   @Override
   public void register(Registry registry) {
     declare(registry, "body", BODY);
     declare(registry, "deck", DECK);
     declare(registry, "edge", EDGE);
     declare(registry, "fixture", FIXTURE);
+    declare(registry, "overlay", OVERLAY);
+    declare(registry, "ground", GROUND);
+    declare(registry, "waterway", WATERWAY);
+    registry.elementKind(
+        new ElementKind(
+            PROBE,
+            List.of(SOURCE, OMIT_ENVELOPE, SOLVED),
+            List.of(),
+            List.of(new Read.OfDigest(SOURCE.name())),
+            new HostProbe()));
     registry.elementKind(
         new ElementKind(
                 KIND,
@@ -87,6 +117,8 @@ public final class Engine implements Component {
   }
 
   private static void declare(Registry registry, String name, Role role) {
-    registry.role(new RoleDeclaration(new Name(name), role.spatialClass(), Scope.UNSCOPED));
+    registry.role(
+        new RoleDeclaration(
+            new Name(name), role.spatialClass(), Scope.UNSCOPED, role.runningWater()));
   }
 }

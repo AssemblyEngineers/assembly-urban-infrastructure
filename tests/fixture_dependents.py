@@ -16,6 +16,7 @@ from fixture_ae import run, solve_stale
 from fixture_bridge import BRIDGE_FILES, DECK, ground, own, planned, selectors, solve_and_accept
 from fixture_capture import AIR, MIN_Y, family, planned_cells, save_capture
 from fixture_kits import with_hand_built
+from fixture_host_roles import bridge_with_caller_roles, waterway_without_envelope
 from fixture_publication import private_site
 from fixture_tunnels import USES, Ground
 
@@ -399,4 +400,6 @@ DEPENDENT_CHECKS = (
     a_lane_on_a_curve_asks_for_a_bridge_and_a_tunnel,
     a_lane_with_a_sharp_corner_and_a_climb,
     pennants_on_a_bridge,
+    bridge_with_caller_roles,
+    waterway_without_envelope,
 )
