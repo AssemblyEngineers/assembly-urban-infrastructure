@@ -1163,10 +1163,10 @@ runs these, in this order. The third column says which checks run the row.
 
 | Row | What holds | Run for |
 | --- | --- | --- |
-| `supports_reach_bearing` | Every column of a support that stands on the ground and every abutment reaches its bearing with no gap under it, every cap is held, and a leg that ends in the air reaches as far down as its support says. [What holds a structure up](#what-holds-a-structure-up) says how | Bridge, wall |
+| `supports_reach_bearing` | Every column of a support that stands on the ground and every abutment reaches its bearing with no gap under it (a block that an end leaves to a [bridge beside](#bridges-beside-each-other) counts as under it), every cap is held, and a leg that ends in the air reaches as far down as its support says. [What holds a structure up](#what-holds-a-structure-up) says how | Bridge, wall |
 | `fixed_supports_on_bearing` | A support at a fixed place that stands on the ground, such as a springing, a tower or an anchorage, is on its bearing, or has it at the top of every one of its columns, where the ground holds it. None is missing otherwise | Bridge |
-| `supports_keep_their_size` | A leg is a rectangle of its type's `wide` by `long`, turned either way, whole in each column from its top down to the ground that the column stands on, but where the carried deck or a part that ranks no lower holds a block. Nothing under that ground is asked, so a column may stand on a ledge over a hollow. A leg that would stand in the road, stick out from under the deck, miss what it holds or take a column of another support with `at` follows the line instead, and is not measured | Bridge, wall and other structures |
-| `nothing_floats` | Every cell shares a face with another on a path to a column of a support that stands on the ground or of an abutment, or is in a piece that lies directly on natural ground, rock or soil, and holds a cell of a deck. The path may run through the carried deck, as the Engine counts it. A block of the carried deck along the stretch has to be on such a path too, unless its piece goes on past the stretch, has a block of the world beside it that the plan leaves there, or holds a block that its element stands on the ground. A cell that hangs with such a piece passes with it. Ground that takes a column of a support counts as that column. A support with `bearing = none` counts only where its lowest block stands on firm ground. Any other loose part that lies on the ground floats here, though the Engine would let it be. A type with `floating = yes` is not held to this row | Bridge |
+| `supports_keep_their_size` | A leg is a rectangle of its type's `wide` by `long`, turned either way, whole in each column from its top down to the ground that the column stands on, but where the carried deck, a part that ranks no lower or, at an end, a bridge beside holds a block. Nothing under that ground is asked, so a column may stand on a ledge over a hollow. A leg that would stand in the road, stick out from under the deck, miss what it holds or take a column of another support with `at` follows the line instead, and is not measured | Bridge, wall and other structures |
+| `nothing_floats` | Every cell shares a face with another on a path to a column of a support that stands on the ground or of an abutment, or is in a piece that lies directly on natural ground, rock or soil, and holds a cell of a deck. The path may run through the carried deck, as the Engine counts it, and through the blocks that an end leaves to a bridge beside. A block of the carried deck along the stretch has to be on such a path too, unless its piece goes on past the stretch, has a block of the world beside it that the plan leaves there, or holds a block that its element stands on the ground. A cell that hangs with such a piece passes with it. Ground that takes a column of a support counts as that column. A support with `bearing = none` counts only where its lowest block stands on firm ground. Any other loose part that lies on the ground floats here, though the Engine would let it be. A type with `floating = yes` is not held to this row | Bridge |
 | `guides_are_continuous` | Each run of a built guide, such as a rib, a cable or a chord, is in one piece and reaches what holds it up, or the rock in a column of that, and the guide it carries on from. It also reaches a support that a guide next to it along the line touches, where the two guides touch | Bridge |
 | `braces_reach_both_ends` | Each line of a brace, such as a hanger, a post or a diagonal, is whole and reaches what each end is on, by a face or, on the same level, by a corner, as a line on a slant does. An end on a guide that is not built reaches some other block, and a line with two such ends, as a beam under a deck has, touches one anywhere along it | Bridge |
 | `roadway_is_clear` | No block of a guide or a support beside the deck stands over it within the type's `clear_over_deck`, 4 unless the type says, the deck's outermost blocks apart, since on a bend the column beside the deck and the one at its edge are at places the same block. A guide that [moves across](docs/types.md#points) is beside the deck only at the stations where it stands beside it. A brace whose two ends are on such things on one side, and its joints, may pass over the deck only above that, or above the `clear_over_deck` of its own record where it writes one. A site's `clear_over_road` does not change it | Bridge |
@@ -2281,6 +2281,16 @@ supports, caps and footings keep clear of those blocks. A support moves within i
 any other obstacle, and the summary says where it stands and which bridge is in the way. Where no
 place is free, the solve stops and names that bridge.
 
+An abutment has one place, at the end of the line, so it shares. Where it would set a cell in which
+a named bridge has a full solid block, it leaves the cell to that bridge and stands on the block,
+and the two stand as one wall. It does so before and after the named bridge is built. When that
+bridge moves away or is taken out, the next `solve --stale` solves this one too, and its abutment
+fills the cells again. An end block that the type lays as a support, such as a springing of
+`std_arch` or an anchorage of `std_suspension`, first goes to another place within its range, like
+any support. It shares only where it has none, as with `within = 0`. Where the named bridge holds
+less than a full block, such as a slab, a fence or a lamp, or clears the cell or keeps water in it,
+the solve stops.
+
 The bridge that is named does not look at the bridges that name it, directly or through others.
 Their built blocks do not stop it, and it cannot stand on them. Either bridge may be the older or
 the larger one: a viaduct can name two ramp bridges that were built before it. Two bridges cannot
@@ -2307,7 +2317,8 @@ bridge then moves a support away from it or stops, and says that the block is no
 `crosses`. Bringing the old bridge back without deleting it works.
 
 Where two decks touch, the roads decide which bridge holds a cell. Where parts of two bridges
-other than supports want the same cell, the plan refuses.
+other than supports want the same cell, the plan refuses, unless an abutment leaves that cell to
+the named bridge as above.
 
 ### Trees, plants and the ground under a bridge
 
