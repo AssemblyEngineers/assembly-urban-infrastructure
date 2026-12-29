@@ -153,7 +153,7 @@ public final class Solved {
     var solved = new Solved(new Wire(bytes, MAX_BYTES));
     solved.place(roles);
     solved.readHeader(inputs, formation);
-    solved.readBody(carries(inputs));
+    solved.readBody(carries(inputs), false);
     return solved;
   }
 
@@ -162,7 +162,7 @@ public final class Solved {
   static Solved open(ByteBuffer bytes, List<Role> roles) throws LoweringRefusal {
     var solved = new Solved(new Wire(bytes, MAX_BYTES));
     solved.place(roles);
-    solved.readBody(solved.passHeader());
+    solved.readBody(solved.passHeader(), true);
     return solved;
   }
 
@@ -206,8 +206,9 @@ public final class Solved {
   /// Reads everything after the header.
   ///
   /// @param carries whether an input of the file is the element that `carries` names
-  private void readBody(boolean carries) throws LoweringRefusal {
-    readTables();
+  /// @param host whether a caller is reading a host in its own roles
+  private void readBody(boolean carries, boolean host) throws LoweringRefusal {
+    readTables(host);
     if (wire.choice("line flag", 1) == 1) line = readLine();
     readCells();
     readCarried(carries);
@@ -339,7 +340,7 @@ public final class Solved {
 
   // The tables that the rest of the file points into
 
-  private void readTables() throws LoweringRefusal {
+  private void readTables(boolean host) throws LoweringRefusal {
     int nameCount = wire.count("names", NAME_BYTES, MAX_ENTRIES);
     for (int i = 0; i < nameCount; i++) {
       String text = wire.name("name");
@@ -353,7 +354,7 @@ public final class Solved {
 
     int partCount = wire.count("parts", PART_BYTES, MAX_ENTRIES);
     for (int i = 0; i < partCount; i++) {
-      readPart();
+      readPart(host);
     }
   }
 
@@ -379,11 +380,31 @@ public final class Solved {
     palette.add(key, new BlockState(block, properties));
   }
 
-  private void readPart() throws LoweringRefusal {
+  /// A host reader tells the caller which spatial class it needs, in words.
+  static LoweringRefusal missingRole(SpatialClass spatial) {
+    return new LoweringRefusal(
+        "The saved solution has a part of class "
+            + spatial.text()
+            + ", and the caller gives no role for it.");
+  }
+
+  /// The classes in the order of the part table's codes.
+  private static SpatialClass spatialClass(int code) {
+    if (code == 0) return SpatialClass.BODY;
+    if (code == 1) return SpatialClass.SURFACE;
+    if (code == 2) return SpatialClass.EDGE;
+    if (code == 3) return SpatialClass.OVERLAY;
+    if (code == 4) return SpatialClass.FIXTURE;
+    if (code == 5) return SpatialClass.EARTH;
+    return SpatialClass.ENVELOPE;
+  }
+
+  private void readPart(boolean host) throws LoweringRefusal {
     int code = wire.choice("spatial class", version == VERSION ? CLASSES - 1 : CLASSES - 2);
     Role role = roles[code];
     // The file is whole, and solving again would write the same, so this does not say to delete it.
     if (role == null) {
+      if (host) throw missingRole(spatialClass(code));
       throw new LoweringRefusal(
           "The Saved solution has a part of class "
               + code

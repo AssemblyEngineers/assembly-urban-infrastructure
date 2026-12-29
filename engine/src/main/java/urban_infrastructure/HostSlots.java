@@ -4,6 +4,9 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.lowering.Brace;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Slot;
@@ -20,14 +23,15 @@ import org.jspecify.annotations.Nullable;
 /// changes. The host has a member named `solved` that holds such a file:
 ///
 /// ```java
-/// HostSlots slots = HostSlots.read(problem.named(host).dataFile(new Name("solved")));
+/// HostSlots slots = HostSlots.read(problem.named(host).dataFile(new Name("solved")), myRoles);
 /// for (int i = 0; i < slots.slots().size(); i++) {
 ///   for (SolvedSlotPoint point : slots.points(i)) { ... }
 /// }
 /// var cells = problem.lower(slots.forms());
 /// ```
 ///
-/// The parts of the file get this extension's role of their class.
+/// Give the roles of your own component to lower the forms in its solve. [#read(ByteBuffer)] uses
+/// this component's roles, and [#read(ByteBuffer, List)] uses the roles you give it.
 public final class HostSlots {
   private final @Nullable SolvedLine line;
   private final List<SolvedCell> cells;
@@ -52,8 +56,57 @@ public final class HostSlots {
   /// @throws LoweringRefusal with the reason `stale_solution` when the bytes are not those of a
   ///   file of this version, and with a sentence when such a file breaks the format
   public static HostSlots read(ByteBuffer file) throws LoweringRefusal {
-    Solved solved = Solved.open(file, StructureRoles.ALL);
+    return read(file, StructureRoles.ALL);
+  }
+
+  /// Reads a host's solved file in the roles of your own component, including the parts of its
+  /// sweep and the cells beside it. An envelope role is needed only for a section or brace of that
+  /// class. The individual cells of open water are in [#waterway] and never in [#forms].
+  ///
+  /// @param file the host's data file, as the Engine gives it
+  /// @param callerRoles one role for each spatial class needed, in any order. The list is not kept
+  /// @throws LoweringRefusal when the file cannot be read or the caller gives no role for a class
+  ///   needed by the file
+  /// @throws IllegalStateException when two roles have the same spatial class or a class has no
+  ///   place in a structure
+  public static HostSlots read(ByteBuffer file, List<Role> callerRoles) throws LoweringRefusal {
+    var roles = new ArrayList<Role>();
+    boolean envelope = false;
+    for (Role role : callerRoles) {
+      roles.add(role);
+      if (role.spatialClass() == SpatialClass.ENVELOPE) envelope = true;
+    }
+
+    // The reader needs a role even for the open water that HostSlots leaves out of the forms.
+    if (!envelope) roles.add(StructureRoles.WATERWAY);
+    Solved solved = Solved.open(file, roles);
+    SolvedLine line = solved.line();
+    if (!envelope && line != null) checkSweep(line.sweep());
     return new HostSlots(solved);
+  }
+
+  /// The stand-in for open water must never reach the caller in the line or its forms.
+  private static void checkSweep(Form.Sweep sweep) throws LoweringRefusal {
+    for (var key : sweep.keys()) {
+      for (var section : key.sections()) {
+        if (section.part().role().spatialClass() == SpatialClass.ENVELOPE) {
+          throw Solved.missingRole(SpatialClass.ENVELOPE);
+        }
+      }
+    }
+    for (Brace brace : sweep.braces()) {
+      checkBrace(brace.parts());
+      if (brace.joints().isPresent()) checkBrace(brace.joints().get());
+    }
+  }
+
+  private static void checkBrace(Brace.Parts parts) throws LoweringRefusal {
+    if (parts.flat().role().spatialClass() == SpatialClass.ENVELOPE
+        || parts.gentle().role().spatialClass() == SpatialClass.ENVELOPE
+        || parts.diagonal().role().spatialClass() == SpatialClass.ENVELOPE
+        || parts.steep().role().spatialClass() == SpatialClass.ENVELOPE) {
+      throw Solved.missingRole(SpatialClass.ENVELOPE);
+    }
   }
 
   /// The open waterway in the saved file, including the cells the plan found empty.

@@ -160,7 +160,7 @@ lowerer both call it, so they cannot disagree about which inputs count or in wha
 | A formation file that is not the one of this solve, or is missing, or is there when none belongs | `stale_solution` |
 | Bytes that are no file of this version: another magic or version, a wrong checksum, or a file over the limit | `stale_solution` |
 | A file with the right checksum that breaks this document, the drawing section included | `Saved solution is damaged`, with the field and the byte, and that the file has to be deleted |
-| A whole file with a part of a class for which the reading kind gives no role | A sentence with the number of the class. The file is not the fault: the component has to own such a role |
+| A whole file with a part of a class for which the reading kind gives no role | A sentence naming the class. The lowerer gives its number, and the host reader gives its name and says the caller gives no role for it |
 
 The Engine runs no solver, on any element of the site, while a lowerer refuses in words of its own.
 Only `stale_solution` lets a solve run and replace the file. The last two rows are the exceptions
@@ -200,6 +200,12 @@ so a cell that sets air under it is in place while it holds air or flowing water
 water without a level and a solid block there are changes. A support's cap has its support's tag followed by
 `c`, which the [check](../README.md#check) reads. Tags order the parts of one class, as
 [structure types](types.md#what-reaches-the-lowerer) says.
+
+A component that reads a host with `HostSlots.read(file, callerRoles)` gives its own roles for the
+parts of the sweep and for the individual cells in `forms()`. The one-argument reader uses
+`StructureRoles.ALL`. Both readers give the positions of individual open water cells in
+`waterway()` and leave those parts out of the forms. The caller needs an envelope role only if
+a section or brace of the sweep uses it, including a joint. Two roles of one class are an error.
 
 The blocks are in the file, so the lowerer reads no kit. It compares the digest of the kit's bytes,
 which are then known to be the ones the solver took the blocks from. A block that needs block entity

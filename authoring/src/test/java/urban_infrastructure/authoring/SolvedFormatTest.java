@@ -27,11 +27,15 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.zip.CRC32;
+import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.RoleName;
+import org.assemblyengine.extension.api.Scope;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Anchor;
+import org.assemblyengine.extension.api.lowering.Brace;
 import org.assemblyengine.extension.api.lowering.Firmness;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Key;
@@ -369,6 +373,164 @@ final class SolvedFormatTest {
     assertEquals(laned.lanes(), solved.line().lanes());
     assertEquals(cells.get(1).at(), solved.cells().get(1).at());
     assertEquals(whole, solved.carried());
+  }
+
+  /// A second component has a role of its own for every class.
+  private static ArrayList<Role> callerRoles() {
+    var roles = new ArrayList<Role>();
+    for (Role role : SolvedExample.ROLES) {
+      roles.add(
+          new Role(
+              new RoleName("caller:" + role.spatialClass().text()),
+              role.spatialClass(),
+              Scope.UNSCOPED,
+              role.runningWater()));
+    }
+    return roles;
+  }
+
+  @Test
+  void readsTheSameSweepAndLooseCellsInAnotherComponentsRoles() throws LoweringRefusal {
+    var site = BridgeSite.straight("std_piers", 40).valley(40);
+    var file = site.solved().data();
+    var roles = callerRoles();
+    var expectedRoles = List.copyOf(roles);
+
+    var original = HostSlots.read(file);
+    var projected = HostSlots.read(file, roles);
+    roles.clear();
+    var expected = (Lowered) BridgeSite.lower(original.forms());
+    var actual = (Lowered) BridgeSite.lower(projected.forms());
+
+    assertTrue(expected.cells().size() > original.cells().size());
+    assertEquals(expected.cells().keySet(), actual.cells().keySet());
+    assertEquals(original.cleared(), projected.cleared());
+    assertEquals(original.waterway(), projected.waterway());
+    assertEquals(original.slots(), projected.slots());
+    for (var entry : expected.cells().entrySet()) {
+      var cell = actual.cells().get(entry.getKey());
+      assertEquals(entry.getValue().state(), cell.state());
+      var part = cell.part().orElseThrow();
+      assertEquals(
+          entry.getValue().part().orElseThrow().role().spatialClass(), part.role().spatialClass());
+      assertTrue(expectedRoles.contains(part.role()));
+    }
+  }
+
+  @Test
+  void readsIndividualWaterwayCellsWithoutAnEnvelopeRole() throws LoweringRefusal {
+    var file = SolvedExample.write();
+    var roles = callerRoles();
+    roles.remove(6);
+
+    var host = HostSlots.read(file, roles);
+
+    assertEquals(List.of(new Position(105, 62, -19)), host.waterway());
+    assertEquals(HostSlots.read(file, callerRoles()).forms(), host.forms());
+    assertEquals(HostSlots.read(file, callerRoles()).line().sweep(), host.line().sweep());
+    assertTrue(host.cells().stream().noneMatch(cell -> host.waterway().contains(cell.at())));
+  }
+
+  @Test
+  void refusesAHostWithNoRoleForItsGround() {
+    var roles = callerRoles();
+    roles.remove(5);
+
+    var missing =
+        assertThrows(LoweringRefusal.class, () -> HostSlots.read(SolvedExample.write(), roles));
+
+    assertEquals(
+        "The saved solution has a part of class earth, and the caller gives no role for it.",
+        missing.getMessage());
+  }
+
+  @Test
+  void refusesTwoHostRolesOfOneClass() {
+    var roles = callerRoles();
+    roles.add(SolvedExample.role("other", SpatialClass.SURFACE));
+
+    assertThrows(IllegalStateException.class, () -> HostSlots.read(SolvedExample.write(), roles));
+  }
+
+  @Test
+  void needsTheCallersEnvelopeRoleForASweptSection() throws LoweringRefusal {
+    var line = SolvedExample.curvedLine().sweep();
+    var keys =
+        List.of(new Key(new Place.Station(0), List.of(new Section(0, 0, SolvedExample.WATER))));
+    var sweep =
+        new Form.Sweep(
+            line.path(), line.radii(), line.laying(), List.of(), List.of(), keys, List.of());
+    var file =
+        SolvedWriter.write(
+            1,
+            new SolvedInputs(new Name("bridge"), SolvedExample.digest(1)),
+            null,
+            SolvedExample.whole(sweep),
+            List.of());
+    var roles = callerRoles();
+
+    var host = HostSlots.read(file, roles);
+    var lowered = (Lowered) BridgeSite.lower(host.forms());
+
+    assertTrue(!lowered.cells().isEmpty());
+    for (var cell : lowered.cells().values()) {
+      assertEquals(roles.get(6), cell.part().orElseThrow().role());
+    }
+    refusesSweepWithoutEnvelope(file);
+  }
+
+  @Test
+  void needsTheCallersEnvelopeRoleForBracePartsAndJoints() throws LoweringRefusal {
+    var line = SolvedExample.line().sweep();
+    var brace = line.braces().getFirst();
+    var water =
+        new Brace.Parts(
+            SolvedExample.BEAM, SolvedExample.BEAM, SolvedExample.BEAM, SolvedExample.WATER);
+    for (boolean joint : List.of(false, true)) {
+      var changed =
+          new Brace(
+              brace.from(),
+              brace.to(),
+              brace.step(),
+              brace.every(),
+              brace.start(),
+              joint ? brace.parts() : water,
+              joint ? Optional.of(water) : Optional.empty());
+      var sweep =
+          new Form.Sweep(
+              line.path(),
+              line.radii(),
+              line.laying(),
+              List.of(),
+              List.of(),
+              line.keys(),
+              List.of(changed));
+      var file =
+          SolvedWriter.write(
+              1,
+              new SolvedInputs(new Name("bridge"), SolvedExample.digest(1)),
+              null,
+              SolvedExample.whole(sweep),
+              List.of());
+      var roles = callerRoles();
+
+      var actual = HostSlots.read(file, roles).line().sweep().braces().getFirst();
+
+      assertEquals(
+          roles.get(6), (joint ? actual.joints().orElseThrow() : actual.parts()).steep().role());
+      refusesSweepWithoutEnvelope(file);
+    }
+  }
+
+  private static void refusesSweepWithoutEnvelope(ByteBuffer file) {
+    var roles = callerRoles();
+    roles.remove(6);
+
+    var missing = assertThrows(LoweringRefusal.class, () -> HostSlots.read(file, roles));
+
+    assertEquals(
+        "The saved solution has a part of class envelope, and the caller gives no role for it.",
+        missing.getMessage());
   }
 
   // The roles a kind gives the reader
