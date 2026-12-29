@@ -138,16 +138,26 @@ final class BridgeWords {
 
     Position at = stopping.obstruction().get();
     // A bridge beside is read as air, so it is named where another cell has its block.
-    String there =
+    String block =
         design
             .besideAt(at)
-            .map(other -> other.text() + " at " + BridgeCheck.told(at))
-            .orElseGet(() -> blockAt(design, at));
-    String block = " In the way: " + there + ".";
+            .map(other -> " In the way: " + other.text() + " at " + BridgeCheck.told(at) + ".")
+            .orElseGet(
+                () -> " In the way: " + blockAt(design, at) + "." + nameInBeside(design, at));
     String told = reason + block;
     return word.equals("max_span") && told.codePointCount(0, told.length()) > LONGEST
         ? opening + ReasonWords.support(word) + span + "." + block
         : told;
+  }
+
+  /// The advice where the block at a cell is of a bridge that `beside` does not name.
+  private static String nameInBeside(BridgeDesign design, Position at) {
+    Builder builder = design.bridgeBlocks(List.of(at)).get(at);
+    if (builder == null) {
+      return "";
+    }
+    String other = builder.element().text();
+    return " It is a block of the bridge " + other + ". Name " + other + " in beside.";
   }
 
   /// A block and its cell, as `minecraft:stone at [1, 2, 3]`.
