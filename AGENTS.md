@@ -45,6 +45,8 @@ practical. These rules apply to tests and fixture components as well as producti
 * Use `///` markdown comments on types, public methods and non-trivial methods. Explain the
   rule in words. Overrides may inherit their contract. `commentCheck`, part of `check`, fails on a
   public name in the engine or authoring part that has no comment.
+* `@Nullable` marks what can be null, and `@NotNull` isn't used. Everything else is non-null,
+  and compiling main source checks it with NullAway.
 * Use immutable values and collections where possible. Sort all persisted output in its
   specified order. Keep authoring records, lambdas and method references out of lowerers.
 * Use JUnit on the current major (JUnit 6). Name each case for the behavior it protects,

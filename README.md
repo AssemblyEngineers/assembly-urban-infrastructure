@@ -612,6 +612,12 @@ contents of the component jar and that packing the same parts twice gives the sa
 run the Studio module in the published testkit's context, with its `StudioModuleChecks` and
 `TokenLint`. [Testing the Studio module](#testing-the-studio-module) lists its other tests.
 
+Compiling main source also checks it for null mistakes with
+[NullAway](https://github.com/uber/NullAway), and a mistake fails the build. A value in this
+repository's packages or in the Engine APIs is non-null unless it is marked with JSpecify's
+`@Nullable`. The check takes the Studio API and Earthworks on trust, because neither says yet what
+can be null. Tests and fixture components are not checked.
+
 ### Build from a local Maven repository
 
 `-PapiRepository=/absolute/path/to/maven` takes every module in the table from that directory
