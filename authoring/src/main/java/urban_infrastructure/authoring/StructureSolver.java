@@ -140,7 +140,7 @@ public final class StructureSolver implements Solver {
       // element gives its blocks up, so the solve is made again without them.
       boolean stoppedAtOne =
           outcome instanceof Stopped stopped && followers.find(met.cells(stopped));
-      if (!stoppedAtOne && !followers.find(met.owed())) {
+      if (!stoppedAtOne && !followers.find(met.followerBlocks) && !followers.find(met.owed())) {
         return outcome;
       }
     }
@@ -166,6 +166,9 @@ public final class StructureSolver implements Solver {
       SnapshotWorld before = HostBlocks.over(problem, record.before());
       StructureDesign design =
           given(read.apply(problem, before), "the function that reads the design");
+      if (followers.giveWay(design.givesWayTo())) {
+        return attempt(followers, met);
+      }
       // Nothing but a reason asks these two, so a solve that passes would never come to them.
       given(design.word(), "StructureDesign.word()");
       given(design.line(), "StructureDesign.line()");
@@ -181,6 +184,7 @@ public final class StructureSolver implements Solver {
       met.replaces = design.replaces();
       met.ground = design.takesFromFollowers() ? context.ground() : null;
       Outcome outcome = laid(context, record, followers, met);
+      met.followerBlocks = design.followerBlocksMet();
       if (outcome instanceof Stopped stopped
           && design.setApart()
           && !(laid(context, record(problem, design), followers, new Followers.Met())

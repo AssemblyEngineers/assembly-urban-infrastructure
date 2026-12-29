@@ -5,11 +5,16 @@ import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -18,6 +23,7 @@ import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.kit.Kit;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
@@ -36,7 +42,8 @@ import urban_infrastructure.Tunnel;
 /// @param clearOverRoad the blocks that stay clear over a road
 /// @param clearOverWater the blocks that stay clear over water
 /// @param crossed the roadways and built blocks of what `crosses` names, followed by the lower deck
-///   of the carried element where it returns under or beside the bridge
+///   of the carried element where it returns under or beside the bridge, and then by the blocks of
+///   each bridge in `beside`
 /// @param carried the surface blocks of the whole deck of the carried element, or none: one for
 ///   each column at the height of its nearest station, and both where the line passes over itself
 /// @param stretch those of `carried` along the bridge's own stations
@@ -51,6 +58,7 @@ import urban_infrastructure.Tunnel;
 ///   every cell that it sets is in it. It comes from the line and the type and not from the cells
 ///   laid, so that the check can find a layout wrong
 /// @param world the world as it was before the bridge, which every read of the ground goes to
+/// @param theirs the cells that the bridges in `beside` write, each with what the solve reads there
 record BridgeDesign(
     Problem problem,
     StructureLine line,
@@ -66,7 +74,8 @@ record BridgeDesign(
     Set<Position> hostSet,
     NaturalGround ground,
     Box declared,
-    SnapshotWorld world) {
+    SnapshotWorld world,
+    Map<Position, BlockState> theirs) {
   /// The largest `max_step` that a bridge may write.
   private static final long MOST_STEP = 384;
 
@@ -132,6 +141,9 @@ record BridgeDesign(
             world,
             Tunnel.KIND,
             " A bridge keeps clear of water without naming it.");
+    var beside = StructureCrossings.beside(problem, Bridge.BESIDE, line, Bridge.KIND);
+    var crossed = new ArrayList<>(below(structure, request, carried, survey.below()));
+    crossed.addAll(beside.blocks());
     return new BridgeDesign(
         problem,
         line,
@@ -142,12 +154,13 @@ record BridgeDesign(
         structure.has(Bridge.IN_WATER.name()) && structure.choice(Bridge.IN_WATER.name()) == 1,
         StructureSettings.clearance(problem, "clear_over_road"),
         StructureSettings.clearance(problem, "clear_over_water"),
-        below(structure, request, carried, survey.below()),
+        crossed,
         carried,
         HostBlocks.held(problem, carried.whole()),
         NaturalGround.read(problem),
         declared(problem, line, asked),
-        survey.world());
+        survey.world(),
+        beside.shown());
   }
 
   /// Beyond the approaches, a return of the host has the same clearance as a road in `crosses`.
@@ -174,6 +187,48 @@ record BridgeDesign(
     Element bridge = problem.element();
     return bridge.has(StructureMembers.CARRIES.name())
         && bridge.element(StructureMembers.CARRIES.name()).equals(name);
+  }
+
+  /// Where `beside` names an element.
+  Optional<StopSubject> inBeside(Name name) {
+    Element bridge = problem.element();
+    Name member = Bridge.BESIDE.name();
+    int count = bridge.has(member) ? bridge.count(member) : 0;
+    for (int i = 0; i < count; i++) {
+      if (bridge.element(member, i).equals(name)) {
+        return Optional.of(new StopSubject(bridge.name(), member, i));
+      }
+    }
+    return Optional.empty();
+  }
+
+  /// The first bridge in `beside` that writes a cell.
+  Optional<Name> besideAt(Position at) {
+    return crossed.stream()
+        .filter(below -> below.kind() == Supports.Below.Kind.BESIDE && below.cells().contains(at))
+        .map(Supports.Below::name)
+        .findFirst();
+  }
+
+  /// Those of the cells that hold a block of another bridge, each with who built it, but for the
+  /// cells that a bridge in `beside` writes. Which elements are bridges is asked only where
+  /// somebody built, so the solved file of a bridge with nothing near it does not record them.
+  Map<Position, Builder> bridgeBlocks(Collection<Position> cells) {
+    List<Position> open = cells.stream().filter(at -> !theirs.containsKey(at)).toList();
+    var blocks = new TreeMap<Position, Builder>(SupportJudge.FIRST);
+    Map<Position, Builder> built = open.isEmpty() ? Map.of() : problem.builders(open);
+    if (built.isEmpty()) {
+      return blocks;
+    }
+    var bridges = new HashSet<Name>();
+    problem.peers(Bridge.KIND).forEach(peer -> bridges.add(peer.name()));
+    bridges.remove(problem.element().name());
+    built.forEach((at, builder) -> {
+      if (bridges.contains(builder.element())) {
+        blocks.put(at, builder);
+      }
+    });
+    return blocks;
   }
 
   /// Only a roadway has a clear height or a band in the drawing.

@@ -42,8 +42,12 @@ final class BridgeWords {
           built(design, stopping)
               .or(() -> tooLow(stopping))
               .orElseGet(() -> why(design, rejection.reason(), rejection.crossed()));
-      if (rejection.crossed().filter(design::carries).isPresent()) {
-        cause += " at " + BridgeCheck.told(stopping.obstruction().orElseThrow());
+      if (stopping.obstruction().isPresent()
+          && rejection
+              .crossed()
+              .filter(below -> design.carries(below) || design.inBeside(below).isPresent())
+              .isPresent()) {
+        cause += " at " + BridgeCheck.told(stopping.obstruction().get());
       }
       String span =
           rejection.reason().equals("max_span") && widest.isPresent()
@@ -52,7 +56,7 @@ final class BridgeWords {
       String reason =
           opening + cause + span + "." + advice(design, rejection.reason(), stopping.still());
       reason = withBlockInTheWay(design, stopping, reason, opening, span);
-      Optional<StopSubject> subject = subject(design, rejection.reason());
+      Optional<StopSubject> subject = subject(design, stopping);
       stops.add(new Stop(reason, rejection.box(), subject));
     }
     return new Stopped(stops.getFirst().reason(), stops);
@@ -107,8 +111,15 @@ final class BridgeWords {
     }
     return stopping
         .obstruction()
-        .map(at ->
-            "the " + blockAt(design, at) + " is neither known natural ground nor named in crosses");
+        .map(at -> {
+          String block = "the " + blockAt(design, at);
+          Builder builder = design.bridgeBlocks(List.of(at)).get(at);
+          if (builder == null) {
+            return block + " is neither known natural ground nor named in crosses";
+          }
+          String other = builder.element().text();
+          return block + " is a block of the bridge " + other + ". Name " + other + " in beside";
+        });
   }
 
   /// A stop for the whole layout with the built block that took a place from it, where one did. The
@@ -125,7 +136,14 @@ final class BridgeWords {
       return reason;
     }
 
-    String block = " In the way: " + blockAt(design, stopping.obstruction().get()) + ".";
+    Position at = stopping.obstruction().get();
+    // A bridge beside is read as air, so it is named where another cell has its block.
+    String there =
+        design
+            .besideAt(at)
+            .map(other -> other.text() + " at " + BridgeCheck.told(at))
+            .orElseGet(() -> blockAt(design, at));
+    String block = " In the way: " + there + ".";
     String told = reason + block;
     return word.equals("max_span") && told.codePointCount(0, told.length()) > LONGEST
         ? opening + ReasonWords.support(word) + span + "." + block
@@ -169,8 +187,22 @@ final class BridgeWords {
   }
 
   /// The member to change for a reason, where one is.
-  private static Optional<StopSubject> subject(BridgeDesign design, String word) {
+  private static Optional<StopSubject> subject(
+      BridgeDesign design, SupportPlacement.Stopping stopping) {
     Name element = design.problem().element().name();
+    String word = stopping.rejection().reason();
+    Optional<StopSubject> beside =
+        stopping.rejection().crossed().filter(_ -> word.equals("built")).flatMap(design::inBeside);
+    if (beside.isPresent()) {
+      return beside;
+    }
+    if (word.equals("unnamed")
+        && stopping
+            .obstruction()
+            .filter(at -> !design.bridgeBlocks(List.of(at)).isEmpty())
+            .isPresent()) {
+      return Optional.of(new StopSubject(element, Bridge.BESIDE.name()));
+    }
     return switch (word) {
       case "in_water" -> Optional.of(new StopSubject(element, Bridge.IN_WATER.name()));
       case "keep" -> Optional.of(new StopSubject(element, StructureMembers.KEEP.name()));
@@ -237,6 +269,15 @@ final class BridgeWords {
         return " Name "
             + builder.element().text()
             + " in crosses to keep the supports clear of the tunnel from the first solve.";
+      }
+    }
+    var bridges = design.bridgeBlocks(placed.taken());
+    for (Position at : placed.taken()) {
+      Builder builder = bridges.get(at);
+      if (builder != null) {
+        return " Name "
+            + builder.element().text()
+            + " in beside to keep the supports clear of it from the first solve.";
       }
     }
     return "";

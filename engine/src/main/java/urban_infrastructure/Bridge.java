@@ -38,6 +38,10 @@ public final class Bridge {
   /// The elements the bridge passes over.
   public static final Member CROSSES = Member.optional(Member.elements(new Name("crosses")));
 
+  /// The bridges that stand beside this one and were there first: this one is solved after them and
+  /// keeps its supports clear of their blocks.
+  public static final Member BESIDE = Member.optional(Member.elements(new Name("beside")));
+
   /// Whether a leg or a footing may stand in water: `no`, the word at 0, or `yes`.
   public static final Member IN_WATER =
       Member.optional(Member.choice(new Name("in_water"), "no", "yes"));
@@ -82,8 +86,8 @@ public final class Bridge {
 
   private Bridge() {}
 
-  /// What a bridge is solved from: what every structure is, and each element it crosses. The solver
-  /// and the lowerer both call this.
+  /// What a bridge is solved from: what every structure is, and each element it crosses or stands
+  /// beside. The solver and the lowerer both call this.
   ///
   /// @param structure an element of the kind `bridge`
   public static SolvedInputs inputs(Element structure) {
@@ -91,13 +95,17 @@ public final class Bridge {
     if (StructureMembers.removed(structure)) {
       return inputs;
     }
-    Name crosses = CROSSES.name();
-    if (structure.has(crosses)) {
-      for (int i = 0; i < structure.count(crosses); i++) {
-        inputs.with(crosses, i, structure.digestOf(crosses, i));
+    addEach(inputs, structure, CROSSES.name());
+    addEach(inputs, structure, BESIDE.name());
+    return inputs;
+  }
+
+  private static void addEach(SolvedInputs inputs, Element structure, Name member) {
+    if (structure.has(member)) {
+      for (int i = 0; i < structure.count(member); i++) {
+        inputs.with(member, i, structure.digestOf(member, i));
       }
     }
-    return inputs;
   }
 
   /// The members of the kind `bridge` as it declares them, its two solved files included.
@@ -118,6 +126,7 @@ public final class Bridge {
     reads.add(StructureMembers.CARRIED);
     reads.add(StructureMembers.TYPED);
     reads.add(new Read.OfDigest(CROSSES.name()));
+    reads.add(new Read.OfDigest(BESIDE.name()));
     List<Member> members = StructureMembers.members(declarations);
     members.add(StructureMembers.FORMATION);
     ElementKind kind = new ElementKind(KIND, members, new ArrayList<Member>(), reads, new Lay());
@@ -154,6 +163,14 @@ public final class Bridge {
                 .description(
                     "Roads and tunnels the bridge passes over. It keeps the height above each"
                         + " roadway clear and places its supports clear of each tunnel.")
+                .build()));
+    declarations.add(
+        BESIDE.withPresentation(
+            MemberPresentation.builder()
+                .label("Beside")
+                .description(
+                    "Bridges that stand next to this one. This one is solved after them and gives"
+                        + " way: its supports and footings keep clear of their blocks.")
                 .build()));
     declarations.add(
         IN_WATER.withPresentation(

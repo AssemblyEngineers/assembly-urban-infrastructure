@@ -16,10 +16,12 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -57,12 +59,20 @@ final class SupportPlacement {
   ///   it
   /// @param abutments the columns, at height 0, that the abutments stand in
   /// @param structures the named structures that a leg or footing must stand clear of
-  record Underground(Predicate<Position> ground, Set<Position> abutments, Set<Name> structures) {
-    static final Underground UNKNOWN = new Underground(_ -> false, Set.of(), Set.of());
+  /// @param otherBridges those of some cells that hold a block of another bridge, which the deck
+  ///   passes over though nothing names it
+  record Underground(
+      Predicate<Position> ground,
+      Set<Position> abutments,
+      Set<Name> structures,
+      Function<List<Position>, Set<Position>> otherBridges) {
+    static final Underground UNKNOWN =
+        new Underground(_ -> false, Set.of(), Set.of(), _ -> Set.of());
 
-    /// A road names the whole column. A structure read from its solved file names only its cells.
+    /// A road names the whole column. A structure read from its solved file names only its cells,
+    /// and a bridge beside names nothing.
     boolean namesColumn(Supports.Below below) {
-      return !structures.contains(below.name());
+      return below.kind() != Supports.Below.Kind.BESIDE && !structures.contains(below.name());
     }
 
     /// Of the heights of a column that hold something built, the highest first, those with no
@@ -134,6 +144,9 @@ final class SupportPlacement {
   /// The built blocks that took a place from a support.
   private final Set<Position> taken = new TreeSet<>(SupportJudge.FIRST);
 
+  /// The cells of bridges beside that took a place from a support.
+  private final Set<Position> beside = new TreeSet<>(SupportJudge.FIRST);
+
   private OptionalLong widest = OptionalLong.empty();
   private final Map<Integer, Integer> moves = new TreeMap<>();
 
@@ -165,6 +178,11 @@ final class SupportPlacement {
   /// The built blocks that took a place from a support, in the order in which they are told.
   List<Position> taken() {
     return List.copyOf(taken);
+  }
+
+  /// Every built cell that no name covers and that was in the way of a place which was tried.
+  Set<Position> unnamed() {
+    return judge.unnamed();
   }
 
   /// Why a bridge stops, once [#answer] has run, and empty when it does not. These are the
@@ -316,6 +334,12 @@ final class SupportPlacement {
 
     for (Fault fault : found) {
       List<Position> cells = requireNonNull(faults.get(fault));
+      if (fault.reason().equals("unnamed")) {
+        cells.removeAll(underground.otherBridges().apply(cells));
+        if (cells.isEmpty()) {
+          continue;
+        }
+      }
       if (fault.reason().equals("clearance")) {
         tooLow(fault, cells);
       } else {
@@ -389,7 +413,7 @@ final class SupportPlacement {
         switch (below.kind()) {
           case ROADWAY -> question.clearOverRoad();
           case WATER -> question.clearOverWater();
-          case BUILT -> -1;
+          case BUILT, BESIDE -> -1;
         };
     return clear >= 0 && height >= low - clear && height <= high
         ? Optional.of(Map.entry(new Fault("clearance", Optional.of(below.name())), height))
@@ -477,6 +501,10 @@ final class SupportPlacement {
         case SupportJudge.Barred barred -> {
           if (barred.reason().equals("unnamed")) {
             barred.obstruction().ifPresent(taken::add);
+          } else if (barred.reason().equals("built")) {
+            // Only a bridge beside tells a cell here. It is kept apart, since who built it is not
+            // asked: the answer would change once it is built.
+            barred.obstruction().ifPresent(beside::add);
           }
           if (barred.leaves()) {
             bars.add(barred.reason());
@@ -891,7 +919,8 @@ final class SupportPlacement {
   /// The built block nearest along the line to a station among those that took a place from a
   /// support, which a stop for the whole layout names.
   private Optional<Position> takenNear(int station) {
-    return taken.stream().min(Comparator.comparingInt(at -> Math.abs(station(at) - station)));
+    return Stream.concat(taken.stream(), beside.stream())
+        .min(Comparator.comparingInt(at -> Math.abs(station(at) - station)));
   }
 
   /// The first stretch longer than max_span that no support can stand or reach into, from any of

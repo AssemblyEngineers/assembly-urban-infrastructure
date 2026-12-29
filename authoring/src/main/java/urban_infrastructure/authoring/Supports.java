@@ -441,7 +441,8 @@ public final class Supports {
   /// @param cells for a roadway, the blocks of its surface. A column where the road passes over
   ///   itself has a surface at each of its heights, and every one has to be given. For water, its
   ///   surface blocks; for anything built, its blocks. A built block in a column that has one of
-  ///   these is taken to be its own
+  ///   these is taken to be its own. For a bridge beside, every cell that it writes, which says
+  ///   nothing of the rest of the column
   public record Below(Name name, Kind kind, List<Position> cells) {
     /// Copies the cells.
     public Below {
@@ -457,7 +458,10 @@ public final class Supports {
       /// Water, which needs `clear_over_water` above it.
       WATER,
       /// Something built that is no road.
-      BUILT
+      BUILT,
+      /// Another bridge that stands beside this one. Its cells are not crossed: a support, its cap
+      /// and its footing keep clear of them and may stand in the same column.
+      BESIDE
     }
   }
 

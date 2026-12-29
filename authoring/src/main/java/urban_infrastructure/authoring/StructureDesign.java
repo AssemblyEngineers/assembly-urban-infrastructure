@@ -364,6 +364,18 @@ public abstract class StructureDesign {
   void requireSite(
       StructureContext context, StructureRecord record, TypeLayout layout, Lowered lowered) {}
 
+  /// The blocks that the structure gives way to, each with what the solve reads there. The solve is
+  /// made again with them shown so, the same before and after their element is built.
+  Map<Position, BlockState> givesWayTo() {
+    return Map.of();
+  }
+
+  /// Blocks of elements that follow the structure which its layout looked at, though no stop tells
+  /// of them. The solve is made again without them.
+  List<Position> followerBlocksMet() {
+    return List.of();
+  }
+
   /// Whether the solve may take over the cells that an element that follows the structure built in.
   boolean takesFromFollowers() {
     return true;

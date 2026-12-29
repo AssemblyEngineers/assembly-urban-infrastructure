@@ -96,6 +96,8 @@ final class SupportJudge {
   /// For each row at a fixed place, the columns that it might take, once another row asks.
   private final Map<Integer, Set<Position>> taken = new HashMap<>();
 
+  private final Set<Position> seen = new TreeSet<>(FIRST);
+
   SupportJudge(
       Supports.Question question,
       LegShapes shapes,
@@ -115,6 +117,11 @@ final class SupportJudge {
         named.computeIfAbsent(column(at), _ -> new ArrayList<>()).add(new Named(at.y(), below));
       }
     }
+  }
+
+  /// The built cells that no name covers, from every place judged so far.
+  Set<Position> unnamed() {
+    return Collections.unmodifiableSet(seen);
   }
 
   static Position column(Position at) {
@@ -417,6 +424,13 @@ final class SupportJudge {
             trial.bar("built", name);
           }
         }
+        case BESIDE -> {
+          // Where the deck reaches, the cell is the deck's and not the support's.
+          Long deck = question.lowest().get(column(block));
+          if (height >= bottom && height <= top && (deck == null || height < deck)) {
+            trial.fault("built", name, Optional.of(new Position(block.x(), height, block.z())));
+          }
+        }
       }
     }
   }
@@ -565,6 +579,7 @@ final class SupportJudge {
     private Optional<Name> crossed = Optional.empty();
     private @Nullable String fault;
     private Optional<Name> faulted = Optional.empty();
+    private Optional<Position> faultedAt = Optional.empty();
 
     Trial(Supports.Row row, int from) {
       this.row = row;
@@ -639,17 +654,23 @@ final class SupportJudge {
     }
 
     void fault(String reason, Optional<Name> name) {
+      fault(reason, name, Optional.empty());
+    }
+
+    void fault(String reason, Optional<Name> name, Optional<Position> at) {
       if (fault == null || FAULTS.indexOf(reason) < FAULTS.indexOf(fault)) {
         fault = reason;
         faulted = name;
+        faultedAt = at;
       }
     }
 
     Verdict verdict(List<OptionalLong> footings) {
+      seen.addAll(unnamed);
       // The survey can also see the lining as a built block. That bar must not let a pier
       // disappear when the tunnel leaves it no place.
       if (fault != null && fault.equals("built")) {
-        return new Barred(fault, faulted, false, box(), Optional.empty());
+        return new Barred(fault, faulted, false, box(), faultedAt);
       }
       if (bar != null) {
         return new Barred(bar, crossed, true, box(), obstruction);

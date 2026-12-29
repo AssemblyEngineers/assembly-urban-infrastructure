@@ -6,9 +6,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -20,13 +22,93 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.HostSlots;
 import urban_infrastructure.StructureMembers;
+import urban_infrastructure.StructureRoles;
 
-/// The elements that a structure passes over, which a member of its kind names.
+/// The elements that a structure passes over or stands beside, which members of its kind name.
 final class StructureCrossings {
   private StructureCrossings() {}
 
   /// What a structure sees below it. Only the elements that it names can supply solved blocks.
   record Survey(List<Supports.Below> below, SnapshotWorld world) {}
+
+  /// What a structure sees of those beside it, from their solved files alone.
+  ///
+  /// @param blocks every cell that each writes
+  /// @param shown what the solve reads at those cells, whether or not the others are built
+  record Beside(List<Supports.Below> blocks, Map<Position, BlockState> shown) {}
+
+  /// The blocks of the elements that the member names, each of which has to be of the kind. A name
+  /// that is missing or that leads back here never gets this far: the Engine stops at it.
+  ///
+  /// The shown blocks are the ground that an element gives back, its water, and air for the rest,
+  /// so that nothing it built bears, is felled or is cleared.
+  ///
+  /// @throws Refusal at a name of another kind, or an element whose solved file does not read
+  static Beside beside(Problem problem, Member member, StructureLine line, Name kind) {
+    Element structure = problem.element();
+    var blocks = new ArrayList<Supports.Below>();
+    var shown = new TreeMap<Position, BlockState>();
+    if (!structure.has(member.name())) {
+      return new Beside(blocks, shown);
+    }
+    Set<Name> peers = new LinkedHashSet<>();
+    problem.peers(kind).forEach(peer -> peers.add(peer.name()));
+    for (int i = 0; i < structure.count(member.name()); i++) {
+      Name other = structure.element(member.name(), i);
+      var subject = new StopSubject(structure.name(), member.name(), i);
+      if (!peers.contains(other)) {
+        String reason =
+            "The "
+                + kind.text()
+                + " "
+                + structure.name().text()
+                + " names "
+                + other.text()
+                + " in "
+                + member.name().text()
+                + ", which is not a "
+                + kind.text()
+                + ". Name a "
+                + kind.text()
+                + " there, or take "
+                + other.text()
+                + " out of "
+                + member.name().text()
+                + ".";
+        throw new Refusal(reason, StructureBlocks.around(line.stations())).at(subject);
+      }
+      var theirs = new TreeMap<Position, BlockState>();
+      lowered(problem, other, line, subject)
+          .ifPresent(written -> {
+            var air = new BlockState("minecraft:air", Map.of());
+            written.cleared().forEach(at -> theirs.put(at, air));
+            written
+                .cells()
+                .forEach((at, cell) ->
+                    theirs.put(
+                        at,
+                        cell.part()
+                                .filter(part -> part.role().equals(StructureRoles.GROUND))
+                                .isPresent()
+                            ? cell.state()
+                            : holdsWater(cell.state()) ? water() : air));
+          });
+      var cells = new ArrayList<>(theirs.keySet());
+      cells.sort(SupportJudge.FIRST);
+      blocks.add(new Supports.Below(other, Supports.Below.Kind.BESIDE, cells));
+      shown.putAll(theirs);
+    }
+    return new Beside(blocks, shown);
+  }
+
+  private static boolean holdsWater(BlockState state) {
+    return SupportBlocks.WATER.contains(state.block())
+        || state.property("waterlogged", "false").equals("true");
+  }
+
+  private static BlockState water() {
+    return new BlockState("minecraft:water", Map.of());
+  }
 
   /// The peer query identifies a component's kind, even when the element carries a road. It gives
   /// the names. The digest read of crosses makes each named element's files available.
@@ -99,27 +181,39 @@ final class StructureCrossings {
       StructureLine line,
       StopSubject subject,
       Map<Position, BlockState> shown) {
-    Element element = problem.named(name);
     var blocks = new ArrayList<Position>();
+    lowered(problem, name, line, subject)
+        .ifPresent(written -> {
+          var air = new BlockState("minecraft:air", Map.of());
+          written.cleared().forEach(at -> shown.put(at, air));
+          written
+              .cells()
+              .forEach((at, cell) -> {
+                shown.put(at, cell.state());
+                if (!SupportBlocks.AIR.contains(cell.state().block())) {
+                  blocks.add(at);
+                }
+              });
+          blocks.sort(SupportJudge.FIRST);
+        });
+    return new Supports.Below(name, Supports.Below.Kind.BUILT, blocks);
+  }
+
+  /// The cells that an element's solved file writes.
+  private record Written(List<Position> cleared, Map<Position, LoweredCell> cells) {}
+
+  /// Empty where the file writes nothing.
+  private static Optional<Written> lowered(
+      Problem problem, Name name, StructureLine line, StopSubject subject) {
+    Element element = problem.named(name);
     try {
       HostSlots file = HostSlots.read(element.dataFile(StructureMembers.SOLVED.name()));
       var forms = file.forms();
       if (forms.isEmpty() && file.cleared().isEmpty()) {
-        return new Supports.Below(name, Supports.Below.Kind.BUILT, List.of());
+        return Optional.empty();
       }
       if (problem.lower(forms) instanceof Lowered lowered) {
-        var air = new BlockState("minecraft:air", Map.of());
-        file.cleared().forEach(at -> shown.put(at, air));
-        lowered
-            .cells()
-            .forEach((at, cell) -> {
-              shown.put(at, cell.state());
-              if (!SupportBlocks.AIR.contains(cell.state().block())) {
-                blocks.add(at);
-              }
-            });
-        blocks.sort(SupportJudge.FIRST);
-        return new Supports.Below(name, Supports.Below.Kind.BUILT, blocks);
+        return Optional.of(new Written(file.cleared(), lowered.cells()));
       }
     } catch (LoweringRefusal | IllegalArgumentException | IllegalStateException unreadable) {
       // A missing or unreadable file gives no answer for the ground below the structure.

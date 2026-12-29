@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.Function;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -23,7 +24,8 @@ final class SupportRounds {
       Supports.Answer answer,
       List<SupportPlacement.Stopping> stops,
       OptionalLong widest,
-      List<Position> taken) {}
+      List<Position> taken,
+      Set<Position> unnamed) {}
 
   private SupportRounds() {}
 
@@ -59,7 +61,8 @@ final class SupportRounds {
       if (!settled && stops.isEmpty()) {
         stops = List.of(placement.unsettled(moving(asked, known, found)));
       }
-      return new Outcome(asked, answer, stops, placement.widest(), placement.taken());
+      return new Outcome(
+          asked, answer, stops, placement.widest(), placement.taken(), placement.unnamed());
     }
   }
 

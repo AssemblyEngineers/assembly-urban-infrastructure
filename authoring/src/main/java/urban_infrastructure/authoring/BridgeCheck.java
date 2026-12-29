@@ -64,10 +64,10 @@ final class BridgeCheck {
                 }));
     var named = new HashSet<Position>();
     for (Supports.Below below : design.crossed()) {
-      if (below.kind() == Supports.Below.Kind.BUILT) {
-        named.addAll(below.cells());
-      } else {
+      if (below.kind() == Supports.Below.Kind.ROADWAY) {
         below.cells().forEach(at -> passed.add(SupportJudge.column(at)));
+      } else {
+        named.addAll(below.cells());
       }
     }
 
@@ -186,6 +186,10 @@ final class BridgeCheck {
         });
     for (int i = 0; i < design.crossed().size(); i++) {
       Supports.Below below = design.crossed().get(i);
+      if (below.kind() == Supports.Below.Kind.BESIDE) {
+        requireHoldingOff(design, below, lowered);
+        continue;
+      }
       if (below.kind() != Supports.Below.Kind.BUILT) {
         continue;
       }
@@ -200,6 +204,24 @@ final class BridgeCheck {
           throw new Refusal(reason, new Box(at, at))
               .at(new StopSubject(design.problem().element().name(), Bridge.CROSSES.name(), i));
         }
+      }
+    }
+  }
+
+  /// A support, cap, footing or abutment may not take a cell of a bridge beside. Where the other
+  /// parts of two bridges want one cell, the plan refuses it.
+  private static void requireHoldingOff(
+      BridgeDesign design, Supports.Below beside, Lowered lowered) {
+    for (Position at : beside.cells()) {
+      LoweredCell cell = lowered.cells().get(at);
+      if (cell != null && cell.part().filter(BridgeCheck::holding).isPresent()) {
+        String reason =
+            "A support of the bridge would stand in "
+                + beside.name().text()
+                + " at "
+                + told(at)
+                + ". Move the bridge or the support.";
+        throw new Refusal(reason, new Box(at, at)).at(design.inBeside(beside.name()).orElseThrow());
       }
     }
   }

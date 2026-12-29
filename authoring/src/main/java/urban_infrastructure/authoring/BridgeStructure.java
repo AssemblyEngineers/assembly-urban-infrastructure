@@ -15,6 +15,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -67,7 +68,8 @@ final class BridgeStructure extends StructureDesign {
             design.crossed().stream()
                 .filter(below -> below.kind() == Supports.Below.Kind.BUILT)
                 .map(Supports.Below::name)
-                .collect(Collectors.toSet()));
+                .collect(Collectors.toSet()),
+            cells -> design.bridgeBlocks(cells).keySet());
     this.placed =
         SupportRounds.place(
             moves -> question(design, walk, asked.rows(moves), lying, resting),
@@ -123,7 +125,10 @@ final class BridgeStructure extends StructureDesign {
   @Override
   Optional<Stopped> stoppedAsLaid(Lowered lowered) {
     Supports.Question question = placed.question();
-    List<Position> met = BridgeCheck.builtUnder(design, question, underground.ground(), lowered);
+    var met =
+        new ArrayList<>(BridgeCheck.builtUnder(design, question, underground.ground(), lowered));
+    // What another bridge built where this one sets nothing is no matter of this one's.
+    met.removeAll(design.bridgeBlocks(met).keySet());
     if (met.isEmpty()) {
       return Optional.empty();
     }
@@ -138,6 +143,32 @@ final class BridgeStructure extends StructureDesign {
     var stopping =
         new SupportPlacement.Stopping(rejection, "", Optional.empty(), Optional.of(first));
     return Optional.of(BridgeWords.refused(design, List.of(stopping), OptionalLong.empty()));
+  }
+
+  @Override
+  Map<Position, BlockState> givesWayTo() {
+    return design.theirs();
+  }
+
+  /// The blocks of the bridges that follow this one, where one of them took a place from a support.
+  /// This bridge does not look at those that are solved after it.
+  @Override
+  List<Position> followerBlocksMet() {
+    boolean asWanted =
+        placed.answer() instanceof Supports.Answer.Placed answer
+            && answer.places().stream().allMatch(place -> place.move() == 0);
+    if (asWanted
+        || placed.taken().isEmpty()
+        || design.problem().builders(placed.taken()).values().stream()
+            .noneMatch(Builder::followsTarget)
+        || design.bridgeBlocks(placed.taken()).values().stream()
+            .noneMatch(Builder::followsTarget)) {
+      return List.of();
+    }
+    return design.bridgeBlocks(placed.unnamed()).entrySet().stream()
+        .filter(block -> block.getValue().followsTarget())
+        .map(Map.Entry::getKey)
+        .toList();
   }
 
   @Override

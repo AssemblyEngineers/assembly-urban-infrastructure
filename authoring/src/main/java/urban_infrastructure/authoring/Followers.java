@@ -57,6 +57,9 @@ final class Followers {
 
     final List<Position> used = new ArrayList<>();
 
+    /// As [StructureDesign#followerBlocksMet] gives them.
+    List<Position> followerBlocks = List.of();
+
     /// Those that hold a block which could have stopped the solve: the cells that it has been to,
     /// and those of the boxes that it stopped at, as where no support can be placed.
     List<Position> cells(Stopped stopped) {
@@ -115,6 +118,24 @@ final class Followers {
               .toList());
     }
     return shown.size() > before;
+  }
+
+  /// Shows what the structure gives way to in place of what is there. A cell that the structure
+  /// holds reads as one where a follower built. True where a cell was not shown before.
+  boolean giveWay(Map<Position, BlockState> theirs) {
+    List<Position> open =
+        theirs.keySet().stream().filter(asked::add).sorted(FixtureChanges.ORDER).toList();
+    if (open.isEmpty()) {
+      return false;
+    }
+    StructureRecord record = StructureRecord.open(problem);
+    List<Position> held = open.stream().filter(at -> record.claimedAt(at) != null).toList();
+    Map<Position, BlockState> built = builtWhereBareIsAChange(held);
+    open.forEach(at -> {
+      BlockState stood = record.claimedAt(at) == null ? theirs.get(at) : built.get(at);
+      shown.put(at, stood == null ? bare(at) : stood);
+    });
+    return true;
   }
 
   /// Shows each of these cells without the follower's block in it. The ground under a part is read
