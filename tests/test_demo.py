@@ -2,6 +2,7 @@
 
 from itertools import combinations
 import json
+import math
 from pathlib import Path
 import re
 import shutil
@@ -56,6 +57,17 @@ class TourTest(unittest.TestCase):
                     if x1 <= x <= x2 and y1 <= y <= y2 and z1 <= z <= z2
                 ]
                 self.assertTrue(holding, (stop.title, view.label))
+
+    def test_the_sites_bounds_hold_every_plot(self):
+        text = (everything.DEMO / "designs/site.ae").read_text(encoding="utf-8")
+        corner = r"\[(-?\d+), -?\d+, (-?\d+)\]"
+        bounds = re.search(f"bounds = {{ min = {corner} max = {corner} }}", text).groups()
+        low_x, low_z, high_x, high_z = map(int, bounds)
+        for stop in tour.STOPS:
+            for (x1, x2, z1, z2), _ in stop.parts():
+                with self.subTest(stop.title):
+                    self.assertTrue(low_x <= x1 and x2 <= high_x, (x1, x2))
+                    self.assertTrue(low_z <= z1 and z2 <= high_z, (z1, z2))
 
     def test_no_player_can_stand_in_the_plots_of_two_stops(self):
         # Plots over one another have to leave more than a player's height between them.
@@ -259,7 +271,7 @@ earthwork grade {
                     with self.assertRaisesRegex(ValueError, wanted):
                         everything.write(Path(folder) / "moved")
 
-    def test_its_ground_lies_past_the_first_thirteen_stops_and_inside_the_world(self):
+    def test_its_ground_lies_past_the_first_thirteen_stops_and_before_stop_20(self):
         columns = set()
 
         class Laid:
@@ -268,10 +280,10 @@ earthwork grade {
 
         everything.ground(Laid())
         xs, zs = zip(*columns, strict=True)
-        width, depth = (16 * chunks for chunks in land.CHUNKS)
-        past = max(stop.plot[3] for stop in tour.STOPS[:13])
+        width = 16 * land.CHUNKS[0]
+        past, before = max(stop.plot[3] for stop in tour.STOPS[:13]), tour.STOPS[19].plot[2]
         self.assertTrue(0 <= min(xs) and max(xs) < width, (min(xs), max(xs)))
-        self.assertTrue(past < min(zs) and max(zs) < depth, (min(zs), max(zs)))
+        self.assertTrue(past < min(zs) and max(zs) < before, (min(zs), max(zs)))
 
 
 class JoinsTest(unittest.TestCase):
@@ -295,6 +307,41 @@ class JoinsTest(unittest.TestCase):
                     self.assertLessEqual(top, land.BASE, (x0, station))
                 else:
                     self.assertEqual(top, land.BASE + 14, (x0, station))
+
+    def test_the_views_show_the_joints(self):
+        side, into, out = tour.STOPS[19].views
+
+        def place(point, road):
+            """How many stations along a road of the joins a point lies, and how far aside."""
+            (x0, z0), (dx, dz) = land.JOINS[road]
+            x, z = point[0] - x0, point[2] - z0
+            squared = dx * dx + dz * dz
+            return (x * dx + z * dz) / squared * (dx + dz), (z * dx - x * dz) / squared**0.5
+
+        joint = land.JOINS_TUNNEL
+        with self.subTest(side.label):
+            (x0, z0), (dx, dz) = land.JOINS[0]
+            at_joint = (x0 + dx * joint / (dx + dz), z0 + dz * joint / (dx + dz))
+            x, y, z = side.at
+            self.assertLess(math.dist((side.look[0], side.look[2]), at_joint), 3)
+            self.assertLess(math.dist((x, z), at_joint), 32)
+            # Off the road, on open ground that no hill covers.
+            self.assertGreater(abs(place(side.at, 0)[1]), 10)
+            self.assertLessEqual(land.surface(x, z), land.BASE)
+            self.assertEqual(y, land.surface(x, z) + 1)
+        # The other two views stand on a deck and look along it through a mouth.
+        for view, road in ((into, 0), (out, 1)):
+            with self.subTest(view.label):
+                self.assertEqual(view.at[1], land.BASE + 1)
+                self.assertLess(abs(place(view.at, road)[1]), 3)
+                self.assertLess(abs(place(view.look, road)[1]), 3)
+        with self.subTest(into.label):
+            self.assertTrue(joint - 16 <= place(into.at, 0)[0] <= joint + 8, place(into.at, 0))
+            self.assertGreaterEqual(place(into.look, 0)[0], joint)
+        with self.subTest(out.label):
+            dx, dz = land.JOINS[1][1]
+            self.assertTrue(joint <= place(out.at, 1)[0] <= dx + dz, place(out.at, 1))
+            self.assertLess(place(out.look, 1)[0], joint)
 
     def test_their_ground_leaves_the_other_stops_as_they_were(self):
         past = max(stop.plot[3] for stop in tour.STOPS[:19])
