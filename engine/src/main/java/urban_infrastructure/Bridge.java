@@ -181,6 +181,10 @@ public final class Bridge {
                 .choice("yes", "Yes", "A support in water goes down to the bed.")
                 .defaultValue("no")
                 .build()));
+    addDeck(declarations);
+  }
+
+  private static void addDeck(List<Declaration> declarations) {
     declarations.add(
         GAPS.withPresentation(
                 MemberPresentation.builder()

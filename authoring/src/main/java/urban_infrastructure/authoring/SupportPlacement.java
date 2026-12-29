@@ -332,27 +332,29 @@ final class SupportPlacement {
       }
     }
 
-    for (Fault fault : found) {
-      List<Position> cells = requireNonNull(faults.get(fault));
-      if (fault.reason().equals("unnamed")) {
-        cells.removeAll(underground.otherBridges().apply(cells));
-        if (cells.isEmpty()) {
-          continue;
-        }
-      }
-      if (fault.reason().equals("clearance")) {
-        tooLow(fault, cells);
-      } else {
-        reject(
-            fault.reason(),
-            SupportJudge.around(cells),
-            station(cells.getFirst()),
-            fault.crossed(),
-            fault.reason().equals("unnamed")
-                ? cells.stream().min(SupportJudge.FIRST)
-                : Optional.empty());
+    found.forEach(fault -> report(fault, requireNonNull(faults.get(fault))));
+  }
+
+  /// Rejects the bridge for one fault under its deck. A block of another bridge that nothing names
+  /// is none.
+  private void report(Fault fault, List<Position> cells) {
+    if (fault.reason().equals("clearance")) {
+      tooLow(fault, cells);
+      return;
+    }
+    boolean unnamed = fault.reason().equals("unnamed");
+    if (unnamed) {
+      cells.removeAll(underground.otherBridges().apply(cells));
+      if (cells.isEmpty()) {
+        return;
       }
     }
+    reject(
+        fault.reason(),
+        SupportJudge.around(cells),
+        station(cells.getFirst()),
+        fault.crossed(),
+        unnamed ? cells.stream().min(SupportJudge.FIRST) : Optional.empty());
   }
 
   /// The heights under the deck and what hangs from it in one column at which something built is in
