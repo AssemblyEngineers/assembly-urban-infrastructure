@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
+from fixture_beside import BESIDE_CHECKS
 from fixture_bridge import BRIDGE_CHECKS
 from fixture_buried import BURIED_CHECKS
 from fixture_long_gate import LONG_GATE_CHECKS
@@ -302,6 +303,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *GUIDE_CHECKS,
         *KIT_CHECKS,
         *BRIDGE_CHECKS,
+        *BESIDE_CHECKS,
         *STEP_CHECKS,
         *VIADUCT_CHECKS,
         *FIXTURE_CHECKS,

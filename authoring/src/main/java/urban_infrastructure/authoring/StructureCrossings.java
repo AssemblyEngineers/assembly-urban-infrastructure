@@ -92,8 +92,7 @@ final class StructureCrossings {
                           .filter(part -> part.role().equals(StructureRoles.GROUND))
                           .isPresent();
                   theirs.put(at, ground ? cell.state() : holdsWater(cell.state()) ? water() : air);
-                  // What it gives back where it stood before is none of its blocks, and is gone
-                  // from
+                  // What it gives back where it stood before is none of its blocks, and leaves
                   // its solved file once that is built.
                   if (!ground) {
                     cells.add(at);
