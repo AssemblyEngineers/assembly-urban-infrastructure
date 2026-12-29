@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /// The guides of a type: one for each member, or for two that mirror each other, and one for each
 /// line of the deck that only a brace, a slot or a section needs.
@@ -203,15 +204,15 @@ final class Guides {
     return put(word, new Guide("center", 0, List.of()), fields);
   }
 
-  /// The guide with a name.
-  Guide get(String name) {
-    return requireNonNull(guides.get(name));
+  /// The guide with a name, or nothing where the name is that of a support.
+  @Nullable Guide get(String name) {
+    return guides.get(name);
   }
 
   /// How far a column lies outward of the column that a guide's record stands on, which is what an
   /// end of a brace on it is moved across.
   int outward(String name, int column) {
-    Guide guide = get(name);
+    Guide guide = requireNonNull(get(name));
     int mirrored = deck.left() + deck.right() - column;
     return switch (guide.side()) {
       case "left" -> deck.left() - guide.across() - column;

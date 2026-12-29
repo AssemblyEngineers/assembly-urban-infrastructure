@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -48,10 +50,11 @@ final class TypeBraces {
   /// The side that an end is on, -1 to the left and 1 to the right, or 0 where what it is on stands
   /// on the center line, which a record has once.
   private int side(Anchor anchor, End end, int column) {
+    // An end that is not on a support is on a guide, and has its name.
     boolean centered =
         anchor instanceof Anchor.OnSupport on
             ? supports.centered(on.support())
-            : guides.get(end.name()).side().equals("center");
+            : requireNonNull(guides.get(end.name())).side().equals("center");
     return centered ? 0 : Integer.signum(2 * column - deck.left() - deck.right());
   }
 
