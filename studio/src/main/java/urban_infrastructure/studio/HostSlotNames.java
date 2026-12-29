@@ -18,7 +18,10 @@ record HostSlotNames(State state, List<String> names) {
     UNSOLVED,
     UNREADABLE,
     /// The design and its libraries have no element of the name.
-    MISSING
+    MISSING,
+    /// An element of another extension that has no solved file in this format. It may have slots
+    /// that only its own extension knows, or none.
+    UNKNOWN
   }
 
   private static HostSlotNames without(State state) {
@@ -33,15 +36,17 @@ record HostSlotNames(State state, List<String> names) {
     if (kind == null) return without(State.MISSING);
     var structures =
         StructureTool.ALL.stream().map(StructureTool::kind).collect(Collectors.toSet());
-    // Nothing else has a slot, and a solved file of another extension is not to be read.
-    if (!structures.contains(kind)) return without(State.SOLVED);
-    if (!site.solved().contains(name)) return without(State.UNSOLVED);
+    // An element of another extension, such as a road, may save its slots in this format too. When
+    // it does not, that says nothing about the fixtures, which are solved without this section.
+    boolean own = structures.contains(kind);
+    if (!site.solved().contains(name)) return without(own ? State.UNSOLVED : State.UNKNOWN);
     try {
       var saved = files.readBytes("data/solved/" + name + ".solved", MAX_BYTES);
       var line = SolvedRecords.read(saved).line();
+      if (line.isEmpty() && !own) return without(State.UNKNOWN);
       return new HostSlotNames(State.SOLVED, line.map(SolvedRecords.Line::slots).orElse(List.of()));
     } catch (Exception unread) {
-      return without(State.UNREADABLE);
+      return without(own ? State.UNREADABLE : State.UNKNOWN);
     }
   }
 

@@ -44,6 +44,8 @@ final class SlotChoiceTest {
               solve("arch"),
               "",
               solve("other"),
+              "",
+              solve("high"),
               ""));
 
   private final UrbanInfrastructureStudio module = new UrbanInfrastructureStudio();
@@ -59,6 +61,12 @@ final class SlotChoiceTest {
     }
     bridge fresh {
       path = [[0, 64, 40], [40, 64, 40]]
+    }
+    road high {
+      line = [[0, 72, 60], [40, 72, 60]]
+    }
+    road plain {
+      line = [[0, 64, 80], [40, 64, 80]]
     }
     fixtures lamps {
       carries = %s
@@ -264,6 +272,30 @@ final class SlotChoiceTest {
 
     assertEquals(
         List.of("Studio cannot read the solve of arch. Solve it again to choose a slot."), shown());
+  }
+
+  @Test
+  void offersTheSlotsThatTheRoadOfAnotherExtensionSaved() throws Exception {
+    solved("high", SEVERAL);
+    write("high", "lamps");
+
+    select();
+
+    assertEquals(List.of("Slot on high", "[lamps], signs"), shown());
+  }
+
+  @Test
+  void saysNothingOfARoadWhoseSlotsItCannotKnow() throws Exception {
+    context.setBinaryFile(solve("high"), new byte[] {1, 2, 3});
+    write("high", "lamps");
+
+    select();
+
+    assertEquals(List.of(), shown());
+
+    write("plain", "lamps");
+
+    assertEquals(List.of(), shown());
   }
 
   @Test

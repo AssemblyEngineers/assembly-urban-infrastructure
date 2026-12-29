@@ -4084,12 +4084,12 @@ selection for a `structure`, which is a bridge, and one for a `road`.
 | Pick a bridge | `carries`, a `slot` of the bridge, `every = 8` and `faces = road` |
 | Pick a road | `carries`, `side = both`, `offset = 5`, `every = 8` and `faces = road` |
 
-Which slots a bridge has is only in its solve, so solve a bridge before you pick it. The tool
-writes `slot = parapet` where the bridge has a parapet slot, and else the first slot of its solve,
-such as `chord` on a `std_truss` bridge. It refuses a bridge that is not solved, one whose solved
-file it cannot read, and one without slots, such as a beam bridge under a road that lays its own
-deck, where fixtures with a `path` of their own work instead. The tool API has no list to choose
-from, so choose another slot in the [Inspector](#the-inspector).
+Which slots a bridge has is only in its solve, so solve a bridge before you pick it. The tool writes
+`slot = parapet` where the bridge has a slot of that name or one for each side, and else the first
+slot of its solve, such as `chord` on a `std_truss` bridge. It refuses a bridge that is not solved,
+one whose solved file it cannot read, and one without slots, such as a beam bridge under a road that
+lays its own deck, where fixtures with a `path` of their own work instead. The tool API has no list
+to choose from, so choose another slot in the [Inspector](#the-inspector).
 
 Stations narrow a picked bridge or road: `from` and `to` on a bridge, and `from_at` and `to_at` on a
 road. On a road, and on a bridge that has a `path` of its own, they can be typed or pointed at in the
@@ -4125,10 +4125,12 @@ setting apart.
 
 For fixtures at a slot, a list comes next of the slots that the structure they carry had at its last
 solve. A slot on both sides is offered as `parapet` and as each side. Choosing one proposes the
-change to the design for your review. A written slot that the structure does not have stays selected,
-marked as not on it, until you choose another. Where the structure has no slot, is not solved, has a
-solved file that Studio cannot read or is no longer in the design, the section says that instead.
-Studio does not say whether the solve of an element that is not selected is up to date.
+change to the design for your review. A written slot that the structure does not have stays
+selected, marked as not on it, until you choose another. Where the structure has no slot, is not
+solved, has a solved file that Studio cannot read or is no longer in the design, the section says
+that instead. A road or structure of another extension gets the same list when it saves [its slot
+points](#the-slot-points-of-another-host), and else the section says nothing about slots. Studio
+does not say whether the solve of an element that is not selected is up to date.
 
 Then comes what the last solve did:
 
