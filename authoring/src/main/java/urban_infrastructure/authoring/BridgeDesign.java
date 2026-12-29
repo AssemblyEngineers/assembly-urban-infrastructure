@@ -59,6 +59,7 @@ import urban_infrastructure.Tunnel;
 ///   laid, so that the check can find a layout wrong
 /// @param world the world as it was before the bridge, which every read of the ground goes to
 /// @param theirs the cells that the bridges in `beside` write, each with what the solve reads there
+/// @param walls those of them that one of the bridges fills with a full block
 record BridgeDesign(
     Problem problem,
     StructureLine line,
@@ -75,7 +76,8 @@ record BridgeDesign(
     NaturalGround ground,
     Box declared,
     SnapshotWorld world,
-    Map<Position, BlockState> theirs) {
+    Map<Position, BlockState> theirs,
+    Set<Position> walls) {
   /// The largest `max_step` that a bridge may write.
   private static final long MOST_STEP = 384;
 
@@ -160,7 +162,8 @@ record BridgeDesign(
         NaturalGround.read(problem),
         declared(problem, line, asked),
         survey.world(),
-        beside.shown());
+        beside.shown(),
+        beside.walls());
   }
 
   /// Beyond the approaches, a return of the host has the same clearance as a road in `crosses`.
@@ -303,7 +306,8 @@ record BridgeDesign(
             request.choices(),
             request.kitPath())
         .keeping(keepOut)
-        .beside(request.joints());
+        .beside(request.joints())
+        .against(walls);
   }
 
   /// A stop at a member of the bridge, over the line.

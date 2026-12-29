@@ -21,6 +21,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param supports each leg of each support
 /// @param asked what the type and the structure ask of the cells where they are free to ask
 /// @param wall what the type and the structure ask of a wall, empty for any other structure
+/// @param shared the blocks of the ends that a structure beside fills, which the ends leave to it
 public record CheckMembers(
     List<Guide> guides,
     List<Brace> braces,
@@ -29,7 +30,8 @@ public record CheckMembers(
     Optional<Wall> wall,
     Optional<CheckLock> lock,
     Optional<CheckCulvert> culvert,
-    Optional<CheckWeir> weir) {
+    Optional<CheckWeir> weir,
+    Set<Position> shared) {
   /// Copies the lists.
   public CheckMembers {
     guides = List.copyOf(guides);
@@ -40,6 +42,25 @@ public record CheckMembers(
     Objects.requireNonNull(lock, "a check needs a lock or none");
     Objects.requireNonNull(culvert, "a check needs a culvert or none");
     Objects.requireNonNull(weir, "a check needs a weir or none");
+    shared = Collections.unmodifiableSet(shared);
+  }
+
+  /// What the check is told of a structure whose ends leave nothing to a structure beside.
+  public CheckMembers(
+      List<Guide> guides,
+      List<Brace> braces,
+      List<Support> supports,
+      Asked asked,
+      Optional<Wall> wall,
+      Optional<CheckLock> lock,
+      Optional<CheckCulvert> culvert,
+      Optional<CheckWeir> weir) {
+    this(guides, braces, supports, asked, wall, lock, culvert, weir, Set.of());
+  }
+
+  /// This for one whose ends leave some blocks to a structure beside.
+  public CheckMembers sharing(Set<Position> blocks) {
+    return new CheckMembers(guides, braces, supports, asked, wall, lock, culvert, weir, blocks);
   }
 
   /// What the check is told of a weir, which has none of the rest.

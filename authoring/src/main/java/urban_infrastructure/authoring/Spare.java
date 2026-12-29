@@ -25,7 +25,11 @@ final class Spare {
 
   Spare(Frame frame) {
     this.frame = frame;
-    held.putAll(frame.loose);
+    frame.loose.forEach((at, mine) -> {
+      if (!frame.sharedAt(at, mine.rank())) {
+        held.put(at, mine);
+      }
+    });
   }
 
   /// Keeps the blocks of what a station's column of an offset gave up. Where two reach one block
@@ -36,6 +40,9 @@ final class Spare {
         var mine = new Held(span.rank(), across, span.part());
         boolean loan = frame.columns.lent(across, station, height);
         for (Position at : frame.blocks(across, station, height)) {
+          if (frame.sharedAt(at, span.rank())) {
+            continue;
+          }
           held.merge(at, mine, Spare::winner);
           if (loan) {
             lent.merge(at, mine, Spare::winner);

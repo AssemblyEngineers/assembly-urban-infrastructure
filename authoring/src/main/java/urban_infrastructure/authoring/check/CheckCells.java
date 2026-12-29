@@ -134,10 +134,11 @@ final class CheckCells {
     return removed.contains(at) && !set.containsKey(at) && request.own().contains(at);
   }
 
-  /// Whether a cell is part of the whole that holds the structure up: one it sets, or a block of
-  /// the deck it carries, which the Engine counts with it.
+  /// Whether a cell is part of the whole that holds the structure up: one it sets, a block of the
+  /// deck it carries, which the Engine counts with it, or one that an end leaves to what stands
+  /// beside. Such a block is read from that one's solved file, built or not.
   boolean whole(Position at) {
-    return set.containsKey(at) || request.carried().contains(at);
+    return set.containsKey(at) || request.carried().contains(at) || members.shared().contains(at);
   }
 
   /// What a cell is of a support or an abutment: the rank that tells them apart, and whether it is

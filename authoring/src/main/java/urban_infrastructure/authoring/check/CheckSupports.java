@@ -131,11 +131,12 @@ final class CheckSupports {
         && column.stream().allMatch(at -> columns.contains(new Position(at.x(), 0, at.z())));
   }
 
-  /// Whether a part of the structure that may take a block of a leg of a rank, or the carried deck,
-  /// has this one.
+  /// Whether a part of the structure that may take a block of a leg of a rank, the carried deck, or
+  /// a structure beside that the leg's end leaves it to, has this one.
   private static boolean ofTheStructure(CheckCells cells, Position at, int rank) {
     return cells.set().containsKey(at) && cells.rank(at).orElse(rank) >= rank
-        || cells.request().carried().contains(at);
+        || cells.request().carried().contains(at)
+        || cells.members().shared().contains(at);
   }
 
   /// Whether the world holds a block that the plan leaves at a place. It counts even where a part
@@ -454,8 +455,10 @@ final class CheckSupports {
         && cells.block(at).filter(state -> !air(state)).isPresent();
   }
 
-  /// Adds to `reached` what the supports and abutments hold.
+  /// Adds to `reached` what the supports and abutments hold, what a structure beside fills of them
+  /// with it.
   private static void reachFromColumns(CheckCells cells, Set<Position> reached) {
+    reachFromShared(cells, reached);
     var hanging = new HashSet<Position>();
     var standing = new HashSet<Position>();
     for (CheckMembers.Support support : cells.members().supports()) {
@@ -478,6 +481,15 @@ final class CheckSupports {
             reach(cells, head, reached);
           }
         }
+      }
+    }
+  }
+
+  /// Adds to `reached` what a structure beside fills of the ends and the ground carries.
+  private static void reachFromShared(CheckCells cells, Set<Position> reached) {
+    for (Position at : cells.members().shared()) {
+      if (!cells.set().containsKey(at) && grounded(cells, at, Bearing.GROUND)) {
+        reach(cells, at, reached);
       }
     }
   }

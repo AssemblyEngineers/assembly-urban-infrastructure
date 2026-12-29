@@ -36,7 +36,9 @@ final class StructureCrossings {
   ///
   /// @param blocks every cell that each writes
   /// @param shown what the solve reads at those cells, whether or not the others are built
-  record Beside(List<Supports.Below> blocks, Map<Position, BlockState> shown) {}
+  /// @param walls the cells that one of them fills with a full block
+  record Beside(
+      List<Supports.Below> blocks, Map<Position, BlockState> shown, Set<Position> walls) {}
 
   /// The blocks of the elements that the member names, each of which has to be of the kind. A name
   /// that is missing or that leads back here never gets this far: the Engine stops at it.
@@ -49,8 +51,9 @@ final class StructureCrossings {
     Element structure = problem.element();
     var blocks = new ArrayList<Supports.Below>();
     var shown = new TreeMap<Position, BlockState>();
+    var walls = new TreeSet<Position>(SupportJudge.FIRST);
     if (!structure.has(member.name())) {
-      return new Beside(blocks, shown);
+      return new Beside(blocks, shown, walls);
     }
     Set<Name> peers = new LinkedHashSet<>();
     problem.peers(kind).forEach(peer -> peers.add(peer.name()));
@@ -96,13 +99,16 @@ final class StructureCrossings {
                   // its solved file once that is built.
                   if (!ground) {
                     cells.add(at);
+                    if (WallSealBlocks.full(cell.state())) {
+                      walls.add(at);
+                    }
                   }
                 });
           });
       blocks.add(new Supports.Below(other, Supports.Below.Kind.BESIDE, List.copyOf(cells)));
       shown.putAll(theirs);
     }
-    return new Beside(blocks, shown);
+    return new Beside(blocks, shown, walls);
   }
 
   private static boolean holdsWater(BlockState state) {

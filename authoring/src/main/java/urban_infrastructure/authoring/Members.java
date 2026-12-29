@@ -38,7 +38,8 @@ final class Members {
       BraceLayout braces) {
     var members = new Members(frame, drawn, supports.legs());
     return new CheckMembers(
-        members.guides(), members.braces(braces), supports.members(), members.asked());
+            members.guides(), members.braces(braces), supports.members(), members.asked())
+        .sharing(frame.shared);
   }
 
   /// What the type and the structure ask of the cells.

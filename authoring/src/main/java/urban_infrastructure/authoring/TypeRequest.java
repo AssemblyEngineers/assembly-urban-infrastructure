@@ -1,14 +1,17 @@
 package urban_infrastructure.authoring;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.Function;
 import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.space.Position;
 
 /// What [TypeLayout] lays a type along. The type says what the structure is made like, and this
 /// says where it is, what it is drawn with and what is around it.
@@ -41,6 +44,8 @@ import org.assemblyengine.extension.api.lowering.Form;
 /// @param joints where another structure of the road begins or ends beside this one, which the
 ///   solver gives with [#beside]
 /// @param keepOut the boxes the structure may not touch, when the solver gives them with [#keeping]
+/// @param walls the full blocks of the bridges beside this one, which an end of a bridge leaves to
+///   them, when the solver gives them with [#against]
 public record TypeRequest(
     StructureLine line,
     Function<List<Form>, Lowering> lower,
@@ -51,7 +56,8 @@ public record TypeRequest(
     Choices choices,
     Optional<String> kitPath,
     Optional<KeepOut> keepOut,
-    List<Joint> joints) {
+    List<Joint> joints,
+    Set<Position> walls) {
   /// Checks the parts.
   public TypeRequest {
     Objects.requireNonNull(line, "a layout needs a line");
@@ -64,6 +70,7 @@ public record TypeRequest(
     Objects.requireNonNull(kitPath, "a layout needs the kit's path, which may be empty");
     Objects.requireNonNull(keepOut, "a layout needs the boxes to keep off, which may be empty");
     joints = List.copyOf(joints);
+    walls = Collections.unmodifiableSet(walls);
   }
 
   /// A request that gives no boxes to keep off.
@@ -76,7 +83,18 @@ public record TypeRequest(
       TypeDeck deck,
       Choices choices,
       Optional<String> kitPath) {
-    this(line, lower, kit, ground, roles, deck, choices, kitPath, Optional.empty(), List.of());
+    this(
+        line,
+        lower,
+        kit,
+        ground,
+        roles,
+        deck,
+        choices,
+        kitPath,
+        Optional.empty(),
+        List.of(),
+        Set.of());
   }
 
   /// This request for a structure that may not touch some boxes. Where the layout has a choice of
@@ -84,13 +102,20 @@ public record TypeRequest(
   /// [KeepOut#met] about everything the layout sets.
   public TypeRequest keeping(KeepOut boxes) {
     return new TypeRequest(
-        line, lower, kit, ground, roles, deck, choices, kitPath, Optional.of(boxes), joints);
+        line, lower, kit, ground, roles, deck, choices, kitPath, Optional.of(boxes), joints, walls);
   }
 
   /// This request for a structure that meets others of its road end to end. It shares the columns
   /// at each joint with the other, as [JoinedEnds] says.
   TypeRequest beside(List<Joint> met) {
-    return new TypeRequest(line, lower, kit, ground, roles, deck, choices, kitPath, keepOut, met);
+    return new TypeRequest(
+        line, lower, kit, ground, roles, deck, choices, kitPath, keepOut, met, walls);
+  }
+
+  /// This request for a bridge that stands beside others, whose full blocks its ends leave to them.
+  TypeRequest against(Set<Position> theirs) {
+    return new TypeRequest(
+        line, lower, kit, ground, roles, deck, choices, kitPath, keepOut, joints, theirs);
   }
 
   /// This request with no gap, for the bridge that a gapped deck is held to.
@@ -106,13 +131,13 @@ public record TypeRequest(
             choices.maxStep(),
             List.of());
     return new TypeRequest(
-        line, lower, kit, ground, roles, deck, without, kitPath, keepOut, joints);
+        line, lower, kit, ground, roles, deck, without, kitPath, keepOut, joints, walls);
   }
 
   /// This request along another line, such as the one [StructureLine#stepped] gives.
   TypeRequest along(StructureLine other) {
     return new TypeRequest(
-        other, lower, kit, ground, roles, deck, choices, kitPath, keepOut, joints);
+        other, lower, kit, ground, roles, deck, choices, kitPath, keepOut, joints, walls);
   }
 
   /// A request whose kit a stop names by the member that names its file.

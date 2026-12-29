@@ -29,7 +29,9 @@ final class DeckSlabs {
       }
       Position below = new Position(at.x(), at.y() - 1, at.z());
       LoweredCell support = built.get(below);
-      if (support == null || support.part().filter(BridgeCheck::holding).isEmpty()) {
+      boolean own = support != null && support.part().filter(BridgeCheck::holding).isPresent();
+      // A bridge beside holds it where an end leaves it the block under the slab.
+      if (!own && !frame.shared.contains(below)) {
         return;
       }
 

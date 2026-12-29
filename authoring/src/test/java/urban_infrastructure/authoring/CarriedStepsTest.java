@@ -99,7 +99,8 @@ final class CarriedStepsTest {
         read.ground(),
         read.declared(),
         read.world(),
-        read.theirs());
+        read.theirs(),
+        read.walls());
   }
 
   private List<Position> closed() {

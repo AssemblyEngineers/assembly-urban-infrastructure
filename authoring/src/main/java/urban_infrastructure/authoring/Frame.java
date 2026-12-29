@@ -1,9 +1,11 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -45,6 +47,10 @@ final class Frame {
 
   /// The blocks that are not the structure's to set: a host's deck and a tunnel's clear space.
   final Set<Position> reserved = new HashSet<>();
+
+  /// The blocks of the bridge's ends that a bridge beside fills with a full block of its own, which
+  /// the ends leave to it. The two stand as one there.
+  final Set<Position> shared = new LinkedHashSet<>();
 
   /// A bridge's own deck as drawn without its gaps, null where it has none.
   @Nullable Columns wholeDeck;
@@ -238,6 +244,24 @@ final class Frame {
     return walk.stretch(across, station).stream()
         .map(at -> new Position(at.x(), world(height), at.z()))
         .toList();
+  }
+
+  /// Leaves to the bridges beside this one those of an end's blocks that one of them fills.
+  void share(Collection<Position> blocks) {
+    blocks.stream().filter(request.walls()::contains).forEach(shared::add);
+  }
+
+  /// The same for the heights of an end's column at a station of an offset.
+  void share(long across, int station, long bottom, long top) {
+    for (long height = bottom; height <= top; height++) {
+      share(blocks(across, station, height));
+    }
+  }
+
+  /// Whether a block that would be set at a rank is one that an end leaves to a bridge beside. A
+  /// deck, a guide or a brace there is none of the end's, and keeps the block.
+  boolean sharedAt(Position block, int rank) {
+    return rank >= PartClasses.ABUTMENT && rank <= PartClasses.SUPPORT && shared.contains(block);
   }
 
   /// The rise and run of the leg of the line that a station is on, as it is drawn and not as its

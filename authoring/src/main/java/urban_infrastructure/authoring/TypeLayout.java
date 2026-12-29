@@ -532,7 +532,10 @@ public final class TypeLayout {
     List<SolvedCell> joins = List.of();
     var closing = new Closing(frame, braces.cells(), braces.joints(), cells);
     boolean lowered =
-        (!frame.reserved.isEmpty() || !spare.isEmpty() || !besideGaps.isEmpty())
+        (!frame.reserved.isEmpty()
+                || !frame.shared.isEmpty()
+                || !spare.isEmpty()
+                || !besideGaps.isEmpty())
             && closing.fills(line.sweep(), spare.isEmpty() ? null : whole);
     if (lowered && tunnel != null) {
       closing.clearSpace(clear, tunnel);
@@ -649,6 +652,7 @@ public final class TypeLayout {
   private static Form.@Nullable Sweep beforeGivingUp(Frame frame) {
     boolean givesUp =
         !frame.reserved.isEmpty()
+            || !frame.shared.isEmpty()
             || !frame.loose.isEmpty()
             || !frame.joined.isEmpty()
             || !frame.request.choices().gaps().isEmpty();
@@ -713,7 +717,10 @@ public final class TypeLayout {
   }
 
   private static void release(Frame frame, Spare spare) {
-    if (frame.reserved.isEmpty() && frame.loose.isEmpty() && frame.joined.isEmpty()) {
+    if (frame.reserved.isEmpty()
+        && frame.shared.isEmpty()
+        && frame.loose.isEmpty()
+        && frame.joined.isEmpty()) {
       return;
     }
     for (long across : frame.columns.offsets()) {
@@ -728,13 +735,15 @@ public final class TypeLayout {
     }
   }
 
-  /// Whether a stretch reaches a block that is not the structure's to set, one in a column of a
-  /// structure it meets, or one that a single block of a higher rank is set in by itself.
+  /// Whether a stretch reaches a block that is not the structure's to set, one that an end leaves
+  /// to a bridge beside, one in a column of a structure it meets, or one that a single block of a
+  /// higher rank is set in by itself.
   private static boolean givenUp(Frame frame, long across, int station, int height) {
     int rank = frame.columns.rank(across, station, height);
     return frame.blocks(across, station, height).stream()
         .anyMatch(block ->
             frame.reserved.contains(block)
+                || frame.sharedAt(block, rank)
                 || frame.joined.theirs(block)
                 || frame.loose.containsKey(block) && frame.loose.get(block).rank() > rank);
   }

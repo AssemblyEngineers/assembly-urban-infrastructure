@@ -89,6 +89,7 @@ final class AbutmentLayout {
             part,
             PartClasses.ABUTMENT,
             null);
+        frame.share(across, station, bottom, top);
       }
     }
     return bears;
