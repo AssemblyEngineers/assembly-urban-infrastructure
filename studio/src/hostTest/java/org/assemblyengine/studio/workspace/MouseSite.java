@@ -3,25 +3,32 @@ package org.assemblyengine.studio.workspace;
 import static org.assemblyengine.studio.workspace.HostWindow.all;
 import static org.assemblyengine.studio.workspace.HostWindow.edt;
 import static org.assemblyengine.studio.workspace.HostWindow.onEdt;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.awt.BorderLayout;
 import java.awt.Container;
 import java.awt.Rectangle;
 import java.util.List;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 import javax.swing.AbstractButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
+import javax.swing.JSlider;
 import javax.swing.JTabbedPane;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
+import javax.swing.plaf.basic.BasicSliderUI;
 import org.assemblyengine.studio.actions.MenuBars;
 import org.assemblyengine.studio.actions.PaletteChoice;
 import org.assemblyengine.studio.schematic.SchematicView;
+import org.assemblyengine.studio.theme.StudioTheme;
 import org.assemblyengine.studio.ui.Buttons;
+import org.assemblyengine.studio.ui.kit.ReferenceList;
 import org.assemblyengine.studio.workspace.inspector.ElementInspector;
 import org.assemblyengine.studio.workspace.plan.PlanCapture;
 import org.assemblyengine.studio.workspace.plan.PlanForm;
@@ -95,6 +102,17 @@ final class MouseSite {
   /// Presses a tool's button, of any module, and waits until the tool takes a click.
   void opening(String actionId) throws Exception {
     offered(actionId);
+    awaitTool(actionId);
+  }
+
+  /// Chooses a tool that has no toolbar button in the command palette, and waits until it takes a
+  /// click.
+  void paletteTool(String actionId) throws Exception {
+    choose(actionId);
+    awaitTool(actionId);
+  }
+
+  private void awaitTool(String actionId) throws Exception {
     window.await(
         () -> {
           var session = window.view.toolsForTest().session();
@@ -186,7 +204,8 @@ final class MouseSite {
   void select(String file, String element) throws Exception {
     var tree = edt(() -> all(window.view, JTree.class, found -> found.getWidth() > 0)).getFirst();
     window.await(() -> row(tree, file) >= 0, "the Site row of " + file);
-    if (edt(() -> row(tree, element)) < 0) {
+    // The row of a new element can come late, and the arrow of an open file would close it.
+    if (edt(() -> row(tree, element) < 0 && !tree.isExpanded(row(tree, file)))) {
       var bounds = edt(() -> tree.getRowBounds(row(tree, file)));
       pointer.click(tree, bounds.x - 8, bounds.y + bounds.height / 2);
     }
@@ -201,12 +220,12 @@ final class MouseSite {
     return -1;
   }
 
-  /// Opens the tool's picking, which has no button or menu of its own: the command palette lists
-  /// it. The list is scrolled with the wheel and clicked. The palette itself opens in a dialog,
-  /// which a test without a screen cannot make, so it is taken as built rather than opened.
-  void openPick() throws Exception {
-    window.await(() -> window.reason("tools.pick") == null, "the tool to take a pick");
-    var listed = edt(() -> PaletteChoice.listed(window.view, "tools.pick"));
+  /// Chooses an action that has no button or menu of its own: the command palette lists it. The
+  /// list is scrolled with the wheel and clicked. The palette itself opens in a dialog, which a
+  /// test without a screen cannot make, so it is taken as built rather than opened.
+  private void choose(String actionId) throws Exception {
+    window.await(() -> window.reason(actionId) == null, actionId + " to be offered");
+    var listed = edt(() -> PaletteChoice.listed(window.view, actionId));
     var holder =
         edt(() -> {
           var panel = new JPanel(new BorderLayout());
@@ -229,7 +248,7 @@ final class MouseSite {
       inside.wheel(scroll, 10, 10, row.y > seen.y ? 1 : -1);
       onEdt(() -> Screenshots.layOut(holder));
     }
-    throw new AssertionError("The wheel does not bring the palette to tools.pick");
+    throw new AssertionError("The wheel does not bring the palette to " + actionId);
   }
 
   /// Chooses a command in the menu bar. A menu opens in a popup, which a test without a screen
@@ -282,6 +301,98 @@ final class MouseSite {
           throw new AssertionError("No setting " + member);
         });
     pointer.release(list, cell.x + 20, cell.y + cell.height / 2);
+  }
+
+  /// Adds an element to a setting of the Inspector from the list that "Add element" opens. The
+  /// popup cannot open in a window that is not shown, so the test has the control build it and
+  /// clicks its row. "Pick from view" cannot name a water body, which has no cells of its own.
+  void addElement(String member, String element) throws Exception {
+    Predicate<ReferenceList> named = found -> ("field-" + member).equals(found.getName());
+    window.await(
+        () -> {
+          Screenshots.layOut(window.view);
+          return !all(window.view, ReferenceList.class, named).isEmpty();
+        },
+        "the setting " + member);
+    var popup =
+        edt(() -> {
+          var create = ReferenceList.class.getDeclaredMethod("createSearchPopup");
+          create.setAccessible(true);
+          var built =
+              (JPopupMenu) create.invoke(all(window.view, ReferenceList.class, named).getFirst());
+          built.setSize(built.getPreferredSize());
+          Screenshots.layOut(built);
+          return built;
+        });
+    // A closed popup is not visible, so the search starts at its content.
+    var choices = edt(() -> all(popup.getComponent(0), JList.class, found -> true).getFirst());
+    var cell =
+        edt(() -> {
+          var model = choices.getModel();
+          for (int i = 0; i < model.getSize(); i++) {
+            var row = (ReferenceList.Reference) model.getElementAt(i);
+            if (element.equals(row.name())) {
+              // The press would select the row, and a list throws on a press without a screen.
+              choices.setSelectedIndex(i);
+              choices.ensureIndexIsVisible(i);
+              return choices.getCellBounds(i, i);
+            }
+          }
+          throw new AssertionError("The list of " + member + " does not offer " + element);
+        });
+    new Pointer(popup).release(choices, cell.x + 20, cell.y + cell.height / 2);
+  }
+
+  /// Drags the Top view's layer slider, which sets the level of what the next click places.
+  void layer(int y) throws Exception {
+    var slider =
+        edt(
+                () -> {
+                  Screenshots.layOut(window.view);
+                  return all(
+                      window.view,
+                      JSlider.class,
+                      found -> "previewCutSlider".equals(found.getName()));
+                })
+            .getFirst();
+    int[] ends =
+        edt(() -> {
+          var ui = (BasicSliderUI) slider.getUI();
+          return IntStream.of(slider.getValue(), y)
+              .map(value ->
+                  (int)
+                      IntStream.range(0, slider.getWidth())
+                          .filter(x -> ui.valueForXPosition(x) == value)
+                          .average()
+                          .orElseThrow())
+              .toArray();
+        });
+    pointer.drag(slider, ends[0], edt(() -> slider.getHeight() / 2), ends[1]);
+    assertEquals(y, edt(slider::getValue), "the layer");
+  }
+
+  /// Drags the label of a number setting to the right, which raises its value by one for each step
+  /// of the drag.
+  void scrub(String label, int steps) throws Exception {
+    Predicate<JLabel> wanted = found -> label.equals(found.getText()) && found.getWidth() > 0;
+    window.await(
+        () -> {
+          Screenshots.layOut(window.view);
+          return !all(window.view, JLabel.class, wanted).isEmpty();
+        },
+        "the label " + label);
+    var handle = edt(() -> all(window.view, JLabel.class, wanted).getFirst());
+    reveal(handle);
+    int end = edt(() -> 1 + steps * StudioTheme.px("scrub-step"));
+    pointer.drag(handle, 1, edt(() -> handle.getHeight() / 2), end);
+  }
+
+  /// Scrolls the Inspector until a component of it can be reached.
+  private void reveal(JComponent component) throws Exception {
+    onEdt(() -> {
+      Screenshots.layOut(window.view);
+      component.scrollRectToVisible(new Rectangle(component.getSize()));
+    });
   }
 
   /// Waits until the Inspector has read the design again after it added a setting. A choice pressed
@@ -374,7 +485,7 @@ final class MouseSite {
 
   /// Picks one element for the open tool from the Site tree.
   void pick(String file, String element) throws Exception {
-    openPick();
+    choose("tools.pick");
     select(file, element);
     window.await(
         () -> window.reason("tools.pick-selected") == null, element + " to be taken by the pick");

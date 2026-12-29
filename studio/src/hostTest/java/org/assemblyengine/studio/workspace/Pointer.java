@@ -129,8 +129,20 @@ final class Pointer {
 
   private static void send(Component target, int kind, Point at, int held, int clicks) {
     int button = clicks == 0 ? MouseEvent.NOBUTTON : MouseEvent.BUTTON1;
+    // A window that is not shown has no place on the screen, and a scrub measures its drag there,
+    // so the pixel of the component stands for the pixel of the screen.
     target.dispatchEvent(
         new MouseEvent(
-            target, kind, System.currentTimeMillis(), held, at.x, at.y, clicks, false, button));
+            target,
+            kind,
+            System.currentTimeMillis(),
+            held,
+            at.x,
+            at.y,
+            at.x,
+            at.y,
+            clicks,
+            false,
+            button));
   }
 }

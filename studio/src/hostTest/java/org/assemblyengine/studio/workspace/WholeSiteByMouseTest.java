@@ -25,8 +25,7 @@ class WholeSiteByMouseTest {
   private static final String DESIGN = "copied.ae";
 
   /// Each structure of the site, placed with its tool in this order. The elements that the review
-  /// and the plan have to hold are read from here, so a further structure is one entry. A weir is
-  /// left out while the pinned Engine can fail to roll back a large plan over running water.
+  /// and the plan have to hold are read from here, so a further structure is one entry.
   private static final List<Placement> PLACEMENTS =
       List.of(
           new Placement("bridge_1", WholeSiteByMouseTest::placeBridge),
@@ -36,14 +35,18 @@ class WholeSiteByMouseTest {
           // site is placed. They run along a path of their own instead.
           new Placement("fixtures_1", drawn("fixtures", new long[][] {{40, 38}, {60, 38}})),
           new Placement("culvert_1", drawn("culvert", new long[][] {{23, 26}, {23, 38}})),
-          new Placement("earthwork_1", WholeSiteByMouseTest::placeEarthwork));
+          new Placement("earthwork_1", WholeSiteByMouseTest::placeEarthwork),
+          new Placement("weir_1", WholeSiteByMouseTest::placeWeir));
 
   private static final List<String> STRUCTURES =
       PLACEMENTS.stream().map(Placement::element).toList();
 
-  /// What the solve reviews: the structures and the road's two elements.
+  /// What the solve reviews: the structures, the road's two elements and the earthwork that digs
+  /// the weir's channels.
   private static final List<String> SOLVED =
-      Stream.concat(STRUCTURES.stream(), Stream.of("approach", "street")).sorted().toList();
+      Stream.concat(STRUCTURES.stream(), Stream.of("approach", "street", "earthwork_2"))
+          .sorted()
+          .toList();
 
   private interface Place {
     void in(HostWindow window, MouseSite mouse) throws Exception;
@@ -114,16 +117,7 @@ class WholeSiteByMouseTest {
 
   /// A graded area on the flat ground east of the ridge, with a pond in it.
   private static void placeEarthwork(HostWindow window, MouseSite mouse) throws Exception {
-    mouse.opening("extension.earthworks.action.grade-area");
-    mouse.block(186, 4, 36);
-    mouse.block(200, 4, 60);
-    mouse.press("tools.commit");
-    window.awaitDesign(DESIGN, "earthwork earthwork_1");
-    // A water body joins the fits of the selected earthwork only once Earthworks has read it, and
-    // one drawn before then is left out without a word. Solve is offered from that moment.
-    window.await(
-        () -> window.reason("extension.earthworks.action.solve") == null,
-        "Earthworks to read the new earthwork");
+    gradeArea(window, mouse, "earthwork_1", new long[][] {{186, 36}, {200, 60}});
     mouse.opening("extension.earthworks.action.water");
     mouse.block(189, 4, 40);
     mouse.block(197, 4, 40);
@@ -131,6 +125,88 @@ class WholeSiteByMouseTest {
     mouse.block(189, 4, 52);
     mouse.press("tools.commit");
     window.awaitDesign(DESIGN, "water_body water_1", "fits = [water_1]");
+  }
+
+  private static void placeWeir(HostWindow window, MouseSite mouse) throws Exception {
+    // The basin lies lower than the ground round it, and a click places at the layer's level.
+    mouse.layer(0);
+    gradeArea(window, mouse, "earthwork_2", new long[][] {{44, 44}, {68, 52}});
+    mouse.layer(1);
+    channel(window, mouse, "water_2", 48, 55);
+    // The first channel is selected now, and the tool would redraw it.
+    mouse.select(DESIGN, "earthwork_2");
+    awaitEarthwork(window);
+    mouse.layer(-2);
+    // Two blocks short of the first, so the channels share no bank and the earthwork solves
+    // without fitting the weir.
+    channel(window, mouse, "water_3", 66, 58);
+    mouse.tool("weir");
+    mouse.layer(1);
+    mouse.block(56, 1, 48);
+    mouse.layer(-2);
+    mouse.block(60, -2, 48);
+    mouse.press("tools.commit");
+    window.awaitDesign(DESIGN, "weir weir_1");
+    mouse.write(DESIGN);
+    mouse.select(DESIGN, "earthwork_2");
+    mouse.press("view.inspector");
+    // The banks between the two channels cannot meet at the default slope.
+    easeSlope(window, mouse, "cut_slope", "Cut slope");
+    easeSlope(window, mouse, "fill_slope", "Fill slope");
+    mouse.press("view.site");
+    mouse.select(DESIGN, "weir_1");
+    mouse.press("view.inspector");
+    refer(window, mouse, "upper", "water_2");
+    refer(window, mouse, "lower", "water_3");
+    mouse.layer(4);
+    mouse.press("view.site");
+    mouse.write(DESIGN);
+  }
+
+  private static void gradeArea(HostWindow window, MouseSite mouse, String name, long[][] corners)
+      throws Exception {
+    mouse.opening("extension.earthworks.action.grade-area");
+    for (var corner : corners) mouse.block(corner[0], 4, corner[1]);
+    mouse.press("tools.commit");
+    window.awaitDesign(DESIGN, "earthwork " + name);
+    awaitEarthwork(window);
+  }
+
+  /// A water body joins the fits of the selected earthwork only once Earthworks has read it, and
+  /// one drawn before then is left out without a word. Solve is offered from that moment.
+  private static void awaitEarthwork(HostWindow window) throws Exception {
+    window.await(
+        () -> window.reason("extension.earthworks.action.solve") == null,
+        "Earthworks to read the selected earthwork");
+  }
+
+  /// A channel along the basin, which joins the fits of the selected earthwork.
+  private static void channel(HostWindow window, MouseSite mouse, String name, long from, long to)
+      throws Exception {
+    // The channel tool has no toolbar button.
+    mouse.paletteTool("extension.earthworks.action.water-channel");
+    mouse.block(from, 4, 48);
+    mouse.block(to, 4, 48);
+    mouse.press("tools.commit");
+    window.awaitDesign(DESIGN, "water_body " + name);
+  }
+
+  private static void refer(HostWindow window, MouseSite mouse, String member, String element)
+      throws Exception {
+    mouse.addSetting(member);
+    mouse.addElement(member, element);
+    window.awaitDesign(DESIGN, member + " = " + element);
+    mouse.awaitReread();
+  }
+
+  private static void easeSlope(HostWindow window, MouseSite mouse, String member, String label)
+      throws Exception {
+    mouse.addSetting(member);
+    window.awaitDesign(DESIGN, member + " = ");
+    mouse.awaitReread();
+    mouse.scrub(label, 5);
+    window.awaitDesign(DESIGN, member + " = 2");
+    mouse.awaitReread();
   }
 
   private static void solveAndAccept(HostWindow window, MouseSite mouse) throws Exception {
