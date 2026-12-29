@@ -3209,10 +3209,10 @@ A source or a block put in the waterway still stops the solve.
 * Between two channels, a narrower or wider weir, a longer floor, and an upper level one block down
   apply as before. So does a lower level one block down where the lower channel begins right under
   the fall.
-* Where a floor leads to a dug lower channel, a lower `level` of that channel stops the weir's solve
-  with `water_as_stated` at the channel's old first sources, whether water has run or not.
-  [Take the weir out](#taking-a-structure-out) and lower the channel in the same plan, solve and
-  apply until a plan writes nothing, then take `remove` out again.
+* Where a floor leads to a dug lower channel, a lower `level` of that channel applies as before too.
+  The earthwork that dug the channel must fit the weir, since it clears the channel's old first
+  sources under the new fall. A source that no earthwork fitting the weir wrote still stops the
+  solve with `water_as_stated`.
 * A weir can move sideways between two dug channels, and a spillway can move along its dam.
 * If a weir or an open lock moves downstream with the upper channel after water has run, the first
   plan can leave ground across the channel where the crest stood. Apply, solve again and apply the
