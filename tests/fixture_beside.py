@@ -139,11 +139,15 @@ def bridges_that_part(runtime, target):
         built.write("viaduct.ae", viaduct)
         built.write("ramp.ae", ramp)
         built.build()
-        built.write("ramp.ae", pair(4)[1])
-        built.build()
         built.settle()
+        built.write("ramp.ae", pair(4)[1])
+        summaries = built.build()
+        assert sorted(summaries) == ["ramp_bridge"], summaries
+        built.settle()
+        # The ramp reads the viaduct, so the move of the viaduct solves both again.
         built.write("viaduct.ae", straight("viaduct_bridge", 5, 16))
         summaries = built.build()
+        assert sorted(summaries) == ["ramp_bridge", "viaduct_bridge"], summaries
         assert "stands at station" not in summaries["viaduct_bridge"], summaries
         built.settle()
 
@@ -165,10 +169,13 @@ def a_bridge_names_two_built_before_it(runtime, target):
             built.settle()
 
     # A ramp moves, and then the main road.
-    built_again = (
+    moved = (
         ("north.ae", leaving("north_bridge", 4, 19, 4, MODERN)),
         ("main.ae", straight("main_bridge", 5, 24, names)),
     )
+    # A bridge that found another's built block read the list of bridges, so a change of one of them
+    # solves all three.
+    every = ["main_bridge", "north_bridge", "south_bridge"]
     with private_site(target) as site:
         built = Built(runtime, site)
         built.write("north.ae", leaving("north_bridge", 3, 19, 4, MODERN))
@@ -176,9 +183,11 @@ def a_bridge_names_two_built_before_it(runtime, target):
         built.build()
         built.write("main.ae", straight("main_bridge", 2, 24, names))
         built.build()
-        for file, text in built_again:
+        built.settle()
+        for file, text in moved:
             built.write(file, text)
-            built.build()
+            summaries = built.build()
+            assert sorted(summaries) == every, summaries
             built.settle()
 
 
@@ -254,9 +263,20 @@ def a_bridge_that_no_bridge_names(runtime, target):
         assert "Name viaduct_bridge in beside to keep the supports clear" in summary, summary
         built.settle()
 
-    # A low bridge crosses under the line, so every place of one support is in it.
     low = side("low_bridge", f"[[16, {DECK - 4}, 11], [16, {DECK - 4}, 40]]").replace(
         "width = 5", "width = 9")
+    # The beams of this one run over the low bridge, and it sets nothing where that one stands.
+    with private_site(target) as site:
+        built = Built(runtime, site)
+        built.write("low.ae", low.replace("width = 9", "width = 5"))
+        built.build()
+        over = straight("over_bridge", 2, 21).replace("std_bents", "std_beam").replace(
+            f"[[2, {DECK}, 21], [45, {DECK}, 21]]", f"[[10, {DECK}, 21], [23, {DECK}, 21]]")
+        built.write("over.ae", over)
+        built.build()
+        built.settle()
+
+    # Every place of one support is in the low bridge.
     held = HELD_BENTS.replace("at = 13/27 within = 0", "every = 12").replace(
         "bridge_type held_bents {", "bridge_type held_bents {\n  max_span = 11")
     for names, words in (
@@ -272,6 +292,20 @@ def a_bridge_that_no_bridge_names(runtime, target):
             stopped = run(built.ae, site, "solve", "--stale", *built.world(), expect=1)[-1]
             summary = stopped["result"]["report"]["summary"]
             assert words in summary, summary
+
+
+def a_support_with_no_place(runtime, target):
+    """An abutment has one place. Where a named bridge holds it, the solve stops and names that
+    bridge and the cell."""
+    with private_site(target) as site:
+        built = Built(runtime, site)
+        built.write("bridge.ae", *pair(2, 20))
+        stopped = run(built.ae, site, "solve", "--stale", *built.world(), expect=1)[-1]
+        summary = stopped["result"]["report"]["summary"]
+        assert summary == (
+            "A support of the bridge would stand in viaduct_bridge at [2, -49, 18]. Move the"
+            " bridge or the support."
+        ), summary
 
 
 def a_road_beside_two_bridges(runtime, target):
@@ -331,6 +365,7 @@ BESIDE_CHECKS = (
     a_diamond_junction,
     a_player_block_beside_another_bridge,
     a_bridge_that_no_bridge_names,
+    a_support_with_no_place,
     a_road_beside_two_bridges,
     a_wrong_name_and_a_cycle,
 )

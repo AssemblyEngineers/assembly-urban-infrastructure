@@ -39,7 +39,7 @@ PLAIN = {
     **dict.fromkeys(("faces", "side", "top", "shoreline"), "name"),
     "kit": "string",
 }
-PLAIN_LISTS = {"shafts": "number", "crosses": "name", "fits": "name"}
+PLAIN_LISTS = {"shafts": "number", "crosses": "name", "beside": "name", "fits": "name"}
 SITE_KEYS = {"language", "uses", "dimension", "bounds"}
 # A declaration starts its line. The demo's types hold expressions, which `declarations` cannot read.
 DECLARED = re.compile(r"^[A-Za-z_]\w*[ \t]+([A-Za-z_]\w*)[ \t]*\{", re.MULTILINE)

@@ -39,9 +39,9 @@ final class BridgeTest {
     return kinds.getFirst();
   }
 
-  /// An element of a bridge that names two things it crosses, each digest a byte that says which
-  /// member and place it was asked for at.
-  private static Element crossing(int count) {
+  /// An element of a bridge that names `count` things in one member, each digest a byte that says
+  /// which member and place it was asked for at.
+  private static Element naming(String member, int count) {
     return (Element)
         Proxy.newProxyInstance(
             Element.class.getClassLoader(),
@@ -50,7 +50,7 @@ final class BridgeTest {
                 switch (method.getName()) {
                   case "digest" -> digest(1);
                   case "dataFileDigest" -> digest(2);
-                  case "has" -> ((Name) arguments[0]).text().equals("crosses") && count > 0;
+                  case "has" -> ((Name) arguments[0]).text().equals(member) && count > 0;
                   case "count" -> count;
                   case "digestOf" ->
                       arguments.length == 2 ? digest(10 + (Integer) arguments[1]) : digest(3);
@@ -94,6 +94,7 @@ final class BridgeTest {
             "width",
             "span",
             "crosses",
+            "beside",
             "in_water",
             "gaps",
             "max_step",
@@ -140,12 +141,13 @@ final class BridgeTest {
   }
 
   @Test
-  void declaresTheReadOfEachElementItCrosses() {
+  void declaresTheReadOfEachElementItNames() {
     assertEquals(
         List.of(
             StructureMembers.CARRIED,
             StructureMembers.TYPED,
-            new Read.OfDigest(Bridge.CROSSES.name())),
+            new Read.OfDigest(Bridge.CROSSES.name()),
+            new Read.OfDigest(Bridge.BESIDE.name())),
         bridge().reads());
   }
 
@@ -153,7 +155,14 @@ final class BridgeTest {
   void isSolvedFromEachThingItCrossesAtItsPlace() {
     assertEquals(
         List.of("type 0 3", "kit 0 2", "crosses 0 10", "crosses 1 11"),
-        told(Bridge.inputs(crossing(2))));
-    assertEquals(List.of("type 0 3", "kit 0 2"), told(Bridge.inputs(crossing(0))));
+        told(Bridge.inputs(naming("crosses", 2))));
+    assertEquals(List.of("type 0 3", "kit 0 2"), told(Bridge.inputs(naming("crosses", 0))));
+  }
+
+  @Test
+  void isSolvedFromEachBridgeItStandsBesideAtItsPlace() {
+    assertEquals(
+        List.of("type 0 3", "kit 0 2", "beside 0 10", "beside 1 11"),
+        told(Bridge.inputs(naming("beside", 2))));
   }
 }
