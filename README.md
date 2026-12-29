@@ -337,7 +337,8 @@ so the files and the world agree. Instead of copies you can keep the site folder
 A rollback only takes back blocks that are still as the apply wrote them. In a sandbox one changed
 block stops all of it. From Engine `bea7cefe` on, what the game does to soil by itself doesn't
 count. Where the apply wrote grass, mycelium or dirt and the game has since turned it into another of
-the three, or snow has changed it, the rollback still writes back what stood there before.
+the three, or snow has changed it, the rollback still writes back what stood there before. After such
+a rollback, an Engine from before `bea7cefe` can't open the site any more.
 
 ### A place of your own
 
@@ -518,7 +519,11 @@ structures of this library stay current. On an unchanged site the new answer cha
 the next plan writes nothing. A solved file of such an earthwork from the new Engine can't be read
 by an older one, which finds it invalid (`AE3005`) and leaves the earthwork out of a plan. An older
 Engine also refuses the component jar of this version (`AE8006`). Keep a copy of `ae.lock` and
-`data/solved` from before the update, and restore both to go back.
+`data/solved` from before the update, and restore both to go back. That no longer works once a
+rollback has [accepted turned soil](#roll-it-back). An older Engine then refuses the whole site with
+`AE6008` ("a cell's expect is not the write of its cell"). The site is fine and needs the newer `ae`.
+Don't delete the receipt or put back an older `receipts` folder, since the receipts say what the
+world holds.
 
 ## The shipped kits
 
@@ -3237,8 +3242,9 @@ can't be rolled back once water runs in the opening. The rollback is refused and
 Move the spillway back or [take it out](#taking-a-structure-out) in the design.
 
 Three more limits hold with an older `ae` or sync mod, such as those of the release `ae-0.5.1`, or
-when the server no longer has the apply in its journal. In a sandbox they can also come back when the
-game has turned soil that the apply wrote.
+when the server no longer has the apply in its journal. They can also come back when the game has
+turned soil that the apply wrote. In a sandbox any such block is enough. On a live server it happens
+only where the rollback leaves out fewer blocks by accepting the soil than by accepting the water.
 
 * Let the water settle before you roll a change back. While it still drains or finds its level, a
   rollback can fail with `AE6007`. Wait a few hundred ticks and try again.
