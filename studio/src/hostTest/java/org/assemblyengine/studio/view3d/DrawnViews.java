@@ -1,5 +1,6 @@
 package org.assemblyengine.studio.view3d;
 
+import java.awt.Component;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.OptionalDouble;
@@ -44,6 +45,46 @@ public final class DrawnViews {
         .flatMap(data -> data.bands().stream())
         .map(ProfileSource.Band::label)
         .toList();
+  }
+
+  /// The labels of the lines that the profile draws.
+  public static List<String> lines(View3dPane pane) {
+    return profile(pane).shown().stream()
+        .flatMap(data -> data.series().stream())
+        .map(ProfileView.Series::label)
+        .toList();
+  }
+
+  /// Whether nothing that the 3D view shows is older than the last change or still on its way. In
+  /// the Scene view the frame on screen also has to be drawn for the present camera and size.
+  public static boolean current(View3dPane pane) throws ReflectiveOperationException {
+    var loading = ((PreviewNotices) field(pane, "previewNotices")).loading();
+    return !(boolean) field(pane, "updating")
+        && !((Component) field(pane, "checkedBar")).isVisible()
+        && !loading.hasWorldProgress()
+        && (pane.mode() != ViewMode.SCENE || pane.hasCurrentSceneFrame());
+  }
+
+  private static Object field(View3dPane pane, String name) throws ReflectiveOperationException {
+    Field field = View3dPane.class.getDeclaredField(name);
+    field.setAccessible(true);
+    return field.get(pane);
+  }
+
+  /// Waits until the renderer has drawn and delivered all that it was told of. Not on the event
+  /// thread, which puts the delivered frame on screen.
+  public static boolean awaitRest(View3dPane pane, long millis) throws InterruptedException {
+    return pane.awaitRest(millis);
+  }
+
+  /// How many frames the renderer has delivered.
+  public static long framesDrawn(View3dPane pane) {
+    return pane.framesDrawn();
+  }
+
+  /// Whether the last paint drew the key: a view with no room for it leaves it out.
+  public static boolean keyDrawn(View3dPane pane) throws ReflectiveOperationException {
+    return ((ExtensionOverlayLayer) field(pane, "extensionOverlays")).paintedKeyBounds() != null;
   }
 
   /// The distance that the profile marks, of the first source that marks one.

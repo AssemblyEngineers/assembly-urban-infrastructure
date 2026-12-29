@@ -42,7 +42,7 @@ final class InspectorSections {
 
   /// The sentences and buttons of a section, in order, or nothing while it is hidden. On the event
   /// thread.
-  private static List<String> read(HostWindow window, String id) {
+  static List<String> read(HostWindow window, String id) {
     var found = new ArrayList<String>();
     var section = section(window, id);
     if (section != null && section.isVisible()) collect(section, found);
