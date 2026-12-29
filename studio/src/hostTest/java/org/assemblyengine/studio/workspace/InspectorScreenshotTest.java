@@ -11,9 +11,9 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-/// Paints the Inspector of a solved bridge, of fixtures and of a type in each theme. The window is
-/// taller than usual so that the sections under the form show without scrolling. The pictures are
-/// for a person to open.
+/// Paints the Inspector of a solved bridge, of fixtures beside a road and at a slot, and of a type
+/// in each theme. The window is taller than usual so that the sections under the form show without
+/// scrolling. The pictures are for a person to open.
 @Timeout(240)
 class InspectorScreenshotTest {
   private static final int TALL = 2000;
@@ -59,6 +59,12 @@ class InspectorScreenshotTest {
       DrawnSite.select(window, "posts");
       InspectorSections.await(window, FACTS, "Carries lane");
       shoot(window, "inspector-fixtures", theme);
+
+      Files.writeString(
+          window.site.resolve("lamps.ae"),
+          "fixtures posts {\n  carries = arch\n  slot = parapet\n  part = lamp_single\n}\n");
+      InspectorSections.await(window, FACTS, "Slot on arch");
+      shoot(window, "inspector-slot", theme);
 
       Files.writeString(
           window.site.resolve("settings.ae"),

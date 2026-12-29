@@ -44,7 +44,7 @@ final class StyleOffer implements Registration {
   private record Bridge(String name, String file, Optional<String> misfit) {}
 
   /// A block's members, each with the token of its value, and where the block closes.
-  private record Block(Map<String, SelectedStructure.Token> members, int close) {}
+  record Block(Map<String, SelectedStructure.Token> members, int close) {}
 
   /// The change to propose, or why there is none.
   private record Reviewed(Optional<ProposedEdits.Replace> change, String refused) {}
@@ -183,7 +183,7 @@ final class StyleOffer implements Registration {
   /// section `deck_` and its width. A bridge that carries something has the deck of that, which no
   /// section of its own kit draws.
   static Optional<String> misfit(String design, String bridge, String kit, String style) {
-    var block = block(SelectedStructure.tokens(design), bridge);
+    var block = block(SelectedStructure.tokens(design), BRIDGE, bridge);
     var sections = sections(kit);
     var deck = sections.stream().map(DECK::matcher).filter(Matcher::matches).findFirst();
     if (block.isEmpty() || deck.isEmpty() || block.get().members().containsKey("carries")) {
@@ -318,7 +318,7 @@ final class StyleOffer implements Registration {
   /// such block that closes.
   static Optional<String> use(String text, String bridge, String style) {
     var tokens = SelectedStructure.tokens(text);
-    var found = block(tokens, bridge);
+    var found = block(tokens, BRIDGE, bridge);
     if (found.isEmpty()) return Optional.empty();
     var members = new LinkedHashMap<String, String>();
     members.put("type", style);
@@ -340,9 +340,9 @@ final class StyleOffer implements Registration {
     return Optional.of(next.toString());
   }
 
-  /// The bridge's block, or empty when the text has none that closes.
-  private static Optional<Block> block(List<SelectedStructure.Token> tokens, String bridge) {
-    int open = open(tokens, bridge);
+  /// The block of an element, or empty when the text has none that closes.
+  static Optional<Block> block(List<SelectedStructure.Token> tokens, String kind, String name) {
+    int open = open(tokens, kind, name);
     if (open < 0) return Optional.empty();
     var members = new LinkedHashMap<String, SelectedStructure.Token>();
     int depth = 1;
@@ -359,13 +359,13 @@ final class StyleOffer implements Registration {
     return Optional.empty();
   }
 
-  /// The index of the brace that opens the bridge's block, or -1.
-  private static int open(List<SelectedStructure.Token> tokens, String bridge) {
+  /// The index of the brace that opens an element's block, or -1.
+  private static int open(List<SelectedStructure.Token> tokens, String kind, String name) {
     int depth = 0;
     for (int i = 0; i + 2 < tokens.size(); i++) {
       if (depth == 0
-          && tokens.get(i).text().equals(BRIDGE)
-          && tokens.get(i + 1).text().equals(bridge)
+          && tokens.get(i).text().equals(kind)
+          && tokens.get(i + 1).text().equals(name)
           && tokens.get(i + 2).text().equals("{")) {
         return i + 2;
       }

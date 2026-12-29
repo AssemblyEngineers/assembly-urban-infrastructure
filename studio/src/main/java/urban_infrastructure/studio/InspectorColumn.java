@@ -5,6 +5,8 @@ import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Insets;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JTextArea;
 import javax.swing.JViewport;
@@ -14,7 +16,7 @@ import javax.swing.text.View;
 import org.assemblyengine.studio.api.Tokens;
 import org.jspecify.annotations.Nullable;
 
-/// Lines of wrapped text in the Inspector, each with at most one button at its end. It measures
+/// Lines of wrapped text in the Inspector, each with at most one control at its end. It measures
 /// them at the width it will have, since Studio asks how tall a section is before it lays it out.
 @SuppressWarnings("serial")
 final class InspectorColumn extends JPanel {
@@ -34,9 +36,9 @@ final class InspectorColumn extends JPanel {
     add(new Row(prose(sentence, color), null));
   }
 
-  /// Adds a line of text with a button at its end.
-  void line(String sentence, String color, JButton button) {
-    add(new Row(prose(sentence, color), button));
+  /// Adds a line of text with a button or a list at its end.
+  void line(String sentence, String color, JComponent control) {
+    add(new Row(prose(sentence, color), control));
   }
 
   /// Adds a button on a line of its own.
@@ -69,6 +71,18 @@ final class InspectorColumn extends JPanel {
     return button;
   }
 
+  /// An empty list of the Inspector's compact height, to choose one of.
+  ///
+  /// @param name what a screen reader calls it
+  <T> JComboBox<T> list(String name) {
+    var list = new JComboBox<T>();
+    list.putClientProperty("JComponent.minimumHeight", tokens.size("control-height-compact"));
+    list.putClientProperty("JComponent.minimumWidth", 0);
+    list.setFont(tokens.type("ui-body"));
+    list.getAccessibleContext().setAccessibleName(name);
+    return list;
+  }
+
   private JTextArea prose(String sentence, String color) {
     var text = new JTextArea();
     // A new sentence is not to scroll the Inspector to itself.
@@ -86,37 +100,37 @@ final class InspectorColumn extends JPanel {
     return text;
   }
 
-  /// A text and the button at its end.
+  /// A text and the control at its end.
   private final class Row extends JPanel {
     private final @Nullable JTextArea text;
-    private final @Nullable JButton button;
+    private final @Nullable JComponent control;
 
-    Row(@Nullable JTextArea text, @Nullable JButton button) {
+    Row(@Nullable JTextArea text, @Nullable JComponent control) {
       super(null);
       this.text = text;
-      this.button = button;
+      this.control = control;
       setOpaque(false);
       if (text != null) add(text);
-      if (button != null) add(button);
+      if (control != null) add(control);
     }
 
     private int textWidth(int width) {
-      if (button == null) return width;
-      return Math.max(1, width - button.getPreferredSize().width - tokens.size("space-4"));
+      if (control == null) return width;
+      return Math.max(1, width - control.getPreferredSize().width - tokens.size("space-4"));
     }
 
     int heightAt(int width) {
-      int height = button == null ? 0 : button.getPreferredSize().height;
+      int height = control == null ? 0 : control.getPreferredSize().height;
       return text == null ? height : Math.max(height, textHeight(text, textWidth(width)));
     }
 
     @Override
     public void doLayout() {
       if (text != null) text.setBounds(0, 0, textWidth(getWidth()), getHeight());
-      if (button != null) {
-        var size = button.getPreferredSize();
+      if (control != null) {
+        var size = control.getPreferredSize();
         int x = text == null ? 0 : getWidth() - size.width;
-        button.setBounds(x, 0, size.width, size.height);
+        control.setBounds(x, 0, size.width, size.height);
       }
     }
   }

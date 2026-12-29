@@ -25,6 +25,18 @@ final class SolvedRecordsTest {
   }
 
   @Test
+  void readsTheNamesOfTheSlotsInTheirOrder() throws DrawingFile.Unreadable {
+    assertEquals(List.of("lamps", "signs"), slots("aeui-v5"));
+    assertEquals(List.of("parapet_left", "parapet_right"), slots("aeui-v5-bridge"));
+    assertEquals(List.of(), slots("aeui-v5-fixtures"));
+  }
+
+  private static List<String> slots(String name) throws DrawingFile.Unreadable {
+    var records = SolvedRecords.read(SolvedFiles.saved(SolvedFiles.payload(name)));
+    return records.line().orElseThrow().slots();
+  }
+
+  @Test
   void refusesAFileThatIsCutShort() {
     byte[] payload = SolvedFiles.payload("aeui-v5");
     byte[] cut = java.util.Arrays.copyOf(payload, 260);

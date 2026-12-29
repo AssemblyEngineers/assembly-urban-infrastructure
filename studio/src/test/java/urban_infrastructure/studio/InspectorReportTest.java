@@ -34,7 +34,8 @@ final class InspectorReportTest {
     var marks = List.of(legs).stream().map(Leg::mark).toList();
     var drawing = new Drawing(0, List.of(), Map.of(), marks, List.of(), List.of());
     var line =
-        new SolvedRecords.Line(0, 40, List.of(legs).stream().map(Leg::record).toList(), List.of());
+        new SolvedRecords.Line(
+            0, 40, List.of(legs).stream().map(Leg::record).toList(), List.of(), List.of());
     var records = new SolvedRecords(Optional.empty(), Optional.of(line));
     return of("bridge", Optional.empty(), state, SolvedFacts.of("arch", drawing, records));
   }
@@ -146,7 +147,7 @@ final class InspectorReportTest {
         List.of(
             new SolvedRecords.Support(0, 14, 0, SolvedRecords.STANDS, "", 14, 2),
             new SolvedRecords.Support(0, 26, 0, SolvedRecords.LEFT_OUT, "on_ground", 0, 0));
-    var line = new SolvedRecords.Line(0, 40, supports, List.of(caps));
+    var line = new SolvedRecords.Line(0, 40, supports, List.of(caps), List.of());
     var facts =
         SolvedFacts.of("arch", drawing, new SolvedRecords(Optional.empty(), Optional.of(line)));
     return sentences(
@@ -200,7 +201,7 @@ final class InspectorReportTest {
             place(32, Drawing.Mark.RIGHT, "keep_box"),
             // A station with one side, which needs no naming.
             place(40, Drawing.Mark.RIGHT, "in_water"));
-    var line = new SolvedRecords.Line(0, 40, records, List.of());
+    var line = new SolvedRecords.Line(0, 40, records, List.of(), List.of());
     var facts =
         SolvedFacts.of("lamps", null, new SolvedRecords(Optional.empty(), Optional.of(line)));
 
@@ -219,7 +220,7 @@ final class InspectorReportTest {
   void saysThatAPlaceOfFixturesHasNoRoadOnTheSidesThatItsPartFaces() {
     var records =
         List.of(place(8, Drawing.Mark.LEFT, "no_roadway_there"), place(8, Drawing.Mark.RIGHT, ""));
-    var line = new SolvedRecords.Line(0, 40, records, List.of());
+    var line = new SolvedRecords.Line(0, 40, records, List.of(), List.of());
     var facts =
         SolvedFacts.of("lamps", null, new SolvedRecords(Optional.empty(), Optional.of(line)));
 
@@ -240,7 +241,7 @@ final class InspectorReportTest {
 
   @Test
   void tellsTheStationsOfWhatItCarriesOnlyWhileTheSolveIsOfTheDesignAsItIs() {
-    var line = new SolvedRecords.Line(4, 34, List.of(), List.of());
+    var line = new SolvedRecords.Line(4, 34, List.of(), List.of(), List.of());
     var facts =
         SolvedFacts.of("arch", null, new SolvedRecords(Optional.empty(), Optional.of(line)));
     var road = Optional.of("road");

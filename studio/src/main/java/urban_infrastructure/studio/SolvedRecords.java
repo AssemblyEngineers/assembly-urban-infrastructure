@@ -38,7 +38,8 @@ record SolvedRecords(Optional<String> kit, Optional<Line> line) {
   /// @param first the first station that the structure covers
   /// @param last the last one
   /// @param caps the stretches of the line that have a cap, in station order
-  record Line(int first, int last, List<Support> supports, List<Cap> caps) {}
+  /// @param slots the names of the slots along the line, in the order of the file
+  record Line(int first, int last, List<Support> supports, List<Cap> caps, List<String> slots) {}
 
   /// Stations in a row that have the cap of the supports of one entry.
   record Cap(int entry, int first, int last) {}
@@ -121,7 +122,7 @@ record SolvedRecords(Optional<String> kit, Optional<Line> line) {
     int first = data.getInt();
     int last = data.getInt();
     List<Cap> caps = keys(data, tables.tags(), last);
-    slots(data);
+    List<String> slots = slots(data, tables.names());
     braces(data);
     var supports = new ArrayList<Support>();
     for (int i = count(data); i > 0; i--) {
@@ -140,7 +141,7 @@ record SolvedRecords(Optional<String> kit, Optional<Line> line) {
       }
       supports.add(new Support(entry, station, side, outcome, reason, from, covers));
     }
-    return new Line(first, last, List.copyOf(supports), caps);
+    return new Line(first, last, List.copyOf(supports), caps, slots);
   }
 
   /// Passes the keys, and gives where they have caps. The sections of a key lie from its station to
@@ -172,13 +173,17 @@ record SolvedRecords(Optional<String> kit, Optional<Line> line) {
     return List.copyOf(caps);
   }
 
-  private static void slots(ByteBuffer data) {
+  /// Passes the slots, and gives their names.
+  private static List<String> slots(ByteBuffer data, List<String> names) {
+    var slots = new ArrayList<String>();
     for (int i = count(data); i > 0; i--) {
-      // The name, across, up, every and what it follows.
-      skip(data, 5L * Integer.BYTES);
+      slots.add(names.get(data.getInt()));
+      // Across, up, every and what it follows.
+      skip(data, 4L * Integer.BYTES);
       // A station, a position and a facing.
       skip(data, (long) count(data) * (4 * Integer.BYTES + 1));
     }
+    return List.copyOf(slots);
   }
 
   private static void braces(ByteBuffer data) {

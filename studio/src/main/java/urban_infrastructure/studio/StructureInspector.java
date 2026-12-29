@@ -40,6 +40,7 @@ final class StructureInspector implements Registration {
   private @Nullable SolvedFacts facts;
   private @Nullable KitFacts kit;
   private Registration kitRead = () -> {};
+  private final SlotChoice slots;
   private boolean unfolded;
 
   /// What the design says of the selected structure.
@@ -50,6 +51,7 @@ final class StructureInspector implements Registration {
   /// @param kit its kit as the design writes it
   /// @param gates the word that a lock writes for its gates
   /// @param dam the wall that a weir names as its dam
+  /// @param slot the slot that fixtures write
   record Selected(
       String name,
       String kind,
@@ -58,7 +60,21 @@ final class StructureInspector implements Registration {
       Workspace.@Nullable SolveState state,
       Optional<String> kit,
       Optional<String> gates,
-      Optional<String> dam) {
+      Optional<String> dam,
+      Optional<String> slot) {
+    /// A selection whose design writes no slot.
+    Selected(
+        String name,
+        String kind,
+        Optional<String> carries,
+        boolean readable,
+        Workspace.SolveState state,
+        Optional<String> kit,
+        Optional<String> gates,
+        Optional<String> dam) {
+      this(name, kind, carries, readable, state, kit, gates, dam, Optional.empty());
+    }
+
     /// A selection whose design names no dam.
     Selected(
         String name,
@@ -89,6 +105,7 @@ final class StructureInspector implements Registration {
     this.solve = solve;
     this.show = show;
     tokens = context.tokens();
+    slots = new SlotChoice(context, this::render);
     column = new InspectorColumn(tokens);
     column.setName("urban-infrastructure-structure");
     render();
@@ -101,7 +118,11 @@ final class StructureInspector implements Registration {
 
   /// Shows a structure, or nothing for null.
   void follow(@Nullable Selected next) {
-    if (Objects.equals(selected, next) && !type) return;
+    if (Objects.equals(selected, next) && !type) {
+      // The structure that fixtures carry may have changed with the design.
+      slots.reread();
+      return;
+    }
     boolean same = next != null && selected != null && next.name().equals(selected.name());
     if (!same) unfolded = false;
     // The same name means that there are both.
@@ -109,7 +130,16 @@ final class StructureInspector implements Registration {
     selected = next;
     type = false;
     readKit();
+    slots.follow(Optional.ofNullable(next).flatMap(StructureInspector::slotted));
     render();
+  }
+
+  private static Optional<SlotChoice.Subject> slotted(Selected structure) {
+    if (!structure.kind().equals("fixtures")) return Optional.empty();
+    return structure
+        .carries()
+        .flatMap(host ->
+            structure.slot().map(slot -> new SlotChoice.Subject(structure.name(), host, slot)));
   }
 
   /// Says how a selected bridge type is edited.
@@ -150,6 +180,7 @@ final class StructureInspector implements Registration {
     if (selected != null) {
       InspectorReport report = report(selected);
       renderState(selected, report);
+      slots.render(column);
       renderDetails(selected, report);
     } else if (type) {
       column.line(
@@ -245,6 +276,7 @@ final class StructureInspector implements Registration {
   public void close() {
     kitRead.close();
     kitRead = () -> {};
+    slots.close();
     registrations.forEach(Registration::close);
   }
 }
