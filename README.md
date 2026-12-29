@@ -1408,6 +1408,15 @@ A bridge can also name a tunnel in `crosses`. It reads the blocks the tunnel set
 its solved file, as if the tunnel stood already. The bridge places its supports clear of the tunnel
 and asks for no clear height above it. A tunnel that carries a road still counts as a tunnel here.
 
+A road can set blocks off its roadway, such as a wall along its edge, and it saves them in its
+solved file. When that file is in this extension's [format](docs/formats.md), a bridge that names
+the road reads them from it and keeps its supports, their caps and their footings clear of them as
+if they stood already, so it places each support where it would once the road is built. A support
+can stand under such a block where it could stand under the roadway. Changing the road's file solves
+the bridge again. A road that is taken out of the design has to leave `crosses` as well, and the next
+solve then places the supports without it. Of an element whose file can't be read this way, the
+bridge knows the roadway, and whatever stands in the world.
+
 A host whose width is more than its lanes, such as a street with sidewalks or a median, saves the
 lanes, so that [lamps and signs](#parts-that-face-the-road) know which columns to keep clear and
 which way to face. They go in its `solved` member, a data file in [this format](docs/formats.md), as

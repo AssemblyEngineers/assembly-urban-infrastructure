@@ -73,9 +73,11 @@ final class SupportPlacement {
         new Underground(_ -> false, Set.of(), Set.of(), _ -> Set.of(), Set.of());
 
     /// A road names the whole column. A structure read from its solved file names only its cells,
-    /// and a bridge beside names nothing.
+    /// as do the blocks that stand off a road, and a bridge beside names nothing.
     boolean namesColumn(Supports.Below below) {
-      return below.kind() != Supports.Below.Kind.BESIDE && !structures.contains(below.name());
+      return below.kind() != Supports.Below.Kind.BESIDE
+          && below.kind() != Supports.Below.Kind.BLOCKS
+          && !structures.contains(below.name());
     }
 
     /// Of the heights of a column that hold something built, the highest first, those with no
@@ -437,7 +439,7 @@ final class SupportPlacement {
         switch (below.kind()) {
           case ROADWAY -> question.clearOverRoad();
           case WATER -> question.clearOverWater();
-          case BUILT, BESIDE -> -1;
+          case BUILT, BESIDE, BLOCKS -> -1;
         };
     return clear >= 0 && height >= low - clear && height <= high
         ? Optional.of(Map.entry(new Fault("clearance", Optional.of(below.name())), height))

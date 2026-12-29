@@ -420,7 +420,7 @@ final class SupportJudge {
             water(trial, cap, name);
           }
         }
-        case BUILT -> {
+        case BUILT, BLOCKS -> {
           // A footing above a tunnel is still over its lining. A pier with no place clear
           // of the tunnel must stop, so this is a fault even for a repeated support.
           if (!cap && height <= top && underground.structures().contains(one.below().name())) {

@@ -42,8 +42,8 @@ import urban_infrastructure.Tunnel;
 /// @param clearOverRoad the blocks that stay clear over a road
 /// @param clearOverWater the blocks that stay clear over water
 /// @param crossed the roadways and built blocks of what `crosses` names, followed by the lower deck
-///   of the carried element where it returns under or beside the bridge, and then by the blocks of
-///   each bridge in `beside`
+///   of the carried element where it returns under or beside the bridge, then by the blocks of each
+///   bridge in `beside`, and then by those of what `crosses` names that stand off its roadway
 /// @param carried the surface blocks of the whole deck of the carried element, or none: one for
 ///   each column at the height of its nearest station, and both where the line passes over itself
 /// @param stretch those of `carried` along the bridge's own stations
@@ -146,6 +146,7 @@ record BridgeDesign(
     var beside = StructureCrossings.beside(problem, Bridge.BESIDE, line, Bridge.KIND);
     var crossed = new ArrayList<>(below(structure, request, carried, survey.below()));
     crossed.addAll(beside.blocks());
+    crossed.addAll(survey.written());
     return new BridgeDesign(
         problem,
         line,
@@ -192,10 +193,19 @@ record BridgeDesign(
         && bridge.element(StructureMembers.CARRIES.name()).equals(name);
   }
 
+  /// Where `crosses` names an element.
+  Optional<StopSubject> inCrosses(Name name) {
+    return naming(Bridge.CROSSES, name);
+  }
+
   /// Where `beside` names an element.
   Optional<StopSubject> inBeside(Name name) {
+    return naming(Bridge.BESIDE, name);
+  }
+
+  private Optional<StopSubject> naming(Member list, Name name) {
     Element bridge = problem.element();
-    Name member = Bridge.BESIDE.name();
+    Name member = list.name();
     int count = bridge.has(member) ? bridge.count(member) : 0;
     for (int i = 0; i < count; i++) {
       if (bridge.element(member, i).equals(name)) {

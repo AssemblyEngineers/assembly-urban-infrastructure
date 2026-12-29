@@ -182,7 +182,8 @@ final class BridgeCheck {
   }
 
   /// An abutment's column may not stand over a tunnel. A brace may pass over it, but must leave its
-  /// blocks alone. Check the finished layout, including the parts outside the deck.
+  /// blocks alone. So must every part for the blocks that stand off a road. Check the finished
+  /// layout, including the parts outside the deck.
   static void requireOffStructures(BridgeDesign design, Lowered lowered) {
     var abutments = new HashSet<Position>();
     lowered
@@ -192,17 +193,18 @@ final class BridgeCheck {
             abutments.add(SupportJudge.column(at));
           }
         });
-    for (int i = 0; i < design.crossed().size(); i++) {
-      Supports.Below below = design.crossed().get(i);
+    for (Supports.Below below : design.crossed()) {
       if (below.kind() == Supports.Below.Kind.BESIDE) {
         requireHoldingOff(design, below, lowered);
         continue;
       }
-      if (below.kind() != Supports.Below.Kind.BUILT) {
+      if (below.kind() != Supports.Below.Kind.BUILT && below.kind() != Supports.Below.Kind.BLOCKS) {
         continue;
       }
+      boolean wholeColumns = below.kind() == Supports.Below.Kind.BUILT;
       for (Position at : below.cells()) {
-        if (lowered.cells().containsKey(at) || abutments.contains(SupportJudge.column(at))) {
+        if (lowered.cells().containsKey(at)
+            || wholeColumns && abutments.contains(SupportJudge.column(at))) {
           String reason =
               "The bridge would stand in the way of "
                   + below.name().text()
@@ -210,7 +212,7 @@ final class BridgeCheck {
                   + told(at)
                   + ". Move the bridge or raise its line.";
           throw new Refusal(reason, new Box(at, at))
-              .at(new StopSubject(design.problem().element().name(), Bridge.CROSSES.name(), i));
+              .at(design.inCrosses(below.name()).orElseThrow());
         }
       }
     }
