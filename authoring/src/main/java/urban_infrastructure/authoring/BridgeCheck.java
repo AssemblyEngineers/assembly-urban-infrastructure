@@ -22,6 +22,7 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
+import urban_infrastructure.StructureRoles;
 
 /// What a bridge holds its cells to beyond the independent check, and the water below it, which it
 /// asks the check about: only its legs, footings and abutments displace water.
@@ -84,6 +85,13 @@ final class BridgeCheck {
     });
     found.sort(SupportJudge.FIRST);
     return found;
+  }
+
+  /// Whether a part of the bridge is laid in the cell. Ground that it gives back is none.
+  static boolean sets(Lowered lowered, Position at) {
+    LoweredCell cell = lowered.cells().get(at);
+    return cell != null
+        && cell.part().filter(part -> !part.role().equals(StructureRoles.GROUND)).isPresent();
   }
 
   /// The height of the deck's lowest block in a column, or beside the deck that of the line at the

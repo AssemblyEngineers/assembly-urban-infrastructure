@@ -25,7 +25,8 @@ final class SupportRounds {
       List<SupportPlacement.Stopping> stops,
       OptionalLong widest,
       List<Position> taken,
-      Set<Position> unnamed) {}
+      Set<Position> unnamed,
+      Set<Position> passedOver) {}
 
   private SupportRounds() {}
 
@@ -62,7 +63,13 @@ final class SupportRounds {
         stops = List.of(placement.unsettled(moving(asked, known, found)));
       }
       return new Outcome(
-          asked, answer, stops, placement.widest(), placement.taken(), placement.unnamed());
+          asked,
+          answer,
+          stops,
+          placement.widest(),
+          placement.taken(),
+          placement.unnamed(),
+          placement.passedOver());
     }
   }
 

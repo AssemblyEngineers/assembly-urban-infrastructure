@@ -147,6 +147,9 @@ final class SupportPlacement {
   /// The cells of bridges beside that took a place from a support.
   private final Set<Position> beside = new TreeSet<>(SupportJudge.FIRST);
 
+  /// The blocks of other bridges under the deck that nothing names.
+  private final Set<Position> passedOver = new TreeSet<>(SupportJudge.FIRST);
+
   private OptionalLong widest = OptionalLong.empty();
   private final Map<Integer, Integer> moves = new TreeMap<>();
 
@@ -183,6 +186,12 @@ final class SupportPlacement {
   /// Every built cell that no name covers and that was in the way of a place which was tried.
   Set<Position> unnamed() {
     return judge.unnamed();
+  }
+
+  /// The blocks of other bridges that did not stop the look under the deck. Only once the bridge is
+  /// laid does it show whether it sets anything in their cells.
+  Set<Position> passedOver() {
+    return Collections.unmodifiableSet(passedOver);
   }
 
   /// Why a bridge stops, once [#answer] has run, and empty when it does not. These are the
@@ -336,7 +345,7 @@ final class SupportPlacement {
   }
 
   /// Rejects the bridge for one fault under its deck. A block of another bridge that nothing names
-  /// is none.
+  /// is none yet.
   private void report(Fault fault, List<Position> cells) {
     if (fault.reason().equals("clearance")) {
       tooLow(fault, cells);
@@ -344,7 +353,9 @@ final class SupportPlacement {
     }
     boolean unnamed = fault.reason().equals("unnamed");
     if (unnamed) {
-      cells.removeAll(underground.otherBridges().apply(cells));
+      Set<Position> others = underground.otherBridges().apply(cells);
+      passedOver.addAll(others);
+      cells.removeAll(others);
       if (cells.isEmpty()) {
         return;
       }

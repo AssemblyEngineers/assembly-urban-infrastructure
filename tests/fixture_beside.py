@@ -12,6 +12,7 @@ from fixture_bridge import (
     BRIDGE_FILES, DECK, FLOOR, HELD_BENTS, ROAD, block_at, bridge, prepare, selectors)
 from fixture_capture import AIR, planned_cells
 from fixture_kits import hand_built, with_hand_built
+import fixture_long_spans
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
 
@@ -294,6 +295,28 @@ def a_bridge_that_no_bridge_names(runtime, target):
             assert words in summary, summary
 
 
+def an_abutment_in_a_bridge_that_nothing_names(runtime, target):
+    """The abutments of an arch bridge reach past its deck. Where the next bridge would set its own
+    in them, the solve stops and names the arch bridge, a cell and `beside`."""
+
+    def spanning(name, z, kind):
+        path = f"[[8, {fixture_long_spans.DECK}, {z}], [56, {fixture_long_spans.DECK}, {z}]]"
+        return bridge(
+            name, (f"path = {path}", "width = 5", f"type = {kind}", "in_water = yes"))
+
+    with private_site(target) as site:
+        built = Built(runtime, site, chunks=(5, 4), ground=fixture_long_spans.block_at)
+        built.write("arch.ae", spanning("arch_bridge", 24, "std_arch"))
+        built.build()
+        built.write("piers.ae", spanning("pier_bridge", 33, "std_piers"))
+        stopped = run(built.ae, site, "solve", "--stale", *built.world(), expect=1)[-1]
+        summary = stopped["result"]["report"]["summary"]
+        assert summary == (
+            "The bridge pier_bridge has no layout: at station 0, the minecraft:cobblestone at"
+            " [8, -47, 31] is a block of the bridge arch_bridge. Name arch_bridge in beside."
+        ), summary
+
+
 def a_support_with_no_place(runtime, target):
     """An abutment has one place. Where a named bridge holds it, the solve stops and names that
     bridge and the cell."""
@@ -365,6 +388,7 @@ BESIDE_CHECKS = (
     a_diamond_junction,
     a_player_block_beside_another_bridge,
     a_bridge_that_no_bridge_names,
+    an_abutment_in_a_bridge_that_nothing_names,
     a_support_with_no_place,
     a_road_beside_two_bridges,
     a_wrong_name_and_a_cycle,

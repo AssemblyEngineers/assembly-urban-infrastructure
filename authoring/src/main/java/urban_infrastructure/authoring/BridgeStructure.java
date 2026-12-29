@@ -125,10 +125,12 @@ final class BridgeStructure extends StructureDesign {
   @Override
   Optional<Stopped> stoppedAsLaid(Lowered lowered) {
     Supports.Question question = placed.question();
-    var met =
-        new ArrayList<>(BridgeCheck.builtUnder(design, question, underground.ground(), lowered));
+    var met = new TreeSet<Position>(SupportJudge.FIRST);
+    met.addAll(BridgeCheck.builtUnder(design, question, underground.ground(), lowered));
+    met.addAll(placed.passedOver());
     // What another bridge built where this one sets nothing is no matter of this one's.
-    met.removeAll(design.bridgeBlocks(met).keySet());
+    Set<Position> others = design.bridgeBlocks(met).keySet();
+    met.removeIf(at -> others.contains(at) && !BridgeCheck.sets(lowered, at));
     if (met.isEmpty()) {
       return Optional.empty();
     }

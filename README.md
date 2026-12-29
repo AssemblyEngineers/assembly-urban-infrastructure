@@ -2289,7 +2289,9 @@ that gives way.
 
 The built blocks of a bridge that `beside` does not link to this one, either way round, do not stop
 a solve where this one sets nothing. Where it wants a support, the place is not free, and the message
-suggests `beside`. A block that a person placed stops the solve as before, and so does a block of
+suggests `beside`. That holds for a bridge that is built already, too: after another bridge was built
+under it, its next solve can move a pier. Let the new bridge name the older one, and the older one
+stays as it is. A block that a person placed stops the solve as before, and so does a block of
 another element that is not a bridge.
 A bridge that found another bridge's built block where it builds is solved again when another
 bridge of the site is added, changed or taken away.
@@ -2297,6 +2299,12 @@ bridge of the site is added, changed or taken away.
 Two unbuilt bridges that do not name each other see nothing of each other, and only `ae plan`
 refuses where their parts meet. After you delete or rename a bridge, edit the lists that name it:
 nothing edits them for you.
+
+One case goes wrong. Take a named bridge out with `remove = yes`, let the bridge that names it take
+over some of its cells, delete the first one from the design and draw a bridge there again. Where
+both had the same block in a cell, that block still counts as one of the deleted bridge. The new
+bridge then moves a support away from it or stops, and says that the block is not named in
+`crosses`. Bringing the old bridge back without deleting it works.
 
 Where two decks touch, the roads decide which bridge holds a cell. Where parts of two bridges
 other than supports want the same cell, the plan refuses.
