@@ -1,9 +1,9 @@
 """Writes the sites that the Studio host checks open, each a copy of the built fixture. The first is
 over the gorge of the bridge checks, with a registry that lists the kits' blocks and a road that
 crosses the gorge. Beside it are the two that Copy style surveys: `-bents`, where bents are built
-by hand, and `-modded`, with a parapet of a block that no pack describes. Two more are for a site
-built from nothing: `-city`, the ground of the proof case `everything-together` with its road alone,
-and `-strait`, wide water between two banks."""
+by hand, and `-modded`, with a parapet of a block that no pack describes. Three more are for whole
+sites: `-city`, the ground of the proof case `everything-together` with its road alone, `-built`, the
+same with every design of the case, and `-strait`, wide water between two banks."""
 
 import shutil
 import sys
@@ -29,6 +29,10 @@ def write(fixture, site):
     keep(modded, inputs)
     drawn(modded)
     city(fixture, beside(site, "city"))
+    built = beside(site, "built")
+    city(fixture, built)
+    for design in fixture_everything.DESIGNS.glob("*.ae"):
+        shutil.copyfile(design, built / design.name)
     strait = beside(site, "strait")
     copy(fixture, strait)
     keep(strait, fixture_survey.proof_world(strait, "strait"))
