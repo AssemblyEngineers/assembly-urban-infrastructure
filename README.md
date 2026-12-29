@@ -39,7 +39,7 @@ part of a world.
 
 You need:
 
-* a Minecraft 1.20.1 server on your own computer, with Fabric Loader 0.20.0 or newer
+* a Minecraft 1.20.1 server on your own computer, with Fabric Loader 0.16.10 or newer
 * a new flat world on it, which this section digs a practice valley in
 * [Assembly Studio](https://github.com/AssemblyEngineers/assembly-studio), to accept what the solver
   proposes. It has an app for Macs with Apple silicon. On other computers you run it from its source
@@ -47,14 +47,14 @@ You need:
 ### Install ae and the sync mod
 
 Get `ae` and the sync mod from the Engine's release
-[`ae-0.5.0`](https://github.com/AssemblyEngineers/assembly-engine/releases/tag/ae-0.5.0). Its notes
+[`ae-0.5.1`](https://github.com/AssemblyEngineers/assembly-engine/releases/tag/ae-0.5.1). Its notes
 say how to install both. Then check `ae`.
 
 ```sh
 ae --version
 ```
 
-It prints `ae 0.5.0`. If your shell can't find `ae`, add the folder that the installer named to your
+It prints `ae 0.5.1`. If your shell can't find `ae`, add the folder that the installer named to your
 `PATH`.
 
 Make a folder for this tutorial with a folder `jars` in it. Download `earthworks-0.1.8.jar` from the
@@ -74,12 +74,7 @@ backup_schedule = daily
 Choose a key of your own from letters, digits, `-` and `_`. `backup_schedule` is your own note of
 when the world is backed up. The mod does not start without both lines.
 
-Start the server with one more Java option. Without it the mod of `ae` 0.5.0 can listen on an address
-that `ae` doesn't call. Players need no mod.
-
-```sh
-java -Djava.net.preferIPv6Addresses=false -jar <server jar> nogui
-```
+Start the server. Players need no mod.
 
 The mod listens on port 28741, unless the file has a line such as `port = 28742`. It only answers
 programs on the same machine. For a server in a container, publishing the port is not enough: run
@@ -127,7 +122,7 @@ this folder.
 
 ```sh
 ae component add \
-  --file ~/.local/share/assembly-engine/ae-0.5.0-*/packs/vanilla-1.20.1/vanilla-1.20.1.jar \
+  --file ~/.local/share/assembly-engine/ae-0.5.1-*/packs/vanilla-1.20.1/vanilla-1.20.1.jar \
   --file ../jars/earthworks-0.1.8.jar \
   --file ../jars/urban-infrastructure-0.1.0.jar
 ```
@@ -169,8 +164,9 @@ and the name of a file. The registry is the list of the server's blocks. The sna
 the ground. `--cx` and `--cz` are the chunk of the site's lowest corner, which is its X and Z divided
 by 16 and rounded down. `--count-x` and `--count-z` are how many chunks wide the site is.
 
-If it stops with `ConnectException`, the server is not running, it was started without the Java
-option above, or the port is wrong. If it stops with `unauthorized`, the two keys differ.
+If it stops with `ConnectException`, the server is not running, the port is wrong, or the mod is the
+one of `ae` 0.5.0, which can listen on an address that `ae` doesn't call. If it stops with
+`unauthorized`, the two keys differ.
 
 The next commands name the two files by the first characters of their names. Keep them in two shell
 variables, with your own characters.
