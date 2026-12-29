@@ -1,6 +1,6 @@
 {
   "id": "pennantfixture",
-  "api": "0.5.27",
+  "api": "0.5.28",
   "entry": "fixture.pennant.Engine",
   "exports": [],
   "requires": ["urban_infrastructure"]
