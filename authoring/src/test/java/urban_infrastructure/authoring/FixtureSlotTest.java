@@ -536,7 +536,7 @@ final class FixtureSlotTest {
     return wall(List.of(), "minecraft:stone_bricks", corners, radii, List.of(), List.of("rail"));
   }
 
-  private static ByteBuffer wall(
+  static ByteBuffer wall(
       List<Position> more, String of, long z, List<Position> cleared, List<String> slots) {
     var corners = List.of(at(0, 40, z), at(24, 40, z));
     return wall(more, of, corners, List.of(0L, 0L), cleared, slots);

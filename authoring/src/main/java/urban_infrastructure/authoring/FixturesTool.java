@@ -26,24 +26,29 @@ import org.assemblyengine.authoring.api.ToolRange;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.Fixtures;
+import urban_infrastructure.HostSlots;
 import urban_infrastructure.StructureMembers;
 
 /// Places fixtures in one of three forms. Drawing places a path of their own, as points in order,
-/// each at the height of the line there. Picking a structure puts the parts at its parapet slot.
+/// each at the height of the line there. Picking a structure puts the parts at a slot that its
+/// solve has, the parapet before any other, and refuses one that is not solved or has no slot.
 /// Picking a road puts them beside it, on both sides. The range narrows what was picked to a
 /// stretch. Its stations can be pointed at on a picked road, and on a picked structure that has a
 /// path of its own. A new element takes any of the three, and is given a part and, on what was
-/// picked, a spacing and the road to face. A saved one keeps its form and what it writes.
-/// [PlacingInputs.Forms] says whether the ends of a stretch are written as stations or as
-/// positions.
+/// picked, a spacing and the road to face. A saved one keeps its form and what it writes, also a
+/// slot that its structure no longer has. [PlacingInputs.Forms] says whether the ends of a stretch
+/// are written as stations or as positions.
 final class FixturesTool implements Tool {
   /// A part that both shipped kits have, so that a new element can be solved at once.
   private static final Name NEW_PART = new Name("lamp_single");
 
-  private static final Name NEW_SLOT = new Name("parapet");
+  /// The slot that new fixtures go to on a structure that has it: both parapets of a bridge.
+  private static final String PARAPET = "parapet";
+
   private static final Name NEW_SIDE = new Name("both");
 
   /// What new fixtures on a picked element face: [#NEW_PART] has an arm to one side, which is to
@@ -93,7 +98,7 @@ final class FixturesTool implements Tool {
   /// @param parted whether it names its part, as every saved element does. The member is required,
   ///   so the element refuses to be asked for it
   /// @param drawn whether it has a path of its own
-  /// @param carried whether it names what it carries
+  /// @param carries the element that it carries, when it names one
   /// @param slotted whether it names a slot
   /// @param stationed whether it gives an end of a stretch and no path, so that only a host fits it
   /// @param forms how the ends of its stretch are written
@@ -104,7 +109,7 @@ final class FixturesTool implements Tool {
   private record Saved(
       boolean parted,
       boolean drawn,
-      boolean carried,
+      Optional<Name> carries,
       boolean slotted,
       boolean stationed,
       PlacingInputs.Forms forms,
@@ -116,7 +121,7 @@ final class FixturesTool implements Tool {
         new Saved(
             false,
             false,
-            false,
+            Optional.empty(),
             false,
             false,
             PlacingInputs.Forms.NEW,
@@ -133,7 +138,9 @@ final class FixturesTool implements Tool {
       return new Saved(
           true,
           drawn,
-          element.has(StructureMembers.CARRIES.name()),
+          element.has(StructureMembers.CARRIES.name())
+              ? Optional.of(element.element(StructureMembers.CARRIES.name()))
+              : Optional.empty(),
           element.has(Fixtures.SLOT.name()),
           station && !drawn,
           PlacingInputs.Forms.of(element),
@@ -143,16 +150,20 @@ final class FixturesTool implements Tool {
           element.has(StructureMembers.MAX_GRADE.name()));
     }
 
+    boolean carried() {
+      return carries.isPresent();
+    }
+
     /// Whether it can be given a path, which stands beside no `carries`, `slot` or station.
     boolean takesPath() {
-      return !carried && !slotted && !stationed && fits(side, offset);
+      return !carried() && !slotted && !stationed && fits(side, offset);
     }
 
     /// Whether it can be put at a slot, which allows no side, offset, radius or steepest grade
     /// beside it. One that follows the line of what it carries keeps that form. This and
     /// [#takesRoad] are not asked of one with a path, which takes no pick at all.
     boolean takesStructure() {
-      return (slotted || !carried) && side.isEmpty() && offset.isEmpty() && radii < 0 && !graded;
+      return (slotted || !carried()) && side.isEmpty() && offset.isEmpty() && radii < 0 && !graded;
     }
 
     /// Whether it can be put beside a road, which has no slot.
@@ -163,14 +174,14 @@ final class FixturesTool implements Tool {
     /// The side it has beside a road: the one it writes, and both for one that had no line and
     /// writes none.
     OptionalInt sideBesideRoad() {
-      return carried || side.isPresent() ? side : OptionalInt.of(Fixtures.SIDE_BOTH);
+      return carried() || side.isPresent() ? side : OptionalInt.of(Fixtures.SIDE_BOTH);
     }
 
     /// The offset it has beside a road: the one it writes, and the new one for one that had no
     /// line, writes none and does not stand on the line.
     OptionalLong offsetBesideRoad() {
       boolean onLine = sideBesideRoad().orElse(Fixtures.SIDE_CENTER) == Fixtures.SIDE_CENTER;
-      return carried || onLine || offset.isPresent() ? offset : OptionalLong.of(NEW_OFFSET);
+      return carried() || onLine || offset.isPresent() ? offset : OptionalLong.of(NEW_OFFSET);
     }
 
     /// Whether the solver takes the two together: no offset for parts on the line, and 1 or more
@@ -194,6 +205,9 @@ final class FixturesTool implements Tool {
     private List<Name> structure = List.of();
 
     private List<Name> road = List.of();
+
+    /// The slot to write for the picked structure, empty where the element keeps the one it has.
+    private Optional<Name> slot = Optional.empty();
 
     /// The stations of what each pick holds, as far as its element gives them.
     private List<RangeLine> structureLines = List.of();
@@ -225,7 +239,7 @@ final class FixturesTool implements Tool {
     /// refuses it, so that previewing an untouched selection leaves it as it was opened.
     @Override
     public State pick(Name pick, List<Name> elements) {
-      return take(pick, elements, List.of());
+      return take(pick, elements, List.of(), Optional.empty());
     }
 
     /// As [#pick], and keeps the stations of what was picked as a line. A structure that carries a
@@ -238,13 +252,19 @@ final class FixturesTool implements Tool {
           elements.isEmpty()
               ? List.of()
               : PlacingInputs.stationLines(STATIONS, elements.getFirst(), member);
-      return take(pick, elements.stream().map(Element::name).toList(), line);
+      return take(
+          pick, elements.stream().map(Element::name).toList(), line, elements.stream().findFirst());
     }
 
     /// Takes a pick and the line of what it holds. A refusal leaves the session as it was.
-    private State take(Name pick, List<Name> elements, List<RangeLine> line) {
+    ///
+    /// @param host the picked element, where the caller could read it
+    private State take(
+        Name pick, List<Name> elements, List<RangeLine> line, Optional<Element> host) {
       requirePickable(pick, elements);
       boolean ofStructure = pick.equals(STRUCTURE);
+      Optional<Name> onSlot =
+          ofStructure && !elements.isEmpty() ? slotFor(elements.getFirst(), host) : slot;
       List<Name> onStructure = ofStructure ? List.copyOf(elements) : structure;
       List<Name> onRoad = ofStructure ? road : List.copyOf(elements);
       List<RangeLine> lineOfRoad = ofStructure ? roadLines : line;
@@ -263,11 +283,71 @@ final class FixturesTool implements Tool {
       }
 
       structure = onStructure;
+      slot = onSlot;
       road = onRoad;
       structureLines = ofStructure ? line : structureLines;
       roadLines = lineOfRoad;
       stretch = kept;
       return propose(List.of());
+    }
+
+    /// The slot to write for a picked structure, empty where the element keeps the one it writes.
+    /// Which slots a structure has is only in its solve, so a new element cannot go to one whose
+    /// solve cannot be read.
+    private Optional<Name> slotFor(Name picked, Optional<Element> host) {
+      // What a saved element carries already is left as it was opened, whatever its solve says now.
+      if (saved.carries().equals(Optional.of(picked))) {
+        return Optional.empty();
+      }
+      String name = picked.text();
+      if (host.isEmpty()) {
+        return keptSlot(
+            "The tool cannot read the slots of " + name + ". Solve it, then pick it again.");
+      }
+      HostSlots solved;
+      try {
+        solved = HostSlots.read(host.orElseThrow().dataFile(StructureMembers.SOLVED.name()));
+      } catch (IllegalStateException unsolved) {
+        return keptSlot(
+            name + " is not solved, so its slots are unknown. Solve it, then pick it again.");
+      } catch (LoweringRefusal unreadable) {
+        return keptSlot(
+            "The solved file of " + name + " cannot be read. Solve it again, then pick it.");
+      }
+      List<String> slots = solved.slots().stream().map(slot -> slot.name().text()).toList();
+      if (slots.isEmpty()) {
+        String instead =
+            saved.slotted()
+                ? "Pick a structure that has one."
+                : "Draw the fixtures with a path of their own instead.";
+        throw new ToolInputRefused(name + " has no slots, so no part can go to one. " + instead);
+      }
+      return saved.slotted() ? Optional.empty() : Optional.of(newSlot(slots));
+    }
+
+    /// A saved element that writes a slot can go to a structure whose slots are unknown, since
+    /// nothing has to be chosen for it. The solve says whether the structure has that slot.
+    private Optional<Name> keptSlot(String refusal) {
+      if (saved.slotted()) {
+        return Optional.empty();
+      }
+      throw new ToolInputRefused(refusal);
+    }
+
+    /// The parapet where the structure has one, else the first slot of its solve. Where the two
+    /// sides of a slot are both there, the name without a side stands for them.
+    private static Name newSlot(List<String> slots) {
+      if (holds(slots, PARAPET)) {
+        return new Name(PARAPET);
+      }
+      String first = slots.getFirst();
+      String both = first.replaceFirst("_(left|right)$", "");
+      return new Name(holds(slots, both) ? both : first);
+    }
+
+    private static boolean holds(List<String> slots, String slot) {
+      return slots.contains(slot)
+          || slots.contains(slot + "_left") && slots.contains(slot + "_right");
     }
 
     private void requirePickable(Name pick, List<Name> elements) {
@@ -346,9 +426,7 @@ final class FixturesTool implements Tool {
       var edits = new ArrayList<Edit>(path);
       if (!structure.isEmpty()) {
         edits.add(Edit.word(StructureMembers.CARRIES.name(), structure.getFirst()));
-        if (!saved.slotted()) {
-          edits.add(Edit.word(Fixtures.SLOT.name(), NEW_SLOT));
-        }
+        slot.ifPresent(name -> edits.add(Edit.word(Fixtures.SLOT.name(), name)));
       }
       if (!road.isEmpty()) {
         addRoad(edits);

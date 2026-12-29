@@ -32,8 +32,8 @@ class WholeSiteByMouseTest {
           new Placement("bridge_1", WholeSiteByMouseTest::placeBridge),
           new Placement("tunnel_1", WholeSiteByMouseTest::placeTunnel),
           new Placement("wall_1", drawn("wall", new long[][] {{36, 26}, {64, 26}})),
-          // Lamps that pick the bridge name a parapet slot, which a bridge under this road lacks,
-          // and the solve stops. They run along a path of their own instead.
+          // Lamps can pick a bridge only once it is solved, for its slots, and nothing is while the
+          // site is placed. They run along a path of their own instead.
           new Placement("fixtures_1", drawn("fixtures", new long[][] {{40, 38}, {60, 38}})),
           new Placement("culvert_1", drawn("culvert", new long[][] {{23, 26}, {23, 38}})),
           new Placement("earthwork_1", WholeSiteByMouseTest::placeEarthwork));

@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.lang.reflect.Proxy;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.OverlayLine;
@@ -83,8 +85,19 @@ final class FixturesToolTest {
     return written(session);
   }
 
+  /// Picks bridges that are solved and have a parapet at each side.
   private static void pickStructure(Session session, String... elements) {
-    pick(session, "structure", elements);
+    var picked = Stream.of(elements).map(name -> solved(name, "parapet_left", "parapet_right"));
+    pickElements(session, "structure", picked.toArray(Element[]::new));
+  }
+
+  /// A bridge that carries a road, so that it has no line of its own, solved with these slots.
+  private static Element solved(String name, String... slots) {
+    return BridgeToolTest.host(name, Map.of("solved", slotFile(slots)));
+  }
+
+  private static ByteBuffer slotFile(String... slots) {
+    return FixtureSlotTest.wall(List.of(), "minecraft:stone_bricks", 0, List.of(), List.of(slots));
   }
 
   private static void pickRoad(Session session, String... elements) {
@@ -126,10 +139,11 @@ final class FixturesToolTest {
     assertEquals(List.of(new ToolRange(new Name("stations"))), tool.ranges());
   }
 
-  /// A host whose line at `member` is level and runs along x.
+  /// A host whose line at `member` is level and runs along x, solved with a parapet at each side.
   private static Element straight(String name, String member, int length) {
     var corners = List.of(new Position(0, 64, 0), new Position(length, 64, 0));
-    return BridgeToolTest.host(name, Map.of(member, corners));
+    var solved = slotFile("parapet_left", "parapet_right");
+    return BridgeToolTest.host(name, Map.of(member, corners, "solved", solved));
   }
 
   private static List<Position> stationsAlongX(int length) {
@@ -204,9 +218,11 @@ final class FixturesToolTest {
 
   @Test
   void keepsTheFormOfASavedElementOnARoad() {
-    var stations = Map.<String, Object>of("carries", "road", "part", "bollard", "from", 1L);
+    var stations =
+        Map.<String, Object>of("carries", new Name("road"), "part", "bollard", "from", 1L);
     var positions =
-        Map.<String, Object>of("carries", "road", "part", "bollard", "from_at", List.of());
+        Map.<String, Object>of(
+            "carries", new Name("road"), "part", "bollard", "from_at", List.of());
     Session station = begin(stations);
     Session position = begin(positions);
     pickElements(station, "road", straight("main_street", "line", 8));
@@ -223,9 +239,10 @@ final class FixturesToolTest {
 
   @Test
   void saysWhyASavedElementWithPositionsTakesNoStations() {
-    var members = Map.<String, Object>of("carries", "arch", "slot", "parapet", "to_at", List.of());
+    var members =
+        Map.<String, Object>of("carries", new Name("arch"), "slot", "parapet", "to_at", List.of());
     Session slotted = begin(members);
-    Session unpicked = begin(Map.of("carries", "road", "from_at", List.of()));
+    Session unpicked = begin(Map.of("carries", new Name("road"), "from_at", List.of()));
     Session lineless = begin(Map.of("from_at", List.of()));
     pickElements(lineless, "road", BridgeToolTest.host("main_street", Map.of()));
     Session bridge = begin(members);
@@ -297,8 +314,10 @@ final class FixturesToolTest {
   void givesNoLineForAStructureThatCarriesARoad() {
     Session session = onNewElement();
 
-    pickElements(
-        session, "structure", BridgeToolTest.host("arch", Map.of("carries", new Name("road"))));
+    var members =
+        Map.<String, Object>of(
+            "carries", new Name("road"), "solved", slotFile("parapet_left", "parapet_right"));
+    pickElements(session, "structure", BridgeToolTest.host("arch", members));
 
     assertEquals(List.of(), session.state().lines());
     assertEquals(
@@ -362,7 +381,7 @@ final class FixturesToolTest {
         BridgeToolTest.reason(() -> pickElements(drawn, "road", street)));
     assertEquals(
         "The tool cannot take away what these fixtures carry. Pick another to replace it.",
-        BridgeToolTest.reason(() -> pickStructure(begin(Map.of("carries", "arch")))));
+        BridgeToolTest.reason(() -> pickStructure(begin(Map.of("carries", new Name("arch"))))));
     assertEquals(
         "These fixtures write a side, offset, radius or max_grade, or follow a line, so they cannot"
             + " go to a slot.",
@@ -402,6 +421,91 @@ final class FixturesToolTest {
     assertEquals(
         List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART, NEW_FACES),
         written(session));
+  }
+
+  @Test
+  void writesTheParapetThatASolvedBridgeHas() {
+    Session session = onNewElement();
+    var file = BridgeSite.straight("std_piers", 40).valley(40).solved().data();
+
+    pickElements(session, "structure", BridgeToolTest.host("arch", Map.of("solved", file)));
+
+    assertEquals(
+        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART, NEW_FACES),
+        written(session));
+  }
+
+  @Test
+  void refusesAStructureWithoutSlotsAndSaysThatAPathWorksInstead() {
+    Session session = onNewElement();
+
+    String reason = BridgeToolTest.reason(() -> pickElements(session, "structure", solved("arch")));
+
+    assertEquals(
+        "arch has no slots, so no part can go to one. Draw the fixtures with a path of their own"
+            + " instead.",
+        reason);
+    assertEquals(List.of(), written(session));
+    assertEquals(List.of(DRAWN, NEW_PART), draw(session, PATH));
+  }
+
+  @Test
+  void writesAParapetWhereThereIsOneAndOtherwiseTheFirstSlot() {
+    assertEquals("slot = parapet", slotOn("deck", "parapet_left", "parapet_right"));
+    assertEquals("slot = parapet", slotOn("deck", "parapet"));
+    assertEquals("slot = rail", slotOn("rail_right", "rail_left", "deck"));
+    assertEquals("slot = deck", slotOn("deck", "rail_left", "rail_right"));
+    assertEquals("slot = parapet_left", slotOn("parapet_left"));
+    assertEquals("slot = rail_right", slotOn("rail_right", "deck"));
+  }
+
+  /// The slot written for new fixtures on a structure with these.
+  private static String slotOn(String... slots) {
+    Session session = onNewElement();
+    pickElements(session, "structure", solved("arch", slots));
+    return written(session).get(1);
+  }
+
+  @Test
+  void saysWhyABridgeWithUnknownSlotsCannotBePicked() {
+    Session session = onNewElement();
+    var unsolved = BridgeToolTest.host("arch", Map.of());
+    var damaged =
+        BridgeToolTest.host("arch", Map.of("solved", ByteBuffer.wrap(new byte[] {1, 2, 3, 4})));
+
+    assertEquals(
+        "arch is not solved, so its slots are unknown. Solve it, then pick it again.",
+        BridgeToolTest.reason(() -> pickElements(session, "structure", unsolved)));
+    assertEquals(
+        "The solved file of arch cannot be read. Solve it again, then pick it.",
+        BridgeToolTest.reason(() -> pickElements(session, "structure", damaged)));
+    assertEquals(
+        "The tool cannot read the slots of arch. Solve it, then pick it again.",
+        BridgeToolTest.reason(() -> pick(session, "structure", "arch")));
+    assertEquals(List.of(), written(session));
+  }
+
+  @Test
+  void keepsTheSlotOfASavedElementAsItIsWritten() {
+    var members =
+        Map.<String, Object>of("carries", new Name("arch"), "slot", "deck", "part", "bollard");
+
+    Session same = begin(members);
+    pickElements(same, "structure", solved("arch"));
+    Session unsolved = begin(members);
+    pickElements(unsolved, "structure", BridgeToolTest.host("over", Map.of()));
+    Session unread = begin(members);
+    pick(unread, "structure", "over");
+    Session lacking = begin(members);
+    pickElements(lacking, "structure", solved("over", "rail"));
+
+    assertEquals(List.of("carries = arch"), written(same));
+    assertEquals(List.of("carries = over"), written(unsolved));
+    assertEquals(List.of("carries = over"), written(unread));
+    assertEquals(List.of("carries = over"), written(lacking));
+    assertEquals(
+        "over has no slots, so no part can go to one. Pick a structure that has one.",
+        BridgeToolTest.reason(() -> pickElements(begin(members), "structure", solved("over"))));
   }
 
   @Test
@@ -553,7 +657,8 @@ final class FixturesToolTest {
 
   @Test
   void movesASavedElementAtASlotToAnotherStructure() {
-    var members = Map.<String, Object>of("carries", "arch", "slot", "deck", "part", "bollard");
+    var members =
+        Map.<String, Object>of("carries", new Name("arch"), "slot", "deck", "part", "bollard");
     Session session = begin(members);
 
     assertRefused(session, () -> pickRoad(session, "main_street"));
@@ -570,9 +675,9 @@ final class FixturesToolTest {
   void movesASavedElementOnARoadToAnotherRoadAndAddsNoSideOrOffset() {
     for (var members :
         List.of(
-            Map.<String, Object>of("carries", "road", "part", "bollard"),
+            Map.<String, Object>of("carries", new Name("road"), "part", "bollard"),
             Map.<String, Object>of(
-                "carries", "road", "part", "bollard", "side", BOTH, "offset", 5L))) {
+                "carries", new Name("road"), "part", "bollard", "side", BOTH, "offset", 5L))) {
       Session session = begin(members);
 
       assertRefused(session, () -> pickStructure(session, "arch"));
@@ -679,7 +784,7 @@ final class FixturesToolTest {
     }
     Session zero = begin(Map.of("offset", 0L));
     assertRefused(zero, () -> pickRoad(zero, "road"));
-    Session carried = begin(Map.of("carries", "road", "side", BOTH));
+    Session carried = begin(Map.of("carries", new Name("road"), "side", BOTH));
     assertRefused(carried, () -> pickRoad(carried, "other_street"));
   }
 

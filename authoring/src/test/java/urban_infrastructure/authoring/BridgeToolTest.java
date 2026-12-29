@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.lang.reflect.Proxy;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -104,7 +105,8 @@ final class BridgeToolTest {
               if (method.getName().equals("name")) return new Name(name);
               var value = members.get(((Name) arguments[0]).text());
               if (value == null) throw new IllegalStateException("omitted");
-              return value;
+              // A read moves a buffer's position, and each read of a data file starts at its front.
+              return value instanceof ByteBuffer file ? file.duplicate() : value;
             });
   }
 
