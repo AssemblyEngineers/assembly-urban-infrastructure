@@ -1416,7 +1416,78 @@ def a_weir_over_a_lowered_channel(runtime, target):
     assert_world(take_out((-3, -5, -4), [370, 25, 0]), lower)
 
 
+def a_weir_with_a_floor_over_a_lowered_channel(runtime, target):
+    """Lower the first row of a dug channel under the outlet, with and without running water."""
+    from fixture_locks import channel
+    from fixture_take_out import Standing, assert_world
+
+    def ground(x, z):
+        return 4 if x >= 20 and 62 <= z <= 85 else 0
+
+    capture, box = shaped((3, 7), ground)
+    area = ((14, -20, 58), (42, 20, 107))
+    weir = """weir spill {
+  path = [[27, 4, 85], [27, 0, 91]]
+  upper = head
+  lower = tail
+  clear_width = 5
+}
+"""
+    earthwork = """earthwork grade {
+  areas = [{ box = { min = [14, -20, 58] max = [42, 20, 107] } }]
+  cut_slope = 6
+  fill_slope = 6
+  fits = [spill, head, tail]
+}
+"""
+    head = channel("head", [(27, 66), (27, 84)], 3, 3, 7)
+
+    def build(levels, wet, receipts=True):
+        with private_site(target) as site:
+            case = Wet(runtime / "ae", site, capture, box)
+            built = Standing(case, "grade", area, ("spill",))
+            case.write("weir.ae", weir, ("spill",))
+            for level in levels:
+                tail = channel("tail", [(27, 90), (27, 104)], level, 3, 7)
+                case.write("grade.ae", head + tail + earthwork, ("grade",), "solved")
+                outlet = [(x, level + 1, 90) for x in range(25, 30)]
+                if not receipts:
+                    # The same capture, with the canal built by hand, proves no ownership.
+                    if level == levels[0]:
+                        case.solve()
+                        _, _, changes = built.compile()
+                        built.put({at: after for at, (_, after) in changes.items()})
+                        continue
+                    assert "water_as_stated" in case.stopped()
+                    return
+                if wet:
+                    build_and_run(built)
+                else:
+                    built.settle()
+                now = built.now()
+                assert all(now[x, level, 90] == SOURCE for x, _, _ in outlet)
+                expected = block("water", level="4") if wet else AIR
+                assert all(now[at] == expected for at in outlet), [now[at] for at in outlet]
+
+            at = outlet[0]
+            before = case.inputs
+            for put in (SOURCE, block("bricks")):
+                case.inputs = with_hand_built(site, before, {at: put})
+                event = run(case.ae, site, "solve", "--stale", *case.inputs, expect=1)[-1]
+                stop = event["result"]["report"]["stops"][0]
+                assert stop["box"] == {"min": list(at), "max": list(at)}, (put, stop)
+            return now
+
+    build((-1, -2), False, receipts=False)
+    for wet in (False, True):
+        for lower in (-2, -3):
+            fresh = build((lower,), wet)
+            assert_world(build((-1, lower), wet), fresh)
+            assert_world(build((-1, 0, -1, lower), wet), fresh)
+
+
 WEIR_CHECKS = (
+    a_weir_with_a_floor_over_a_lowered_channel,
     a_weir_over_a_lowered_channel,
     a_weir_with_a_floor,
     a_weir_raised_and_lowered_between_dug_channels,

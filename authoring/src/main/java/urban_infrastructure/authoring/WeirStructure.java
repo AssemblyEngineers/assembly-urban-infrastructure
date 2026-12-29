@@ -42,6 +42,7 @@ import urban_infrastructure.authoring.check.CheckWeir;
 /// block of it as a cell, so the weir has no type layout and no slots.
 final class WeirStructure extends StructureDesign {
   private static final Name SILL = new Name("sill");
+  private static final Name FITS = new Name("fits");
 
   private final WeirDesign design;
 
@@ -50,6 +51,9 @@ final class WeirStructure extends StructureDesign {
 
   /// What it keeps empty, null before it is asked.
   private List<Position> emptied;
+
+  /// Sources that the fitting earthwork will clear under the old outlet.
+  private List<Position> formerSources = List.of();
 
   WeirStructure(WeirDesign design) {
     this.design = design;
@@ -198,10 +202,34 @@ final class WeirStructure extends StructureDesign {
       var cells = new ArrayList<>(laid().emptied);
       Set<Position> dams = standing(cells);
       cells.removeIf(dams::contains);
+      formerSources = oldSources();
+      cells.removeAll(formerSources);
       cells.addAll(upperHalves(cells));
       emptied = cells;
     }
     return emptied;
+  }
+
+  /// At the outlet a lowered channel leaves its old sources where water is to run. The earthwork
+  /// that wrote them clears them itself. A source without its receipt still stops the weir.
+  private List<Position> oldSources() {
+    Problem problem = design.problem();
+    List<Position> sources =
+        laid().outlet.stream()
+            .filter(at ->
+                StructureBlocks.block(problem.world(), at)
+                    .filter(state -> state.block().equals("minecraft:water"))
+                    .filter(StructureWater::source)
+                    .isPresent())
+            .toList();
+    if (sources.isEmpty()) {
+      return List.of();
+    }
+    var builders = problem.builders(sources);
+    var earthworks = problem.namedBy(FITS);
+    return sources.stream()
+        .filter(at -> builders.containsKey(at) && earthworks.contains(builders.get(at).element()))
+        .toList();
   }
 
   /// The cells just over some cells that hold the upper half of a plant whose lower half is in one
@@ -284,6 +312,12 @@ final class WeirStructure extends StructureDesign {
             at -> design.ends().lower().holds(design.world(), at),
             state -> WallSealBlocks.full(state) && !WallSealBlocks.falls(state),
             WeirPlan.tight(design)));
+  }
+
+  /// The old outlet can still hold running water one block above the former source.
+  @Override
+  boolean dugChannelSource(Position at) {
+    return formerSources.contains(at);
   }
 
   @Override
