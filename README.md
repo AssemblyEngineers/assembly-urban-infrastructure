@@ -39,7 +39,7 @@ part of a world.
 
 You need:
 
-* a Minecraft 1.20.1 server on your own computer, with Fabric Loader 0.16.10 or newer
+* a Minecraft 1.20.1 server on your own computer, with Fabric Loader 0.20.0 or newer
 * a new flat world on it, which this section digs a practice valley in
 * [Assembly Studio](https://github.com/AssemblyEngineers/assembly-studio), to accept what the solver
   proposes. It has an app for Macs with Apple silicon. On other computers you run it from its source
@@ -72,8 +72,14 @@ backup_schedule = daily
 ```
 
 Choose a key of your own from letters, digits, `-` and `_`. `backup_schedule` is your own note of
-when the world is backed up. The mod does not start without both lines. Start the server. Players
-need no mod.
+when the world is backed up. The mod does not start without both lines.
+
+Start the server with one more Java option. Without it the mod of `ae` 0.5.0 can listen on an address
+that `ae` doesn't call. Players need no mod.
+
+```sh
+java -Djava.net.preferIPv6Addresses=false -jar <server jar> nogui
+```
 
 The mod listens on port 28741, unless the file has a line such as `port = 28742`. It only answers
 programs on the same machine. For a server in a container, publishing the port is not enough: run
@@ -163,8 +169,8 @@ and the name of a file. The registry is the list of the server's blocks. The sna
 the ground. `--cx` and `--cz` are the chunk of the site's lowest corner, which is its X and Z divided
 by 16 and rounded down. `--count-x` and `--count-z` are how many chunks wide the site is.
 
-If it stops with `ConnectException`, the server is not running or the port is wrong. If it stops with
-`unauthorized`, the two keys differ.
+If it stops with `ConnectException`, the server is not running, it was started without the Java
+option above, or the port is wrong. If it stops with `unauthorized`, the two keys differ.
 
 The next commands name the two files by the first characters of their names. Keep them in two shell
 variables, with your own characters.
@@ -222,6 +228,19 @@ A proposal changes nothing until someone accepts it. Studio does this; `ae` has 
 command for it yet. Open the site folder in Studio. It asks you once to allow the module of this
 extension. Run `Solve everything out of date` from the command palette, press Solve, then press
 Accept in Review. Studio writes what the solver saved under `data/`.
+
+Without Studio, copy the files of both jobs by hand. Put the names from the two `solved:` lines in
+place of `<bridge-job>` and `<banks-job>`. When a later solve names only one of them, copy only that
+one's files. An earthwork has no `formation`.
+
+```sh
+mkdir -p data/solved data/stores/urban_infrastructure data/stores/earthworks
+cp .ae/jobs/<bridge-job>/solution data/solved/river_bridge.solved
+cp .ae/jobs/<bridge-job>/solution.formation data/solved/river_bridge.formation
+cp -R .ae/jobs/<bridge-job>/store/river_bridge data/stores/urban_infrastructure/
+cp .ae/jobs/<banks-job>/solution data/solved/banks.solved
+cp -R .ae/jobs/<banks-job>/store/banks data/stores/earthworks/
+```
 
 ### Plan it and look
 
@@ -286,10 +305,11 @@ In `bridge.ae`, add `remove = yes` to the bridge.
 Solve, accept, plan and apply. Review in Studio says how many blocks go back to what was there
 before.
 
-After that, fetch, solve, accept and plan once more. It writes nothing, and only then is it safe to
-delete the element. [Taking a structure out](#taking-a-structure-out) says what else to delete.
-Deleting it with its blocks still standing stops the next plan. Don't delete it yet if you go on to
-the next step.
+After that, fetch, solve, accept and plan once more. The plan says `AE5007 sets_no_cells` for the
+bridge: it changes nothing and needs no apply. Only then is it safe to delete the element. [Taking a
+structure out](#taking-a-structure-out) says what else to delete. If you delete it with its blocks
+still standing, `ae plan` reports `AE5009` and `ae apply` refuses the plan. Don't delete it yet if
+you go on to the next step.
 
 ### Roll it back
 
@@ -311,8 +331,8 @@ cp -R ../before/. .
 ```
 
 Nothing reminds you of this. Without the copy, a solve can say that there is nothing to give back and
-that the element can be deleted, while the bridge stands in the world. If you delete it then, the
-plan stops with `AE5009 blocks_stand`, and the copy puts that right too.
+that the element can be deleted, while the bridge stands in the world. If you delete it then,
+`ae plan` reports `AE5009 blocks_stand` and `ae apply` refuses the plan. The copy puts that right too.
 
 With the copy in place, fetch, solve, accept and plan again: the plan says `AE5007 nothing_written`,
 so the files and the world agree. Instead of copies you can keep the site folder under version control, without
