@@ -1,7 +1,6 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Formation;
-import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -11,6 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Problem;
@@ -19,12 +19,14 @@ import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.HostSlots;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.StructureRoles;
+import urban_infrastructure.Tunnel;
 
 /// The elements that a structure passes over or stands beside, which members of its kind name.
 final class StructureCrossings {
@@ -121,59 +123,46 @@ final class StructureCrossings {
     return new BlockState("minecraft:water", Map.of());
   }
 
-  /// The peer query identifies a component's kind, even when the element carries a road. It gives
-  /// the names. The digest read of crosses makes each named element's files available.
+  /// What a structure sees of the elements in `crosses`, with what each solve of theirs writes.
   static Survey survey(
-      Problem problem,
-      Member crosses,
-      StructureLine line,
-      SnapshotWorld world,
-      Name builtKind,
-      String advice) {
+      Problem problem, Member crosses, StructureLine line, SnapshotWorld world, String advice) {
     var shown = new TreeMap<Position, BlockState>();
-    var structures = new LinkedHashSet<Name>();
-    if (problem.element().has(crosses.name())) {
-      problem.peers(builtKind).forEach(peer -> structures.add(peer.name()));
-    }
-    List<Supports.Below> below = read(problem, crosses, line, advice, structures, shown);
+    List<Supports.Below> below =
+        read(problem, crosses, line, advice, name -> structure(problem, name), shown);
     var written = new ArrayList<Supports.Below>();
     for (Supports.Below road : below) {
       if (road.kind() == Supports.Below.Kind.ROADWAY) {
         blocks(problem, road.name())
             .ifPresent(found -> {
               shown.putAll(found.shown());
-              offSurface(road, found.built()).ifPresent(written::add);
+              if (!found.built().isEmpty()) {
+                written.add(
+                    new Supports.Below(road.name(), Supports.Below.Kind.BLOCKS, found.built()));
+              }
             });
       }
     }
     return new Survey(below, written, shown.isEmpty() ? world : new Reread.Shown(world, shown));
   }
 
-  /// Those of an element's blocks that are no part of its roadway, such as a wall on its edge. The
-  /// roadway keeps its clear height; these are only the cells they take.
-  private static Optional<Supports.Below> offSurface(Supports.Below road, List<Position> built) {
-    Set<Position> surface = new LinkedHashSet<>(road.cells());
-    List<Position> others = built.stream().filter(at -> !surface.contains(at)).toList();
-    return others.isEmpty()
-        ? Optional.empty()
-        : Optional.of(new Supports.Below(road.name(), Supports.Below.Kind.BLOCKS, others));
-  }
-
   /// What an element's solved file says of its blocks.
   ///
   /// @param shown what a solve reads at each cell that the element writes or clears, built or not
-  /// @param built the cells that will hold a block that is neither air, water nor natural ground,
-  ///   in order of x, then z, then y
+  /// @param built the cells that a bridge keeps clear of, in order of x, then z, then y: every cell
+  ///   that a structure fills, and of any other element those off its roadway that hold neither
+  ///   air, water nor ground
   record Blocks(Map<Position, BlockState> shown, List<Position> built) {}
 
-  /// Reads the blocks of an element that the caller has in `crosses`, so that the caller can keep
-  /// clear of them before they are built as it does afterwards. The caller reads the world through
-  /// the shown blocks, and takes the built ones as the element's own. Empty where the element keeps
-  /// no solved file of the shared format that reads; the caller then knows its roadway alone.
+  /// Reads the blocks of an element that the caller has in `crosses`. A bridge's own solve reads
+  /// them here, so a caller that reads the world through the shown blocks and keeps clear of the
+  /// built ones finds before the element is built what the bridge finds afterwards. Empty where the
+  /// element keeps no solved file of the shared format that reads; the caller then knows its
+  /// roadway alone.
   static Optional<Blocks> blocks(Problem problem, Name element) {
+    boolean structure = structure(problem, element);
+    Set<Position> surface = structure ? Set.of() : surface(problem, element);
     return written(problem, element)
         .map(written -> {
-          var natural = SupportWorld.naturalBlocks(NaturalGround.read(problem));
           var shown = new TreeMap<Position, BlockState>();
           var built = new ArrayList<Position>();
           var air = new BlockState("minecraft:air", Map.of());
@@ -182,10 +171,13 @@ final class StructureCrossings {
               .cells()
               .forEach((at, cell) -> {
                 shown.put(at, cell.state());
-                String block = cell.state().block();
-                if (!SupportBlocks.AIR.contains(block)
-                    && !SupportBlocks.WATER.contains(block)
-                    && !natural.test(block)) {
+                boolean empty = SupportBlocks.AIR.contains(cell.state().block());
+                boolean passed =
+                    !structure
+                        && (SupportBlocks.WATER.contains(cell.state().block())
+                            || ground(cell)
+                            || surface.contains(at));
+                if (!empty && !passed) {
                   built.add(at);
                 }
               });
@@ -194,22 +186,44 @@ final class StructureCrossings {
         });
   }
 
+  /// Whether a bridge takes every block of the element as built: a tunnel's, whose water and ground
+  /// are its lining. The peer query identifies a component's kind, even when the element carries a
+  /// road.
+  private static boolean structure(Problem problem, Name element) {
+    return problem.peers(Tunnel.KIND).stream().anyMatch(peer -> peer.name().equals(element));
+  }
+
+  /// The surface cells of an element's roadway, none where it has no roadway to read. The roadway
+  /// keeps its clear height by itself.
+  private static Set<Position> surface(Problem problem, Name element) {
+    try {
+      return new LinkedHashSet<>(HostLine.read(problem, element).roadway());
+    } catch (HostLine.Refusal none) {
+      return Set.of();
+    }
+  }
+
+  /// Ground is what a part of the class of the earth is made of, whatever its block.
+  private static boolean ground(LoweredCell cell) {
+    return cell.part().filter(part -> part.role().spatialClass() == SpatialClass.EARTH).isPresent();
+  }
+
   /// The roadway of each element that the member names.
   ///
   /// @param advice what the kind adds to the reason why an element cannot be crossed
   /// @throws Refusal when an element has no roadway to read
   static List<Supports.Below> read(
       Problem problem, Member crosses, StructureLine line, String advice) {
-    return read(problem, crosses, line, advice, Set.of(), Map.of());
+    return read(problem, crosses, line, advice, _ -> false, Map.of());
   }
 
-  /// Read a roadway unless the element belongs to a kind whose solved blocks are read instead.
+  /// Read a roadway unless the element is a structure, whose solved blocks are read instead.
   private static List<Supports.Below> read(
       Problem problem,
       Member crosses,
       StructureLine line,
       String advice,
-      Set<Name> structures,
+      Predicate<Name> structures,
       Map<Position, BlockState> shown) {
     Element structure = problem.element();
     Name member = crosses.name();
@@ -217,9 +231,11 @@ final class StructureCrossings {
     int count = structure.has(member) ? structure.count(member) : 0;
     for (int i = 0; i < count; i++) {
       Name other = structure.element(member, i);
-      if (structures.contains(other)) {
+      if (structures.test(other)) {
         var subject = new StopSubject(structure.name(), member, i);
-        below.add(built(problem, other, line, subject, shown));
+        Blocks found = blocks(problem, other).orElseThrow(() -> unreadable(other, line, subject));
+        shown.putAll(found.shown());
+        below.add(new Supports.Below(other, Supports.Below.Kind.BUILT, found.built()));
         continue;
       }
       try {
@@ -239,46 +255,20 @@ final class StructureCrossings {
     return below;
   }
 
-  /// Reads both what the solved structure sets and what it clears. The latter must read as air even
-  /// before the excavation, when the snapshot still has rock there.
-  private static Supports.Below built(
-      Problem problem,
-      Name name,
-      StructureLine line,
-      StopSubject subject,
-      Map<Position, BlockState> shown) {
-    Written written = readable(problem, name, line, subject);
-    var air = new BlockState("minecraft:air", Map.of());
-    var blocks = new ArrayList<Position>();
-    written.cleared().forEach(at -> shown.put(at, air));
-    written
-        .cells()
-        .forEach((at, cell) -> {
-          shown.put(at, cell.state());
-          if (!SupportBlocks.AIR.contains(cell.state().block())) {
-            blocks.add(at);
-          }
-        });
-    blocks.sort(SupportJudge.FIRST);
-    return new Supports.Below(name, Supports.Below.Kind.BUILT, blocks);
-  }
-
   /// The cells that an element's solved file writes.
   private record Written(List<Position> cleared, Map<Position, LoweredCell> cells) {}
 
   /// The same of an element that cannot be left unread.
   private static Written readable(
       Problem problem, Name name, StructureLine line, StopSubject subject) {
-    return written(problem, name)
-        .orElseThrow(() ->
-            new Refusal(
-                    "Cannot read the blocks of "
-                        + name.text()
-                        + ". Solve "
-                        + name.text()
-                        + " again.",
-                    StructureBlocks.around(line.stations()))
-                .at(subject));
+    return written(problem, name).orElseThrow(() -> unreadable(name, line, subject));
+  }
+
+  private static Refusal unreadable(Name name, StructureLine line, StopSubject subject) {
+    return new Refusal(
+            "Cannot read the blocks of " + name.text() + ". Solve " + name.text() + " again.",
+            StructureBlocks.around(line.stations()))
+        .at(subject);
   }
 
   /// Empty where the file does not read.

@@ -28,7 +28,6 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.StructureMembers;
-import urban_infrastructure.Tunnel;
 
 /// What a bridge's design asks for, read and checked before anything is laid.
 ///
@@ -141,7 +140,6 @@ record BridgeDesign(
             Bridge.CROSSES,
             line,
             world,
-            Tunnel.KIND,
             " A bridge keeps clear of water without naming it.");
     var beside = StructureCrossings.beside(problem, Bridge.BESIDE, line, Bridge.KIND);
     var crossed = new ArrayList<>(below(structure, request, carried, survey.below()));
