@@ -3,10 +3,12 @@
 The plans are applied to the scripted mod, so that the Engine knows who built each block, as it
 does in a world."""
 
+import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import fixture_apply
-from fixture_acceptance import accept_solution
+from fixture_acceptance import accept_solution, solved_payload
 from fixture_ae import run, solve_stale
 from fixture_bridge import (
     BRIDGE_FILES, DECK, FLOOR, HELD_BENTS, ROAD, block_at, bridge, prepare, selectors)
@@ -49,6 +51,14 @@ def pair(x, z=21, named=True, members=()):
         leaving("ramp_bridge", x, z, 40, MODERN, *names, *members))
 
 
+def spanning(name, z, kind, *members, end=None):
+    """A bridge from bank to bank of the water of fixture_long_spans."""
+    last = z if end is None else end
+    path = f"[[8, {fixture_long_spans.DECK}, {z}], [56, {fixture_long_spans.DECK}, {last}]]"
+    members = (f"path = {path}", "width = 5", f"type = {kind}", "in_water = yes", *members)
+    return bridge(name, members)
+
+
 def flat(x, y, z):
     return "stone" if y <= FLOOR - 3 else "dirt" if y <= FLOOR else "air"
 
@@ -58,6 +68,7 @@ class Built:
 
     def __init__(self, runtime, site, chunks=(3, 3), ground=block_at):
         self.ae, self.site, self.placed, self.files = runtime / "ae", site, {}, {}
+        self.ground, self.receipts = ground, []
         prepare(site, "")
         (site / "bridge.ae").unlink()
         text = (site / "site.ae").read_text()
@@ -69,8 +80,8 @@ class Built:
         """Write a design file, the named bridges before those that name them."""
         (self.site / file).write_text("".join(texts))
         for text in texts:
-            kind, name = text.split()[:2]
-            self.files[name] = (kind, file)
+            for kind, name in re.findall(r"^(bridge|road) (\w+) \{", text, re.MULTILINE):
+                self.files[name] = (kind, file)
 
     def world(self, extra=None):
         return with_hand_built(self.site, self.inputs, self.placed | (extra or {}))
@@ -97,10 +108,21 @@ class Built:
         assert event["event"] == "finished" and not found, event
         records = planned_cells(self.site / event["path"])
         if records:
-            case = SimpleNamespace(ae=self.ae, site=self.site, inputs=world)
-            fixture_apply.apply(case, event["plan_id"])
+            receipt = fixture_apply.apply(self.case(world), event["plan_id"])
+            self.receipts.append(receipt)
             self.placed |= {tuple(one["at"]): one.get("to", AIR) for one in records}
         return summaries
+
+    def case(self, world):
+        return SimpleNamespace(ae=self.ae, site=self.site, inputs=world)
+
+    def standing(self):
+        """The blocks that the applied plans left where the ground had another."""
+        return {
+            at: block
+            for at, block in self.placed.items()
+            if block["block"] != "minecraft:" + self.ground(*at)
+        }
 
     def settle(self):
         """Solve every built bridge again by name, the named ones first. Nothing is left to
@@ -299,11 +321,6 @@ def an_abutment_in_a_bridge_that_nothing_names(runtime, target):
     """The abutments of an arch bridge reach past its deck. Where the next bridge would set its own
     in them, the solve stops and names the arch bridge, a cell and `beside`."""
 
-    def spanning(name, z, kind):
-        path = f"[[8, {fixture_long_spans.DECK}, {z}], [56, {fixture_long_spans.DECK}, {z}]]"
-        return bridge(
-            name, (f"path = {path}", "width = 5", f"type = {kind}", "in_water = yes"))
-
     with private_site(target) as site:
         built = Built(runtime, site, chunks=(5, 4), ground=fixture_long_spans.block_at)
         built.write("arch.ae", spanning("arch_bridge", 24, "std_arch"))
@@ -317,18 +334,346 @@ def an_abutment_in_a_bridge_that_nothing_names(runtime, target):
         ), summary
 
 
+def alone(runtime, target, text, chunks=(3, 3), ground=block_at):
+    """The blocks that a bridge leaves when it is the only one on the site."""
+    with private_site(target) as site:
+        built = Built(runtime, site, chunks=chunks, ground=ground)
+        built.write("alone.ae", text)
+        built.build()
+        return built.standing()
+
+
+def same(built, expected, view=dict):
+    """The world holds these blocks over its ground, and no others."""
+    got, expected = view(built.standing()), view(expected)
+    wrong = sorted(at for at in got.keys() | expected.keys() if got.get(at) != expected.get(at))
+    shown = [(at, got.get(at), expected.get(at)) for at in wrong[:8]]
+    assert not wrong, (len(wrong), shown)
+
+
+def shapes(cells):
+    """The blocks without the sides that they join. The scripted mod does not join or part a pane
+    or a wall when the block beside it comes or goes, as the game does."""
+    sides = ("north", "east", "south", "west", "up")
+    return {
+        at: (block["block"], {k: v for k, v in block.get("properties", {}).items() if k not in sides})
+        for at, block in cells.items()
+    }
+
+
+def solved(built, name):
+    """The bytes of an element's solved files."""
+    return {
+        file.name: solved_payload(built.site, name, file.name.split(".", 1)[1])
+        for file in (built.site / "data/solved").glob(name + ".*")
+    }
+
+
+def fixed_arch():
+    """The shipped arch with its springings held to their stations, under a name of its own."""
+    library = (Path(__file__).parents[1] / "library/bridges.ae").read_text()
+    body = library.split("bridge_type std_arch {")[1].split("\n}\n")[0]
+    body, held = re.subn(r"(\n *at = [01])\n", r"\1\n      within = 0\n", body)
+    assert held == 2, "std_arch no longer has a springing at each end"
+    return "bridge_type fixed_arch {" + body + "\n}\n"
+
+
+def removed(text):
+    """The design text with `remove = yes` on its last element."""
+    assert text.endswith("\n}\n"), text
+    return text[: -len("}\n")] + "  remove = yes\n}\n"
+
+
+def moved_and_taken_out(built, ramp, first, away, named):
+    """The named bridge moves off the other's end, and then leaves. Each time the bridge that
+    named it fills its own end again. `away` is the text of the moved bridge and `named` what it
+    then leaves alone."""
+    both = ["ramp_bridge", "viaduct_bridge"]
+    built.write(first, away)
+    assert sorted(built.build()) == both
+    same(built, ramp | named, shapes)
+    built.settle()
+    built.write(first, removed(away))
+    assert sorted(built.build()) == both
+    same(built, ramp, shapes)
+    built.settle()
+
+
+def abutments_that_meet(runtime, target):
+    """An arch bridge and a bridge on piers 9 blocks apart, whose decks do not touch and whose ends
+    do. Whichever names the other leaves it the cells that it fills itself, so that the two stand
+    as each does alone, whether or not the named one is built first. The springings of std_arch
+    have other places within reach and go to one, so the arch that names is not as it is alone."""
+    ground, chunks = fixture_long_spans.block_at, (5, 4)
+    for kind, declared, z, other, there, away, stays in (
+        ("std_piers", "", 33, "std_arch", 24, 16, True),
+        ("fixed_arch", fixed_arch(), 24, "std_piers", 33, 41, True),
+        ("std_arch", "", 24, "std_piers", 33, 41, False),
+    ):
+        ramp = alone(
+            runtime, target, declared + spanning("ramp_bridge", z, kind, MODERN), chunks, ground)
+        texts = [spanning("viaduct_bridge", at, other) for at in (there, away)]
+        viaduct, moved = (alone(runtime, target, text, chunks, ground) for text in texts)
+        shared = {at for at in ramp.keys() & viaduct.keys() if ramp[at] != viaduct[at]}
+        assert shared, (kind, "the two ends no longer meet")
+        naming = declared + spanning("ramp_bridge", z, kind, MODERN, "beside = [viaduct_bridge]")
+
+        with private_site(target) as site:
+            built = Built(runtime, site, chunks=chunks, ground=ground)
+            built.write("viaduct.ae", texts[0])
+            built.build()
+            built.write("ramp.ae", naming)
+            built.build()
+            stood = ramp | viaduct if stays else built.standing()
+            assert stays or stood != ramp | viaduct, (kind, "the springings did not move")
+            assert viaduct.keys() <= stood.keys(), kind
+            same(built, stood)
+            built.settle()
+            files = solved(built, "ramp_bridge")
+            moved_and_taken_out(built, ramp, "viaduct.ae", texts[1], moved)
+
+        with private_site(target) as site:
+            built = Built(runtime, site, chunks=chunks, ground=ground)
+            built.write("bridge.ae", texts[0], naming)
+            built.build()
+            same(built, stood)
+            built.settle()
+            assert solved(built, "ramp_bridge") == files, kind
+            built.write("bridge.ae", removed(texts[0]), naming)
+            built.build()
+            same(built, ramp, shapes)
+            built.settle()
+
+
+# A pier in the middle of a viaduct, wider than its deck, with a cap and a footing 3 deep that
+# both reach past the deck.
+BROAD_PIER = """bridge_type broad_pier {
+  guides = [ { name = edge side = both } ]
+  supports = [ { part = pier at = 1/2 within = 0 wide = 9 cap = cap cap_out = 2 footing = footing
+    footing_deep = 3 } ]
+}
+"""
+# A deck on beams with a pier every 8 blocks.
+BEAMED = """bridge_type beamed {
+  guides = [
+    { name = edge side = both },
+    { name = beam base = soffit up = -1 wide = 2 deep = 2 part = beam }
+  ]
+  supports = [ { part = pier every = 8 to = beam footing = footing } ]
+}
+"""
+# Nothing but the walls under the two ends.
+WALLS = """bridge_type walls {
+  abutment = pier
+  guides = [ { name = edge side = both } ]
+  supports = []
+}
+"""
+
+
+def viaduct(kind, z=16):
+    return straight("viaduct_bridge", 2, z).replace("std_bents", kind)
+
+
+def walls(path, *members):
+    return side("ramp_bridge", path, MODERN, *members).replace("std_bents", "walls")
+
+
+def an_abutment_meets_a_pier(runtime, target):
+    """A bridge ends beside the middle of another: in its pier, in the corner of its pier's
+    footing, and from over it, down through its deck and beams. It leaves those blocks to the
+    other bridge, and takes them back when that one moves off."""
+    above = [[18, DECK + 6, 40], [18, DECK + 6, 16]]
+    cases = (
+        ("pier", BROAD_PIER, "broad_pier", f"[[24, {DECK}, 21], [45, {DECK}, 21]]", 8),
+        ("corner", BROAD_PIER, "broad_pier", f"[[25, {DECK}, 23], [45, {DECK}, 23]]", 8),
+        ("deck", BEAMED, "beamed", f"{above}", 6),
+    )
+    for case, declared, kind, path, away in cases:
+        texts = [declared + viaduct(kind, z) for z in (16, away)]
+        ramp = alone(runtime, target, WALLS + walls(path), ground=flat)
+        named, moved = (alone(runtime, target, text, ground=flat) for text in texts)
+        shared = sorted(ramp.keys() & named.keys())
+        assert shared, (case, "the ends no longer meet")
+        if case == "corner":
+            columns = {(x, z) for x, _, z in shared}
+            top = max(y for x, y, z in ramp if (x, z) in columns)
+            assert len(columns) == 1 and top > max(y for _, y, _ in shared) + 3, (columns, top)
+        naming = WALLS + walls(path, "beside = [viaduct_bridge]")
+        with private_site(target) as site:
+            built = Built(runtime, site, ground=flat)
+            built.write("viaduct.ae", texts[0])
+            built.build()
+            built.write("ramp.ae", naming)
+            built.build()
+            stood = built.standing()
+            assert shapes(stood) == shapes(ramp | named), case
+            built.settle()
+            moved_and_taken_out(built, ramp, "viaduct.ae", texts[1], moved)
+        with private_site(target) as site:
+            built = Built(runtime, site, ground=flat)
+            built.write("viaduct.ae", texts[0])
+            built.write("ramp.ae", naming)
+            built.build()
+            same(built, stood, shapes)
+            built.settle()
+
+
+def an_abutment_that_the_other_bridge_fills(runtime, target):
+    """A narrower bridge whose deck lies on another's, between its parapets, with the same two ends.
+    The other bridge fills both of its abutments, so it sets its deck alone, which those blocks
+    hold."""
+    path = "[[2, {0}, 16], [45, {0}, 16]]"
+    named = WALLS + viaduct("walls").replace("width = 5", "width = 7")
+    over = walls(path.format(DECK + 1), "beside = [viaduct_bridge]")
+    below = alone(runtime, target, named, ground=flat)
+    ramp = alone(runtime, target, WALLS + walls(path.format(DECK + 1)), ground=flat)
+    assert any(at in below for at in ramp), "the ends no longer meet"
+    with private_site(target) as site:
+        built = Built(runtime, site, ground=flat)
+        built.write("viaduct.ae", named)
+        built.build()
+        built.write("ramp.ae", over)
+        built.build()
+        stood = built.standing()
+        assert shapes(stood) == shapes(ramp | below), "the two do not stand as one"
+        assert all(y > DECK for _, y, _ in stood.keys() - below.keys())
+        built.settle()
+    with private_site(target) as site:
+        built = Built(runtime, site, ground=flat)
+        built.write("viaduct.ae", named)
+        built.write("ramp.ae", over)
+        built.build()
+        same(built, stood, shapes)
+        built.settle()
+
+
+# A wide pier at each end of the line, with no other place to go to.
+ENDED = """bridge_type ended {
+  guides = [ { name = edge side = both } ]
+  supports = [
+    { part = pier at = 0 within = 0 wide = 9 },
+    { part = pier at = 1 within = 0 wide = 9 }
+  ]
+}
+"""
+
+
+def a_pier_at_an_end_leaves_a_column(runtime, target):
+    """A pier that a type places at an end of the line shares as an abutment does: a column of it,
+    from under the deck down, is in the other bridge's abutment, which is not built yet."""
+    named = WALLS + viaduct("walls")
+
+    def over(*members):
+        return ENDED + straight("ramp_bridge", 2, 22, *members).replace("std_bents", "ended")
+
+    below = alone(runtime, target, named, ground=flat)
+    ramp = alone(runtime, target, over(), ground=flat)
+    assert any(y > FLOOR for _, y, _ in ramp.keys() & below.keys()), "the ends no longer meet"
+    with private_site(target) as site:
+        built = Built(runtime, site, ground=flat)
+        built.write("viaduct.ae", named)
+        built.write("ramp.ae", over("beside = [viaduct_bridge]"))
+        built.build()
+        same(built, ramp | below, shapes)
+        built.settle()
+
+
+def abutments_on_a_slant(runtime, target):
+    """The same as `abutments_that_meet`, with both lines at an angle to the blocks. Only the two
+    ends are compared with each bridge alone: a pier along the line goes on moving."""
+    ground, chunks = fixture_long_spans.block_at, (5, 4)
+
+    def ends(cells):
+        return {at: block for at, block in shapes(cells).items() if not 10 < at[0] < 53}
+
+    for kind, declared, z, other, there in (
+        ("std_piers", "", 25, "std_arch", 16),
+        ("fixed_arch", fixed_arch(), 16, "std_piers", 25),
+    ):
+        text = spanning("viaduct_bridge", there, other, end=there + 14)
+        named = alone(runtime, target, text, chunks, ground)
+        ramp = declared + spanning("ramp_bridge", z, kind, MODERN, end=z + 14)
+        ramp = alone(runtime, target, ramp, chunks, ground)
+        naming = declared + spanning(
+            "ramp_bridge", z, kind, MODERN, "beside = [viaduct_bridge]", end=z + 14)
+        with private_site(target) as site:
+            built = Built(runtime, site, chunks=chunks, ground=ground)
+            built.write("viaduct.ae", text)
+            built.build()
+            built.write("ramp.ae", naming)
+            built.build()
+            stood = built.standing()
+            assert any(at in named for at in ends(ramp)), (kind, "the ends no longer meet")
+            assert ends(stood) == ends(ramp | named), kind
+            built.settle()
+        with private_site(target) as site:
+            built = Built(runtime, site, chunks=chunks, ground=ground)
+            built.write("bridge.ae", text, naming)
+            built.build()
+            same(built, stood)
+
+
+def a_named_bridge_goes_and_the_other_is_not_solved(runtime, target):
+    """A bridge that left cells to another is stale when that one leaves, so no plan takes the
+    other away alone. A rollback of the other's apply is made good by the next plan."""
+    named = BROAD_PIER + viaduct("broad_pier")
+    naming = WALLS + walls(f"[[25, {DECK}, 23], [45, {DECK}, 23]]", "beside = [viaduct_bridge]")
+
+    def refused(built):
+        event = run(built.ae, built.site, "plan", *built.world(), expect=1)[-1]
+        return {one["name"] for one in event["findings"] if one["code"] == "AE3005"}
+
+    def both_built(site):
+        built = Built(runtime, site, ground=flat)
+        built.write("viaduct.ae", named)
+        built.build()
+        built.write("ramp.ae", naming)
+        built.build()
+        return built
+
+    with private_site(target) as site:
+        built = both_built(site)
+        built.write("viaduct.ae", removed(named))
+        assert refused(built) == {"ramp_bridge", "viaduct_bridge"}
+        built.accept("viaduct_bridge", built.solve("viaduct_bridge", built.world()))
+        assert refused(built) == {"ramp_bridge"}
+
+    with private_site(target) as site:
+        built = both_built(site)
+        before = built.standing()
+        cells = fixture_apply.rollback(built.case(built.world()), built.receipts[0])
+        built.placed |= {tuple(cell["at"]): cell["write"] for cell in cells}
+        assert refused(built) == {"ramp_bridge", "viaduct_bridge"}
+        built.build()
+        same(built, before)
+        built.settle()
+
+
 def a_support_with_no_place(runtime, target):
-    """An abutment has one place. Where a named bridge holds it, the solve stops and names that
-    bridge and the cell."""
+    """An abutment leaves to a named bridge only its full blocks. Where a parapet of that bridge
+    stands in the abutment, the solve stops and names the bridge and the cell. A pier with one place
+    in the middle of the line is no end: it stops at that bridge's deck and leaves it nothing."""
     with private_site(target) as site:
         built = Built(runtime, site)
-        built.write("bridge.ae", *pair(2, 20))
+        viaduct_text = straight("viaduct_bridge", 2, 16)
+        above = f"[[2, {DECK + 2}, 20], [45, {DECK + 2}, 20]]"
+        built.write("bridge.ae", viaduct_text, WALLS + walls(above, "beside = [viaduct_bridge]"))
         stopped = run(built.ae, site, "solve", "--stale", *built.world(), expect=1)[-1]
         summary = stopped["result"]["report"]["summary"]
         assert summary == (
-            "A support of the bridge would stand in viaduct_bridge at [2, -49, 18]. Move the"
-            " bridge or the support."
+            f"A support of the bridge would stand in viaduct_bridge at [2, {DECK + 1}, 18]. Move"
+            " the bridge or the support."
         ), summary
+
+    with private_site(target) as site:
+        built = Built(runtime, site)
+        piered = straight("ramp_bridge", 2, 22, "beside = [viaduct_bridge]")
+        piered = BROAD_PIER + piered.replace("std_bents", "broad_pier")
+        built.write("bridge.ae", viaduct_text, piered)
+        stopped = run(built.ae, site, "solve", "--stale", *built.world(), expect=1)[-1]
+        summary = stopped["result"]["report"]["summary"]
+        assert "at station 21, viaduct_bridge is in the way" in summary, summary
 
 
 def a_road_beside_two_bridges(runtime, target):
@@ -389,6 +734,12 @@ BESIDE_CHECKS = (
     a_player_block_beside_another_bridge,
     a_bridge_that_no_bridge_names,
     an_abutment_in_a_bridge_that_nothing_names,
+    abutments_that_meet,
+    an_abutment_meets_a_pier,
+    an_abutment_that_the_other_bridge_fills,
+    a_pier_at_an_end_leaves_a_column,
+    abutments_on_a_slant,
+    a_named_bridge_goes_and_the_other_is_not_solved,
     a_support_with_no_place,
     a_road_beside_two_bridges,
     a_wrong_name_and_a_cycle,
