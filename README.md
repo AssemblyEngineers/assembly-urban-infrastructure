@@ -335,7 +335,9 @@ so the files and the world agree. Instead of copies you can keep the site folder
 `servers.json`.
 
 A rollback only takes back blocks that are still as the apply wrote them. In a sandbox one changed
-block stops all of it.
+block stops all of it. From Engine `bea7cefe` on, what the game does to soil by itself doesn't
+count. Where the apply wrote grass, mycelium or dirt and the game has since turned it into another of
+the three, or snow has changed it, the rollback still writes back what stood there before.
 
 ### A place of your own
 
@@ -509,6 +511,14 @@ both `components` and `libraries` in `ae.lock` and add the component again.
 A release that changes a built-in type makes the saved solution of each structure that uses the type
 stale, and the structure has to be solved again. The release notes name every type that the release
 changes.
+
+After the update to Engine `bea7cefe`, an earthwork that leaves out a member it could take from a
+`settings` block is stale (`AE3005`) until you run `ae solve --stale` and accept the result. The
+structures of this library stay current. On an unchanged site the new answer changes no block, and
+the next plan writes nothing. A solved file of such an earthwork from the new Engine can't be read
+by an older one, which finds it invalid (`AE3005`) and leaves the earthwork out of a plan. An older
+Engine also refuses the component jar of this version (`AE8006`). Keep a copy of `ae.lock` and
+`data/solved` from before the update, and restore both to go back.
 
 ## The shipped kits
 
@@ -3218,7 +3228,17 @@ gives its lake back there. The next solve and plan take them out.
 Where a weir or an open lock moves or is taken out, a water source that somebody set and that then
 hangs on nothing stays, as a block does. Flowing water that loses its support goes.
 
-Three limits remain for a rollback.
+From Engine `bea7cefe` on, with the sync mod from the same Engine, a rollback accepts air or running
+water in every cell where the apply wrote either. It can run while the water still drains, it can
+take more than one game tick, and it works for a plan that was applied before the structure had an
+open waterway. A source block or a placed block in such a cell still stops it. One limit remains. A
+plan that cuts a spillway's opening through a dam that already stands, as moving the spillway does,
+can't be rolled back once water runs in the opening. The rollback is refused and changes nothing.
+Move the spillway back or [take it out](#taking-a-structure-out) in the design.
+
+Three more limits hold with an older `ae` or sync mod, such as those of the release `ae-0.5.1`, or
+when the server no longer has the apply in its journal. In a sandbox they can also come back when the
+game has turned soil that the apply wrote.
 
 * Let the water settle before you roll a change back. While it still drains or finds its level, a
   rollback can fail with `AE6007`. Wait a few hundred ticks and try again.
@@ -3227,9 +3247,6 @@ Three limits remain for a rollback.
   `AE6007`, puts back what it had taken away and can be tried again, but the water runs again too and
   the next try ends the same way. [Take the weir or the lock out](#taking-a-structure-out) in the
   design first and apply that plan.
-* A plan that cuts a spillway's opening through a dam that already stands, as moving the spillway
-  does, can't be rolled back once water runs in the opening. The rollback is refused and changes
-  nothing. Move the spillway back or [take it out](#taking-a-structure-out) in the design.
 * A plan that was applied before the structure had an open waterway can't be rolled back over
   running water. Solving the structure again by name gives it the waterway for the plans that
   follow, and does not change what was applied.
