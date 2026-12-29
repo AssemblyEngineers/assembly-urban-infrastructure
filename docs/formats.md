@@ -139,6 +139,7 @@ for a member that names one thing), and a digest:
 | The type | `Element.digestOf` of the member `type` |
 | The carried element | `Element.digestOf` of `carries` |
 | Each crossed element | `Element.digestOf` of `crosses`, at each place |
+| Each bridge beside | `Element.digestOf` of `beside`, at each place |
 | The kit | `Element.dataFileDigest` of `kit`, the digest of the file's bytes |
 
 A member that the design leaves out has no input, so writing it later makes the file stale. A member

@@ -415,7 +415,8 @@ layout holds. A bridge does not leave one out for water, though: where `in_water
 such a support stand somewhere in its reach, the solve stops and names the first of them along the
 line. Where a station is free of those and still fails, the solve stops: it has nothing to stand on,
 its cap does not clear water that the bridge may stand in, or a block in its place is neither natural
-ground nor named in `crosses`.
+ground nor named in `crosses`. A support keeps clear of the blocks of a bridge in `beside` in the
+same way: it moves, and where it has no place the solve stops and names that bridge.
 
 What lies under natural ground is not in a bridge's way where the bridge lays nothing down to it, so a
 tunnel or a cellar below the valley that a bridge crosses asks for nothing. A block that somebody built

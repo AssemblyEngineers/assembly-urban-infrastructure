@@ -394,7 +394,9 @@ Lines, curves and grades, for [every structure along a line](#a-structures-line-
   can stop, so give it steeper ones.
 * No shipped bridge type paints road markings.
 * A deck needs 6 clear blocks over water and 4 over a road, unless the site [sets other heights](#bridges).
-* A road or tunnel under the bridge has to be named in `crosses`. Anything else built between the ground and the deck stops it.
+* A road or tunnel under the bridge has to be named in `crosses`, and a bridge that
+  [stands beside it](#bridges-beside-each-other) in `beside`. Anything else built between the ground
+  and the deck stops it, except the blocks of another bridge where this one sets nothing.
 * A suspension bridge needs 10 stations and an arch needs 6. Both look [heavy when short](#arch-truss-and-suspension-bridges).
 * [Some bends](#arch-truss-and-suspension-bridges) stop a type whose supports or hangers can't go round them.
 
@@ -1292,7 +1294,7 @@ its reason.
 | A support that the type stands on the ground and that finds none, or that the ground takes whole where the deck does not lie on it | Design | `bearing` |
 | An abutment with nothing that bears under it | Design | `abutments`, `abutment_bearing` |
 | A part of a cap that nothing would hold | Damage | The type |
-| A keep box, a protection, a road, something built or water in the way of the structure or of a support | Damage | `keep`, `crosses`, `in_water`, `clear_over_water`, the line |
+| A keep box, a protection, a road, something built or water in the way of the structure or of a support | Damage | `keep`, `crosses`, `beside`, `in_water`, `clear_over_water`, the line |
 | A water source that the plan would make and that could pour out | Damage | |
 | Leaves or vines whose trunk the snapshot lacks, a tree that cannot be felled cleanly, logs that no grown leaf touches | Damage | |
 | A carried deck over blocks of the bridge's own | Damage | Roll the bridge back |
@@ -2036,6 +2038,7 @@ carries. It takes [the members of a structure](#the-members-of-a-structure) and 
 | `width` | Integer | For `path`: the width of the deck, an odd number from 1 to 33. It may be left out when `section` draws the deck |
 | `span` | Integer | The stations from one repeated support to the next, 1 or more, in place of the type's `every`. Only a type with a repeated support takes it, so `std_beam` does not |
 | `crosses` | Elements | Roads with the [members of a host](#members-of-a-host) and tunnels that the bridge passes over |
+| `beside` | Elements | Bridges that [stand next to this one](#bridges-beside-each-other). This one is solved after them and gives way |
 | `in_water` | Word | `no`, the default, or `yes`: whether legs, footings and abutments may stand in water |
 | `gaps` | Records | Stretches of stations where the bridge builds no deck, each with `from` and `to`, both counted in, such as `gaps = [{ from = 10 to = 12 }]`. Stations are the line's, as for `from` and `to` of a bridge. Not with `carries` |
 | `max_step` | Integer | The most blocks the deck may step between two columns that share a side, 1 to 384, 1 by default |
@@ -2254,6 +2257,49 @@ for it and writes no report file.
 One tool, `bridge`, draws the path of a bridge as points at the height of the deck, or picks a road
 for it to carry and takes its stations. It gives a new bridge on a path `width = 5`, and none to one
 on a road, which has the road's deck.
+
+### Bridges beside each other
+
+Where a ramp leaves a viaduct, two roads lie on two bridges whose decks share an edge. Name one
+bridge in the `beside` of the other:
+
+```text
+bridge viaduct_bridge {
+  carries = viaduct
+}
+
+bridge ramp_bridge {
+  carries = ramp
+  type = std_piers
+  beside = [viaduct_bridge]
+}
+```
+
+The bridge that names the other is solved after it and gives way. It reads the other's blocks from
+its solved file, so the answer is the same before and after either structure is built. Its
+supports, caps and footings keep clear of those blocks. A support moves within its range, as for
+any other obstacle, and the summary says where it stands and which bridge is in the way. Where no
+place is free, the solve stops and names that bridge.
+
+The bridge that is named does not look at the bridges that name it, directly or through others.
+Their built blocks do not stop it, and it cannot stand on them. Either bridge may be the older or
+the larger one: a viaduct can name two ramp bridges that were built before it. Two bridges cannot
+name each other, directly or through a third. Whichever you choose to name the other is the one
+that gives way.
+
+The built blocks of a bridge that `beside` does not link to this one, either way round, do not stop
+a solve where this one sets nothing. Where it wants a support, the place is not free, and the message
+suggests `beside`. A block that a person placed stops the solve as before, and so does a block of
+another element that is not a bridge.
+A bridge that found another bridge's built block where it builds is solved again when another
+bridge of the site is added, changed or taken away.
+
+Two unbuilt bridges that do not name each other see nothing of each other, and only `ae plan`
+refuses where their parts meet. After you delete or rename a bridge, edit the lists that name it:
+nothing edits them for you.
+
+Where two decks touch, the roads decide which bridge holds a cell. Where parts of two bridges
+other than supports want the same cell, the plan refuses.
 
 ### Trees, plants and the ground under a bridge
 
@@ -4242,6 +4288,7 @@ structure are solved again after it.
 | The carried element: its members and the bytes of its files, its kit and solved files included | `carries` | `Read.OfDigest` | The structure and the earthworks that fit it |
 | The type | `type` | `Read.OfDigest` | The structure and the earthworks that fit it |
 | Each element a bridge, a tunnel, a conduit or a culvert crosses: its members and the bytes of its files | `crosses` | `Read.OfDigest` | The structure and the earthworks that fit it |
+| Each bridge beside a bridge: its members and the bytes of its files | `beside` | `Read.OfDigest` | The bridge and the earthworks that fit it |
 | The water body a culvert serves: its members and the bytes of its files | `channel` | `Read.OfDigest` | The culvert and the earthworks that fit it |
 | The type of a culvert's headwalls | `headwall` | `Read.OfDigest` | The culvert and the earthworks that fit it |
 | The water body at the upper end of a lock or a weir: its members and the bytes of its files | `upper` | `Read.OfDigest` | The structure and the earthworks that fit it |
@@ -4310,7 +4357,7 @@ and lowered first. Two elements that read each other have no order. So that the 
 makes such a pair:
 
 * A kind of structure declares its reads through `carries` and `type`, and a bridge through
-  `crosses` too. No kind adds one through any other member that can name an earthwork, or anything
+  `crosses` and `beside` too. No kind adds one through any other member that can name an earthwork, or anything
   else that reads the structure. An earthwork reads what it lists in `fits`.
 * A host declares no read of a structure that carries it, or of an earthwork that fits it.
 * A structure type declares no read of the structures that use it.
