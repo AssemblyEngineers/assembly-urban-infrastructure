@@ -324,7 +324,8 @@ final class WeirStructure extends StructureDesign {
   protected void claim(StructureFormation formation, TypeLayout layout, Lowered lowered) {
     WeirFormation.claim(design, laid(), formation, emptied());
     // The receipt says who wrote the source, but not which water body the earthwork fits now.
-    // A spill makes it refuse a body that still covers the outlet and guard the old source it clears.
+    // A spill makes it refuse a body that still covers the outlet and guard the old source it
+    // clears.
     for (Position at : formerSources) {
       int x = Math.toIntExact(at.x());
       int y = Math.toIntExact(at.y());
