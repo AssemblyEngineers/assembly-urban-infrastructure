@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Problem;
@@ -78,24 +79,28 @@ final class StructureCrossings {
         throw new Refusal(reason, StructureBlocks.around(line.stations())).at(subject);
       }
       var theirs = new TreeMap<Position, BlockState>();
+      var cells = new TreeSet<Position>(SupportJudge.FIRST);
       lowered(problem, other, line, subject)
           .ifPresent(written -> {
             var air = new BlockState("minecraft:air", Map.of());
             written.cleared().forEach(at -> theirs.put(at, air));
             written
                 .cells()
-                .forEach((at, cell) ->
-                    theirs.put(
-                        at,
-                        cell.part()
-                                .filter(part -> part.role().equals(StructureRoles.GROUND))
-                                .isPresent()
-                            ? cell.state()
-                            : holdsWater(cell.state()) ? water() : air));
+                .forEach((at, cell) -> {
+                  boolean ground =
+                      cell.part()
+                          .filter(part -> part.role().equals(StructureRoles.GROUND))
+                          .isPresent();
+                  theirs.put(at, ground ? cell.state() : holdsWater(cell.state()) ? water() : air);
+                  // What it gives back where it stood before is none of its blocks, and is gone
+                  // from
+                  // its solved file once that is built.
+                  if (!ground) {
+                    cells.add(at);
+                  }
+                });
           });
-      var cells = new ArrayList<>(theirs.keySet());
-      cells.sort(SupportJudge.FIRST);
-      blocks.add(new Supports.Below(other, Supports.Below.Kind.BESIDE, cells));
+      blocks.add(new Supports.Below(other, Supports.Below.Kind.BESIDE, List.copyOf(cells)));
       shown.putAll(theirs);
     }
     return new Beside(blocks, shown);
