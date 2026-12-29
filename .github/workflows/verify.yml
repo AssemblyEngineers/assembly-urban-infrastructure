@@ -15,5 +15,33 @@ permissions:
   packages: read
 
 jobs:
+  # Main moves to a commit whose plan checks passed on its branch, so they need no second run there.
+  # A run started by hand always checks everything.
+  earlier:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.plans.outputs.run }}
+    steps:
+      # A step that fails or takes too long leaves the output empty, and the run goes on.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          persist-credentials: false
+      - id: plans
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "run=$(python3 .github/scripts/plans_passed.py)" >> "$GITHUB_OUTPUT"
   java:
-    uses: AssemblyEngineers/.github/.github/workflows/java-ci.yml@4b879dec862f6657758a9bdd579a0852119ee623
+    needs: earlier
+    # Also when the lookup was skipped or failed: then every part runs.
+    if: ${{ !cancelled() }}
+    uses: AssemblyEngineers/.github/.github/workflows/java-ci.yml@2c9d38d439e06e943c8ee5a7bd4a723fcb1f0832
+    with:
+      plans-passed-in: ${{ needs.earlier.outputs.run }}

@@ -4565,6 +4565,10 @@ Checkstyle covered every tracked `.java` file, then runs `./gradlew build fixtur
 Earthworks comes from its published package at the pinned version. The only credential is the
 job's own token.
 
+The plan checks take the longest and run in seven parts, each on its own machine. When main moves to
+a commit whose parts all passed in an earlier run, they are left out there, and the summary of the
+run links to the earlier one. A run started by hand checks everything.
+
 CI opens no Studio window and connects to no Minecraft server. Finding the packaged module in a
 Studio host, taking screenshots and
 [applying a plan in a live sandbox](#live-gates) are run by hand.
