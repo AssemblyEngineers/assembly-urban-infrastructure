@@ -24,6 +24,7 @@ import org.assemblyengine.authoring.api.DesignRow;
 import org.assemblyengine.authoring.api.DesignValue;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Name;
@@ -32,16 +33,21 @@ import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleName;
 import org.assemblyengine.extension.api.Scope;
 import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import urban_infrastructure.SolvedCell;
+import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.StructureRoles;
 import urban_infrastructure.Tunnel;
 
 /// Compare a road's trial with a tunnel of the same type, kit, host and ground on the same site.
 final class TypeTunnelTest {
+  private static final Position HEADWALL = new Position(10, 68, 5);
+  private static final Position ABOVE_ROOF = new Position(10, 74, -3);
   private static final TypeRoles ROLES =
       new TypeRoles(
           StructureRoles.BODY, StructureRoles.SURFACE, StructureRoles.EDGE, StructureRoles.FIXTURE);
@@ -89,6 +95,70 @@ final class TypeTunnelTest {
   private static TypeTunnel.Answer trial(BridgeSite site, Set<Position> held) {
     var host = site.hostProblem();
     return TypeTunnel.check(host, question(site, host, held));
+  }
+
+  /// The road above the near end has a solved file, but the host sees only the captured hill.
+  private static BridgeSite unbuiltCrossing(Position at, Part beside) {
+    var site = overhead(11, 82);
+    site.bridge.put("type", "std_bored");
+    site.ground = (x, _) -> x < 10 ? 64 : 90;
+    var inputs = new SolvedInputs(new Name("lane"), SolvedExample.digest(1));
+    var cells = List.of(new SolvedCell(at, null, beside));
+    site.laneFiles.put("solved", SolvedWriter.write(1, inputs, null, null, cells));
+    return site;
+  }
+
+  /// The caller shows the off-deck block in its snapshot without changing the captured world.
+  private static TypeTunnel.Answer showing(BridgeSite site, Position at, Part beside) {
+    var host = site.hostProblem();
+    var before = new Reread.Shown(host.world(), Map.of(at, beside.content()));
+    return TypeTunnel.check(host, withWorld(question(site, host, Set.of()), before));
+  }
+
+  @Test
+  void showingTheUnbuiltWallOrWaterBesideTheDeckAgreesWithTheTunnelSolve() {
+    var wall = unbuiltCrossing(HEADWALL, SolvedExample.BEAM);
+    var water = water();
+    var wet = unbuiltCrossing(ABOVE_ROOF, water);
+
+    var blocked = showing(wall, HEADWALL, SolvedExample.BEAM);
+    var shifted = showing(wet, ABOVE_ROOF, water);
+    var stopped =
+        assertInstanceOf(
+            Stopped.class,
+            new StructureSolver(Tunnel.KIND, TunnelStructure::read).solve(wall.problem(), null));
+    var solution = solve(wet);
+
+    var refused = assertInstanceOf(TypeTunnel.Refused.class, blocked);
+    assertEquals(stopped.stops().getFirst().reason().replace("arch", "tunnel"), refused.reason());
+    assertEquals(10, refused.station());
+    assertTrue(refused.reason().contains("minecraft:stone_bricks"), refused.reason());
+    var fit = assertInstanceOf(TypeTunnel.Fits.class, shifted);
+    assertEquals(11, fit.first(), solution.summary());
+    assertTrue(solution.summary().contains("near portal stands at station 11"), solution.summary());
+    assertTrue(fit.clear().containsAll(opening(solution)));
+  }
+
+  @Test
+  void omittingTheUnbuiltWallOrWaterBesideTheDeckMissesTheStopOrTheShiftedEnd() {
+    var wall = unbuiltCrossing(HEADWALL, SolvedExample.BEAM);
+    var wet = unbuiltCrossing(ABOVE_ROOF, water());
+
+    var blocked = trial(wall, Set.of());
+    var shifted = trial(wet, Set.of());
+    var result =
+        new StructureSolver(Tunnel.KIND, TunnelStructure::read).solve(wall.problem(), null);
+    var solution = solve(wet);
+
+    assertEquals(10, assertInstanceOf(TypeTunnel.Fits.class, blocked).first());
+    var stopped = assertInstanceOf(Stopped.class, result);
+    assertTrue(stopped.summary().contains("minecraft:stone_bricks"), stopped.summary());
+    assertEquals(10, assertInstanceOf(TypeTunnel.Fits.class, shifted).first());
+    assertTrue(solution.summary().contains("near portal stands at station 11"), solution.summary());
+  }
+
+  private static Part water() {
+    return Part.of(SolvedExample.BEAM.role(), "water", new BlockState("minecraft:water", Map.of()));
   }
 
   private static Solution solve(BridgeSite site) {
@@ -263,6 +333,18 @@ final class TypeTunnelTest {
     assertEquals(opening(solve(site)), fit.clear());
   }
 
+  private static TypeTunnel.Question withWorld(TypeTunnel.Question original, SnapshotWorld before) {
+    return new TypeTunnel.Question(
+        original.type(),
+        original.stretch(),
+        original.kit(),
+        before,
+        original.carriedCells(),
+        original.crossings(),
+        original.width(),
+        original.roles());
+  }
+
   @Test
   void aFittedWorldTakesPrecedenceOverTheHostsSnapshot() {
     var site = site("std_bored");
@@ -270,16 +352,7 @@ final class TypeTunnelTest {
     var original = question(site, host, Set.of());
     var at = new Position(20, 65, 0);
     var fitted = new Reread(host, Map.of(at, new BlockState("minecraft:bricks", Map.of())));
-    var question =
-        new TypeTunnel.Question(
-            original.type(),
-            original.stretch(),
-            original.kit(),
-            fitted.world(),
-            original.carriedCells(),
-            original.crossings(),
-            original.width(),
-            ROLES);
+    var question = withWorld(original, fitted.world());
     var refused = assertInstanceOf(TypeTunnel.Refused.class, TypeTunnel.check(host, question));
     assertEquals(20, refused.station());
     assertTrue(refused.reason().contains("minecraft:bricks"));

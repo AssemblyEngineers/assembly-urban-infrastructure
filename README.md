@@ -1168,6 +1168,11 @@ actual odd width, and the caller's `TypeRoles`. The roles label cells for loweri
 Use `guardingBore()` for `guard = bore` and `withMaxGrade(limit)` for a written grade limit.
 The trial assumes no keep boxes, clear width or cover overrides.
 
+In `before`, show the blocks that crossed elements write off their surfaces as far as you know
+them, including walls and water beside a deck. The tunnel's own solve reads those blocks as
+standing even before they are built. The trial reads no files of the elements overhead, so its
+answer is provisional for unbuilt elements whose blocks you leave out.
+
 Only elements with a line can cross a tunnel. For each element in `crosses`, give a
 `TypeTunnel.Crossing` with a `Supports.Below` of kind
 `ROADWAY` and its surface cells at their actual heights. List the columns where it stands on

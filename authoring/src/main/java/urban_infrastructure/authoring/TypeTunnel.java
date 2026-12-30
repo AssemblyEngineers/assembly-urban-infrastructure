@@ -78,7 +78,10 @@ public final class TypeTunnel {
   /// @param type the tunnel type
   /// @param stretch the whole host line with the inclusive stations requested for the tunnel
   /// @param kit the kit that the tunnel will use
-  /// @param before the recorded world before this tunnel
+  /// @param before the recorded world before this tunnel. Show the blocks that crossed elements
+  ///   write off their surfaces as far as the caller knows them. The tunnel's own solve reads those
+  ///   blocks as standing even before they are built. Without them the trial answer is provisional
+  ///   for unbuilt elements
   /// @param carriedCells all cells held by the proposed host, including walks and steps
   /// @param crossings the elements overhead, with the columns where each stands on its own ground
   /// @param width the actual odd width of the proposed host, even when it is unchanged
