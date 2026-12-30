@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.DesignEdit;
@@ -491,11 +492,25 @@ final class TunnelStructure extends StructureDesign {
     return new Box(min, max);
   }
 
+  /// The cells where a block stands, before this tunnel, that it may not replace: one that somebody
+  /// built or that is another element's. The road that it carries is none of them.
+  private Predicate<Position> built() {
+    var context = new StructureContext(problem, world, NaturalGround.read(problem), this);
+    var road = new HashSet<>(context.carried());
+    road.addAll(HostBlocks.overDeck(context));
+    return at ->
+        !road.contains(at)
+            && context
+                .block(at)
+                .filter(state -> TunnelSurvey.builtBefore(context, at, state))
+                .isPresent();
+  }
+
   @Override
   protected TypeLayout lay() {
     var room =
         new TunnelRoom(
-            Optional.of(problem.bounds()), crossed, TunnelNeighbors.of(problem, written));
+            Optional.of(problem.bounds()), crossed, TunnelNeighbors.of(problem, written), built());
     layout = TypeLayout.lay(type, request, stretch.ends(), room);
     bore = layout.clear();
     emptied = bore;

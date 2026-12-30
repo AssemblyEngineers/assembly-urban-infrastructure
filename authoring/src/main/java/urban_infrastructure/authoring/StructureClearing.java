@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -132,6 +133,14 @@ final class StructureClearing {
   private static Set<Position> tree(
       StructureContext context, StructureRecord record, Position log) {
     String kind = block(context, log);
+    return tree(
+        next ->
+            context.captured(next).filter(state -> state.block().equals(kind)).isPresent()
+                && !record.owns(next),
+        log);
+  }
+
+  private static Set<Position> tree(Predicate<Position> same, Position log) {
     var tree = new HashSet<Position>();
     var frontier = new ArrayList<Position>(List.of(log));
     tree.add(log);
@@ -141,9 +150,7 @@ final class StructureClearing {
         for (long y = -1; y <= 1; y++) {
           for (long z = -1; z <= 1; z++) {
             var next = new Position(from.x() + x, from.y() + y, from.z() + z);
-            if (!tree.contains(next)
-                && context.captured(next).filter(state -> state.block().equals(kind)).isPresent()
-                && !record.owns(next)) {
+            if (!tree.contains(next) && same.test(next)) {
               tree.add(next);
               frontier.add(next);
             }
@@ -157,6 +164,17 @@ final class StructureClearing {
   /// Whether the log at a cell is part of a tree that grew, and not one that somebody built.
   static boolean grew(StructureContext context, StructureRecord record, Position log) {
     return grown(context, tree(context, record, log), Set.of());
+  }
+
+  /// [#grew] by the world before the structure alone, for a choice that a later solve has to make
+  /// the same way.
+  static boolean grewBefore(StructureContext context, Position log) {
+    String kind = context.block(log).orElseThrow().block();
+    Predicate<Position> same =
+        next -> context.block(next).filter(state -> state.block().equals(kind)).isPresent();
+    return tree(same, log).stream()
+        .flatMap(at -> beside(at).stream())
+        .anyMatch(at -> context.block(at).filter(StructureClearing::grownLeaf).isPresent());
   }
 
   /// Whether a leaf that grew, and that is not among those gone, is against one of the logs.

@@ -574,6 +574,15 @@ final class TunnelSurvey {
     return SupportBlocks.AIR.contains(block) || liquid(block);
   }
 
+  /// Whether somebody built the block at a cell, going by the world before the tunnel alone.
+  static boolean builtBefore(StructureContext context, Position at, BlockState state) {
+    String block = state.block();
+    if (VanillaTraits.logs().contains(block)) {
+      return !StructureClearing.grewBefore(context, at);
+    }
+    return !empty(block) && !context.natural().test(block);
+  }
+
   /// Whether somebody built a block: it is no air, liquid or natural block, or it is a log of a
   /// trunk that no grown leaf touches.
   private boolean built(Position at, BlockState state) {

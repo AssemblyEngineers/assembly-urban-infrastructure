@@ -165,6 +165,16 @@ final class HostBlocks {
     }
   }
 
+  /// Every cell over a carried deck that the host holds, whether or not an opening takes it in.
+  static Set<Position> overDeck(StructureContext context) {
+    boolean trial = context.problem() instanceof TunnelProblem;
+    var floors = new HashMap<Position, Long>();
+    for (Position at : context.deck().whole()) {
+      floors.merge(new Position(at.x(), 0, at.z()), at.y(), Math::min);
+    }
+    return raised(context, trial ? List.of() : holding(formation(context.problem())), floors);
+  }
+
   /// Reads the blocks of the host that stand inside the opening as the deck's own blocks.
   static SnapshotWorld over(SnapshotWorld world, Set<Position> above) {
     return new Built(world, above);

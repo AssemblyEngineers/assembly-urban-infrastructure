@@ -148,6 +148,54 @@ final class TunnelSlantedPortalTest {
     assertEven(line, portal(site, line, true));
   }
 
+  /// A block that somebody built where only the longer side of a square face would stand is missing
+  /// room, as a protected box is, and a later solve chooses the same.
+  @Test
+  void aBuiltBlockInTheLongerSideGivesWayToAnEvenFrame() {
+    Line line = new Line(0, 0, 40, 13);
+    BridgeSite site = site("std_bored", line, true);
+    Position block = edgeOfTheNearFace(line, 70);
+    site.blocks.put(block, "minecraft:oak_planks");
+    Solution solution = TunnelPortalSolveTest.solved(site);
+
+    assertTrue(
+        solution
+            .summary()
+            .contains(
+                "The near mouth is on a slant and gets a frame of even width, since a square face"
+                    + " would reach into a block that somebody built."),
+        solution.summary());
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+    assertEquals("minecraft:oak_planks", site.now(block).block());
+    var changes = site.changes();
+    site.build(TunnelPortalSolveTest.accept(site, TunnelPortalSolveTest.solved(site)));
+    assertEquals(changes, site.changes());
+  }
+
+  /// A tree that grew there is felled as any other, and takes no room from the face.
+  @Test
+  void aGrownTreeInTheLongerSideLeavesTheSquareFace() {
+    Line line = new Line(0, 0, 40, 13);
+    BridgeSite site = site("std_bored", line, true);
+    Position log = edgeOfTheNearFace(line, 70);
+    site.blocks.put(log, "minecraft:oak_log");
+    site.blocks.put(new Position(log.x(), log.y() + 1, log.z()), "minecraft:oak_leaves");
+    Solution solution = TunnelPortalSolveTest.solved(site);
+
+    assertTrue(
+        solution.summary().contains("The near mouth is on a slant and " + SQUARE),
+        solution.summary());
+  }
+
+  /// The column of the near face of a bored tunnel that reaches furthest towards -z, at a height.
+  private static Position edgeOfTheNearFace(Line line, long y) {
+    BridgeSite open = site("std_bored", line, true);
+    open.build(TunnelPortalSolveTest.accept(open, TunnelPortalSolveTest.solved(open)));
+    List<Position> face = portal(open, line, true);
+    long edge = face.stream().mapToLong(Position::z).min().orElseThrow();
+    return new Position(line.major(face.getFirst()), y, edge);
+  }
+
   /// A course that ran in from a wing of the face would stand in the open at this collar, and stop
   /// the solve for want of ground over it.
   @Test

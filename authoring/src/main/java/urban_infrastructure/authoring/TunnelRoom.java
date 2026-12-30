@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -13,12 +14,19 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param site the bounds of the site
 /// @param crossed what the design says the tunnel crosses
 /// @param neighbors the other tunnels of its road
-record TunnelRoom(Optional<Box> site, List<Supports.Below> crossed, TunnelNeighbors neighbors) {
+/// @param built whether a block stood in a cell before the tunnel that it may not replace, one that
+///   somebody built or that is another element's
+record TunnelRoom(
+    Optional<Box> site,
+    List<Supports.Below> crossed,
+    TunnelNeighbors neighbors,
+    Predicate<Position> built) {
   static final TunnelRoom OPEN =
-      new TunnelRoom(Optional.empty(), List.of(), new TunnelNeighbors(List.of()));
+      new TunnelRoom(Optional.empty(), List.of(), new TunnelNeighbors(List.of()), _ -> false);
 
-  /// What a front reaches that it may not, none where it has room. The answer comes from the design
-  /// and from what it says stands there, never from what is built.
+  /// What a front reaches that it may not, none where it has room. The answer comes from the
+  /// design, from what it says stands there and from the ground before the tunnel, never from what
+  /// the tunnel has built.
   ///
   /// @param columns the columns of the front and of the lining behind it
   /// @param bottom the lowest world height of the lining in them
@@ -41,6 +49,9 @@ record TunnelRoom(Optional<Box> site, List<Supports.Below> crossed, TunnelNeighb
       if (at.stream().anyMatch(boxes::protects)) {
         return Optional.of("reach into a protected box");
       }
+    }
+    if (at.stream().anyMatch(built)) {
+      return Optional.of("reach into a block that somebody built");
     }
     var ground = new HashSet<Position>();
     columns.forEach(column -> ground.add(new Position(column.x(), 0, column.z())));
