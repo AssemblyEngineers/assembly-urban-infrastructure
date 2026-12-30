@@ -1329,12 +1329,18 @@ final class StructureRecord {
         && !changed(at);
   }
 
-  /// Whether the block at a captured cell is not the one that was there before the element.
+  /// Whether the block at a cell is not the one that was there before the element. A cell outside
+  /// the capture shows no change.
   private boolean changed(Position at) {
-    String now =
-        problem
-            .world()
-            .block(Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z()));
+    String now;
+    try {
+      now =
+          problem
+              .world()
+              .block(Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z()));
+    } catch (IllegalStateException uncaptured) {
+      return false;
+    }
     return !now.equals(first(at));
   }
 
