@@ -17,6 +17,7 @@ import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.HostSlots;
@@ -106,10 +107,19 @@ final class StandingCheck {
       return farther(problem, stopped, first.keySet());
     }
     if (judged.verdict() == Verdict.GONE
-        && stopped.stops().stream().anyMatch(stop -> atRecord(problem, stop, first.keySet()))) {
+        && stopped.stops().stream().anyMatch(stop -> atRecord(problem, stop, first.keySet()))
+        && !builtByAnother(problem, judged.changed())) {
       return told(solver.apply(new Unrecorded(problem)), dropped(problem, judged));
     }
     return outcome;
+  }
+
+  /// Whether another element has built in one of the cells. A dropped record takes the capture as
+  /// ground, and another element's block is not ground.
+  private static boolean builtByAnother(Problem problem, List<Position> cells) {
+    Name own = problem.element().name();
+    return problem.builders(cells.stream().sorted(FixtureChanges.ORDER).toList()).values().stream()
+        .anyMatch(builder -> !builder.element().equals(own));
   }
 
   /// Whether a stop is of the record: it names the solved file, and a cell that the record holds is
