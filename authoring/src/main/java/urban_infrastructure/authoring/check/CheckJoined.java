@@ -19,8 +19,9 @@ final class CheckJoined {
   private CheckJoined() {}
 
   /// The fixed supports that are on no bearing. One with blocks has all of them there and each of
-  /// its columns reaches bearing. One without rests on bearing at the height of its top, under all
-  /// of its columns. One that may end in the air is not held to it.
+  /// its columns reaches bearing. A block beside a column that is tagged as a cap is, as a step of
+  /// a support's head is, is held by the column. One without rests on bearing at the height of its
+  /// top, under all of its columns. One that may end in the air is not held to it.
   static Set<Position> unfounded(CheckCells cells) {
     var unfounded = new TreeSet<Position>();
     for (CheckMembers.Support support : cells.members().supports()) {
@@ -38,8 +39,12 @@ final class CheckJoined {
         continue;
       }
       for (Position at : support.cells()) {
+        boolean held =
+            !support.column().contains(at)
+                && cells.support(at).filter(CheckCells.Held::cap).isPresent();
         if (!cells.whole(at)
-            || !support.cells().contains(CheckCells.up(at, -1))
+            || !held
+                && !support.cells().contains(CheckCells.up(at, -1))
                 && !CheckSupports.grounded(cells, at, support.bearing())) {
           unfounded.add(at);
         }

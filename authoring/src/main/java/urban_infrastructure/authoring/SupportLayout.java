@@ -542,7 +542,15 @@ final class SupportLayout {
         long bottom = Math.max(low, ground.length == 0 ? foot : Math.max(foot, lowest(ground) + 1));
         long[] kept = frame.shapes().kept(piece, bottom, high, this::deckFloor, frame.base);
         Part part = headPart(head, ringed.look(), ringed.turns(), place.entry());
-        set(shape, piece, kept[0], kept[1], part, place.entry());
+        // Tagged as a cap is: the column beside it holds it, so it has no bearing of its own.
+        String held = PartClasses.capTag(PartClasses.SUPPORT - place.entry());
+        set(
+            shape,
+            piece,
+            kept[0],
+            kept[1],
+            Part.of(part.role(), held, part.content()),
+            place.entry());
         take(blocks, piece.columns(), kept[0], kept[1]);
       }
       high = low - 1;
