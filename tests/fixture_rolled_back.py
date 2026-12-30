@@ -1,6 +1,6 @@
 """Structures whose saved record names blocks that the world doesn't hold: after a rollback of
-everything in an earthwork's fill, after a person cleared them, in a capture of a part and after a
-solve with another kit whose plan wasn't applied."""
+everything in an earthwork's fill, after a person cleared them, in a capture of a part, after a
+solve with another kit whose plan wasn't applied and while an apply's receipt is open."""
 
 import re
 from functools import partial
@@ -229,6 +229,57 @@ def kit_changed(case, runtime, target):
     print(f"{case} of another kit, {list(spot)} changed, {len(own)} blocks: {report['summary']}")
 
 
+def lose_the_apply(built):
+    """Apply what the site now plans, and lose the connection, so that a receipt stays open."""
+    world = built.world()
+    event = run(built.ae, built.site, "plan", *world)[-1]
+    assert event["event"] == "finished" and planned_cells(built.site / event["path"]), event
+    fixture_apply.apply_cut_off(built.case(world), event["plan_id"])
+
+
+def apply_lost(case, other, runtime, target):
+    """An apply lost its connection: that of the other kit's plan, or with `other` that of a wall
+    beside the structure, before the other kit's solve. While its receipt is open the Engine gives
+    no block of the site as the structure's own, and the structure's history still does. With one
+    block changed by hand the solve stops, and with that block put right the structure can be taken
+    out."""
+    name, design, solver, old, pick, by_hand = KIT_CHANGES[case]
+    with private_site(target) as site:
+        built = Site(runtime, site)
+        stone_kit(site)
+        built.put(name, with_kit(design, old))
+        built.build()
+        own = {at: block for at, block in built.standing().items() if block != AIR}
+        if other:
+            beside = f"[[8, {FLOOR + 4}, 40], [20, {FLOOR + 4}, 40]]"
+            built.put("other", f"wall other {{\n  path = {beside}\n}}\n")
+            for one, result in solve_stale(built.ae, site, built.world()).items():
+                built.accept(one, result)
+            lose_the_apply(built)
+        built.put(name, with_kit(design, MODERN))
+        for one, result in solve_stale(built.ae, site, built.world()).items():
+            built.accept(one, result)
+        if not other:
+            lose_the_apply(built)
+        spot = pick(own, key=lambda at: (at[1], at))
+        built.placed[spot] = by_hand
+        report = built.stopped(built.world(), name, solver)
+        assert CHANGED in report["summary"] and "was dropped" not in report["summary"], report
+        cell = {"min": list(spot), "max": list(spot)}
+        assert any(stop["box"] == cell for stop in report["stops"]), (spot, report)
+        built.placed[spot] = own[spot]
+        built.put(name, with_kit(design, MODERN).replace("kit =", "remove = yes\n  kit ="))
+        for one, result in solve_stale(built.ae, site, built.world()).items():
+            built.accept(one, result)
+        event = run(built.ae, site, "plan", *built.world())[-1]
+        assert event["event"] == "finished", event
+        given = {tuple(one["at"]) for one in planned_cells(site / event["path"])}
+        assert set(own) <= given, sorted(set(own) - given)
+    whose = "a wall beside it" if other else "the other kit"
+    print(f"{case}, apply of {whose} lost, {list(spot)} changed: {report['summary']}")
+    print(f"put right and taken out: all {len(own)} blocks given back")
+
+
 def kit_applied(case, runtime, target):
     """Here the other kit's plan is applied to a structure in a fill, and everything is rolled back.
     No block of either kit is left, and the record is dropped."""
@@ -252,5 +303,7 @@ ROLLED_BACK_CHECKS = (
     cleared_by_hand,
     captured_in_part,
     *(partial(kit_changed, case) for case in KIT_CHANGES),
+    *(partial(apply_lost, case, False) for case in ("lamps", "a wall")),
+    *(partial(apply_lost, case, True) for case in ("lamps", "a bridge")),
     *(partial(kit_applied, case) for case in KIT_CHANGES if case in FILLS),
 )
