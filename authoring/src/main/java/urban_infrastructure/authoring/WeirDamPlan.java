@@ -147,7 +147,7 @@ final class WeirDamPlan {
 
   private void opening(long u, long v) {
     Position column = column(u, v);
-    long surface = design.terrain().surface(column.x(), column.z());
+    long surface = design.terrain().standing(column.x(), column.z());
     // Before the crest only the dam's coping and the steps of its batter reach, and the water under
     // the one and over the other is the lake's.
     boolean lake = u < -before && design.ends().upper().holds(design.world(), at(column, level));
@@ -170,7 +170,7 @@ final class WeirDamPlan {
     long floor = pool ? lower : bed(k);
     long from = bed(k - 1) + 1;
     laid.water(column, floor + 1, from);
-    long surface = design.terrain().surface(column.x(), column.z());
+    long surface = design.terrain().standing(column.x(), column.z());
     laid.empty(column, floor + 1, Math.max(design.top(), surface));
   }
 
@@ -290,7 +290,8 @@ final class WeirDamPlan {
     for (long k = landing; k <= landing + dam.type().footingOut(); k++) {
       for (long v = 0; v < spillway.width(); v++) {
         Position column = column(thick - 1 + k, v);
-        if (pool.covers(column)) {
+        // Where the dam keeps under this pool, its next solve takes such a footing down.
+        if (pool.covers(column) && !design.terrain().toBeDug(column.x(), column.z())) {
           occupied.add(at(column, lower));
         }
       }
@@ -310,10 +311,22 @@ final class WeirDamPlan {
 
   /// A block over the pool, such as one under a plant, need not be ground at the water level.
   private boolean groundAtWater(Position column) {
-    return design.terrain().solid(at(column, lower));
+    return !design.terrain().toBeDug(column.x(), column.z())
+        && design.terrain().solid(at(column, lower));
   }
 
   private Refusal blocked(WaterAt.Body pool, Position column) {
+    // Where the dam keeps under this pool, only the course joined from beyond it is left in the
+    // way.
+    String change =
+        design.terrain().toBeDug(column.x(), column.z())
+            ? ". Past that water body the footing bears higher than its bed and joins back into it."
+                + " Draw the water body "
+                + pool.name().text()
+                + " out past the footing of "
+                + dam.name().text()
+                + "."
+            : ". Dig the pool first, apply that plan, then solve the dam and its spillway.";
     return design.refuse(
         StructureMembers.PATH.name(),
         "The footing of "
@@ -322,7 +335,7 @@ final class WeirDamPlan {
             + pool.name().text()
             + " at "
             + StructureBlocks.told(at(column, lower))
-            + ". Dig the pool first, apply that plan, then solve the dam and its spillway.");
+            + change);
   }
 
   /// Along the straight crossing, the batter reaches as far as its last step above bearing, as in
