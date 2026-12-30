@@ -105,7 +105,10 @@ record CulvertDesign(
         channel
             .map(body -> CulvertCourse.alongChannel(problem, line, body))
             .orElseGet(() -> CulvertCourse.alongPath(line));
-    SnapshotWorld world = CulvertWorld.of(problem, before);
+    // Water beside a crossed road's deck can feed the channel, so it is read before the road is
+    // built as it is afterwards.
+    SnapshotWorld world =
+        StructureCrossings.water(problem, Culvert.CROSSES, CulvertWorld.of(problem, before));
     NaturalGround natural = NaturalGround.read(problem);
     List<Supports.Below> roads = StructureCrossings.read(problem, Culvert.CROSSES, line, "");
     return new CulvertDesign(

@@ -36,6 +36,10 @@ final class ConduitShafts {
 
   private final Problem problem;
   private final SnapshotWorld before;
+
+  /// The blocks of the crossed elements that are not ground, with whose each is.
+  private final Map<Position, Name> theirs;
+
   private final Predicate<String> natural;
   private final Kit kit;
   private final ConduitDesign design;
@@ -60,12 +64,13 @@ final class ConduitShafts {
 
   ConduitShafts(
       Problem problem,
-      SnapshotWorld before,
+      StructureCrossings.Crossed crossed,
       Predicate<String> natural,
       Kit kit,
       ConduitDesign design) {
     this.problem = problem;
-    this.before = before;
+    this.before = crossed.world();
+    this.theirs = crossed.theirs();
     this.natural = natural;
     this.kit = kit;
     this.design = design;
@@ -123,13 +128,15 @@ final class ConduitShafts {
   }
 
   /// The height of the ground over a shaft, which its cover lies level with: that of the highest
-  /// natural rock or soil of the column the ladder stands in.
+  /// natural rock or soil of the column the ladder stands in, among the blocks that are no crossed
+  /// element's.
   private long surface(ConduitShape.Shaft shaft) {
     long x = shaft.ladder().x();
     long z = shaft.ladder().z();
     for (long y = problem.bounds().max().y(); y >= shaft.bottom(); y--) {
       var at = new Position(x, y, z);
-      if (StructureBlocks.block(before, at).filter(this::ground).isPresent()) {
+      if (!theirs.containsKey(at)
+          && StructureBlocks.block(before, at).filter(this::ground).isPresent()) {
         return y;
       }
     }
@@ -154,13 +161,34 @@ final class ConduitShafts {
       for (long x = shaft.minX(); x < shaft.minX() + shaft.size(); x++) {
         var at = new Position(x, top, z);
         parts.put(at, part);
+        requireNobodys(at);
         for (long up = 1; up <= HEADROOM; up++) {
           var above = new Position(x, top + up, z);
+          requireNobodys(above);
           requireFree(above);
           over.add(above);
         }
       }
     }
+  }
+
+  /// Stops where a crossed element has a block of its own at a cover or over it, built or not.
+  private void requireNobodys(Position at) {
+    Name whose = theirs.get(at);
+    if (whose != null) {
+      String block = StructureBlocks.block(before, at).map(BlockState::block).orElseThrow();
+      throw comesUpIn(block + " of " + whose.text(), at);
+    }
+  }
+
+  private Refusal comesUpIn(String what, Position at) {
+    return refuse(
+        "would come up in the "
+            + what
+            + " at "
+            + StructureBlocks.told(at)
+            + ". Move the shaft to another station.",
+        at);
   }
 
   /// Stops where something that nobody may take stands over a cover.
@@ -171,13 +199,7 @@ final class ConduitShafts {
         there.filter(CheckBore::covers).isPresent() && !natural.test(block.orElseThrow());
     boolean wet = block.filter(SupportBlocks.WATER::contains).isPresent();
     if (built || wet) {
-      throw refuse(
-          "would come up in the "
-              + block.orElseThrow()
-              + " at "
-              + StructureBlocks.told(at)
-              + ". Move the shaft to another station.",
-          at);
+      throw comesUpIn(block.orElseThrow(), at);
     }
   }
 

@@ -122,6 +122,10 @@ final class TunnelStructure extends StructureDesign {
 
   private final List<Supports.Below> crossed;
 
+  /// The world before the tunnel, with what the crossed elements write off their roadways in it,
+  /// built or not.
+  private final SnapshotWorld world;
+
   /// The other tunnels of the carried road, once the site is known. Set by [#prepare].
   @SuppressWarnings("NullAway.Init")
   private TunnelNeighbors neighbors;
@@ -159,6 +163,7 @@ final class TunnelStructure extends StructureDesign {
 
   private TunnelStructure(
       Problem problem,
+      SnapshotWorld world,
       StructureLine line,
       StructureType type,
       TypeRequest request,
@@ -167,6 +172,7 @@ final class TunnelStructure extends StructureDesign {
       List<Supports.Below> crossed,
       long minCover) {
     this.problem = problem;
+    this.world = world;
     this.asked = TunnelCover.before(problem.element());
     this.crossed = crossed;
     this.minCover = minCover;
@@ -211,6 +217,7 @@ final class TunnelStructure extends StructureDesign {
             OptionalLong.empty(),
             section);
     KeepOut keepOut = KeepOut.read(problem);
+    SnapshotWorld world = StructureCrossings.standing(problem, Tunnel.CROSSES, before);
     var request =
         new TypeRequest(
                 line,
@@ -219,7 +226,7 @@ final class TunnelStructure extends StructureDesign {
                 // A tunnel has no supports, and a headwall is founded as a wall is.
                 new WallTerrain(
                     SupportWorld.of(
-                        before,
+                        world,
                         NaturalGround.read(problem),
                         _ -> false,
                         StructureBlocks.WORLD_BOTTOM),
@@ -241,6 +248,7 @@ final class TunnelStructure extends StructureDesign {
             .beside(JoinedEnds.of(problem, line, true));
     return new TunnelStructure(
         problem,
+        world,
         line,
         type.forTunnel(clearWidth),
         request,
@@ -298,6 +306,11 @@ final class TunnelStructure extends StructureDesign {
       Element structure, StructureLine line, Member member, String reason) {
     return new Refusal(reason, StructureBlocks.around(line.stations()))
         .at(new StopSubject(structure.name(), member.name()));
+  }
+
+  @Override
+  SnapshotWorld survey(SnapshotWorld before) {
+    return world;
   }
 
   @Override

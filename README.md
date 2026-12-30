@@ -1411,11 +1411,13 @@ and asks for no clear height above it. A tunnel that carries a road still counts
 A road can set blocks off its roadway, such as a wall along its edge, and it saves them in its
 solved file. When that file is in this extension's [format](docs/formats.md), a bridge that names
 the road reads them from it and keeps its supports, their caps and their footings clear of them as
-if they stood already, so it places each support where it would once the road is built. A support
-can stand under such a block where it could stand under the roadway. Changing the road's file solves
-the bridge again. A road that is taken out of the design has to leave `crosses` as well, and the next
-solve then places the supports without it. Of an element whose file can't be read this way, the
-bridge knows the roadway, and whatever stands in the world.
+if they stood already, so it places each support where it would once the road is built. It goes by
+what the road places a block as and not by the block itself: a wall of stone or of logs is kept clear
+like any other, and only what the road places as ground is ground. A support can stand under such a
+block where it could stand under the roadway. Changing the road's file solves the bridge again. A
+road that is taken out of the design has to leave `crosses` as well, and the next solve then places
+the supports without it. Of an element whose file can't be read this way, the bridge knows the
+roadway, and whatever stands in the world.
 
 A host whose width is more than its lanes, such as a street with sidewalks or a median, saves the
 lanes, so that [lamps and signs](#parts-that-face-the-road) know which columns to keep clear and
@@ -3642,6 +3644,11 @@ reaches from the floor to the top: the shaft stands against whichever wall of th
 all the way, and where none is, the stop names the nearest station where one is. A shaft
 stops where it would come up in water, in a roadway, in a keep box or in something built, and where
 it stands on a covered stretch.
+
+It also stops where an element in `crosses` has a block beside its roadway or in its surface at the
+cover or in the 2 blocks over it, such as a wall along the edge of a road, unless the element places
+that block as ground. The stop is the same before the element is built as after it, and names the
+element. A shaft stays at the station that `shafts` gives it, so change the station there.
 
 A drain's path never rises, and the solve stops at the first station that does. Where it meets
 another conduit, its floor there is not below the other's. No water is placed.

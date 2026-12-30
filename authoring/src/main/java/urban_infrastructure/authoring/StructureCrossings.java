@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.Formation;
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +12,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Problem;
@@ -204,6 +206,72 @@ final class StructureCrossings {
   /// carries a road.
   private static boolean structure(Problem problem, Name element) {
     return problem.peers(Tunnel.KIND).stream().anyMatch(peer -> peer.name().equals(element));
+  }
+
+  /// The world with what the elements of the member write beside the surfaces of their roadways in
+  /// it, built or not. A structure reads its ground from this, so that it finds before they are
+  /// built what it finds afterwards. An element with nothing beside its surface changes nothing.
+  static SnapshotWorld standing(Problem problem, Member crosses, SnapshotWorld before) {
+    return beside(problem, crosses, before, state -> !SupportBlocks.AIR.contains(state.block()));
+  }
+
+  /// The same of their water alone. A culvert reads any other block that they built as what stood
+  /// there before, and water as it is.
+  static SnapshotWorld water(Problem problem, Member crosses, SnapshotWorld before) {
+    return beside(problem, crosses, before, state -> SupportBlocks.WATER.contains(state.block()));
+  }
+
+  private static SnapshotWorld beside(
+      Problem problem, Member crosses, SnapshotWorld before, Predicate<BlockState> taken) {
+    var beside = new LinkedHashMap<Position, BlockState>();
+    for (Name other : named(problem, crosses)) {
+      Set<Position> surface = surface(problem, other);
+      blocks(problem, other, Supports.Below.Kind.ROADWAY)
+          .ifPresent(found ->
+              found
+                  .shown()
+                  .forEach((at, state) -> {
+                    if (!surface.contains(at) && taken.test(state)) {
+                      beside.put(at, state);
+                    }
+                  }));
+    }
+    return beside.isEmpty() ? before : new Reread.Shown(before, beside);
+  }
+
+  /// What a shaft comes up among.
+  ///
+  /// @param world the world as it is once the elements are built
+  /// @param theirs whose each block is that one of them has beside its roadway or as its surface,
+  ///   and that is not ground
+  record Crossed(SnapshotWorld world, Map<Position, Name> theirs) {}
+
+  static Crossed crossed(Problem problem, Member crosses, SnapshotWorld before) {
+    var shown = new LinkedHashMap<Position, BlockState>();
+    var theirs = new LinkedHashMap<Position, Name>();
+    for (Name other : named(problem, crosses)) {
+      Set<Position> surface = surface(problem, other);
+      blocks(problem, other, Supports.Below.Kind.ROADWAY)
+          .ifPresent(found -> {
+            shown.putAll(found.shown());
+            found.built().forEach(at -> theirs.put(at, other));
+            found
+                .shown()
+                .forEach((at, state) -> {
+                  if (surface.contains(at) && !SupportBlocks.AIR.contains(state.block())
+                      || SupportBlocks.WATER.contains(state.block())) {
+                    theirs.put(at, other);
+                  }
+                });
+          });
+    }
+    return new Crossed(new Reread.Shown(before, shown), theirs);
+  }
+
+  private static List<Name> named(Problem problem, Member member) {
+    Element structure = problem.element();
+    int count = structure.has(member.name()) ? structure.count(member.name()) : 0;
+    return IntStream.range(0, count).mapToObj(i -> structure.element(member.name(), i)).toList();
   }
 
   /// The surface cells of an element's roadway, none where it has no roadway to read. The roadway

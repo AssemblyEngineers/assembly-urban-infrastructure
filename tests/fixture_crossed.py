@@ -1,11 +1,14 @@
-"""Checks of a bridge over a road with a wall on its edge. The bridge reads the road's blocks from
-its solved file, so a support is placed as it would be once the road stands."""
+"""Checks of a structure over or under a road with blocks beside its surface. The structure reads
+the road's blocks from its solved file, so that it solves before the road is built as it does
+afterwards."""
+
+import functools
 
 import fixture_apply
-from fixture_ae import solve_stale
+from fixture_ae import run, solve_stale
 from fixture_beside import Built
 from fixture_bridge import own
-from fixture_capture import AIR
+from fixture_capture import AIR, planned_cells
 from fixture_fixtures import STREET_KIT, STREET_Y, flat
 from fixture_publication import private_site
 
@@ -14,10 +17,10 @@ COLUMN = 19
 WALLS = (16, 17, 21, 22)
 
 
-def road(street="raised"):
+def road(street="raised", y=STREET_Y):
     """A road with walks on both sides. Raised walks are walls one block over the surface."""
     return (
-        f"road road {{\n  line = [[{COLUMN}, {STREET_Y}, 3], [{COLUMN}, {STREET_Y}, 28]]\n"
+        f"road road {{\n  line = [[{COLUMN}, {y}, 3], [{COLUMN}, {y}, 28]]\n"
         f'  radius = []\n  width = 7\n  kit = "kits/street.aekit"\n  street = {street}\n}}\n'
     )
 
@@ -107,10 +110,14 @@ def a_pier_beside_a_wall_on_a_road(runtime, target):
             again(built)
 
 
-def a_pier_beside_a_wall_off_a_roads_width(runtime, target):
-    """A wall beside the roadway, not on it, where a pier is wanted."""
+def a_pier_beside_a_wall_off_a_roads_width(block, runtime, target):
+    """A wall beside the roadway, not on it, where a pier is wanted. A wall of a block that the
+    ground has too is the road's as much as any other."""
     with private_site(target) as site:
         built = site_of(runtime, site)
+        (site / "data/kits/street.aekit").write_text(
+            STREET_KIT.replace("minecraft:smooth_stone", block)
+        )
         built.write("road.ae", road("walled"))
         built.write("bridge.ae", over("arch", 16, "crosses = [road]", first=6))
         summaries = built.build()
@@ -219,13 +226,151 @@ def a_crossed_road_that_is_taken_out(runtime, target):
         again(built)
 
 
+def crossing(kind, y, *members, a=2, b=40):
+    """A structure called low that runs under the road."""
+    lines = "".join(f"  {one}\n" for one in members)
+    return (
+        f"{kind} low {{\n  path = [[{a}, {y}, 16], [{b}, {y}, 16]]\n  crosses = [road]\n{lines}}}\n"
+    )
+
+
+def drain(station):
+    return crossing("conduit", STREET_Y - 10, f"shafts = [{station}]")
+
+
+TUNNEL = crossing(
+    "tunnel",
+    STREET_Y - 12,
+    "clear_width = 5",
+    "type = std_covered",
+    "min_cover = 2",
+    a=6,
+    b=36,
+)
+CULVERT = crossing("culvert", STREET_Y - 5, a=10, b=28)
+# So near the deck that the water beside it is within reach of the channel.
+SHALLOW = crossing("culvert", STREET_Y - 4, a=10, b=28)
+
+
+def banks_at(level):
+    """Flat ground with water up to a level on each side of the road for a culvert to join."""
+
+    def ground(x, y, z):
+        if 15 <= z <= 17 and y > level - 3 and not 13 <= x <= 25:
+            return "water" if y <= level else "air"
+        return flat(x, y, z)
+
+    return ground
+
+
+banks = banks_at(STREET_Y - 6)
+
+
+def declare(built, text):
+    (built.site / "low.ae").write_text(text)
+    # A structure's solved files are taken as a bridge's are.
+    built.files["low"] = ("bridge", "low.ae")
+
+
+def solve_low(built, kind, expect=0):
+    args = ("solve", "low", "--component", "urban_infrastructure", "--solver", kind)
+    return run(built.ae, built.site, *args, *built.world(), expect=expect)[-1]["result"]
+
+
+def a_structure_under_a_road(kind, text, street, ground, runtime, target):
+    """Solved before the road is built, the structure stands as it does when the road came first."""
+    found = None
+    for road_first in (False, True):
+        with private_site(target) as site:
+            built = site_of(runtime, site, ground)
+            built.write("road.ae", road(street))
+            if road_first:
+                built.build()
+            declare(built, text)
+            summary = built.build()["low"]
+            assert found is None or (summary, built.standing()) == found, (road_first, summary)
+            found = summary, built.standing()
+
+            world = built.world()
+            for name, result in solve_stale(built.ae, built.site, world).items():
+                built.accept(name, result)
+            assert built.accept("low", solve_low(built, kind)) == summary, road_first
+            event = run(built.ae, site, "plan", *built.world())[-1]
+            assert planned_cells(site / event["path"]) == [], event
+
+
+def slot(x, y, z):
+    """Flat ground with a slot one block wide where a road's wall stands."""
+    if x == 15 and 15 <= z <= 17 and y > STREET_Y - 12:
+        return "air"
+    return flat(x, y, z)
+
+
+def stops_alike(kind, text, street, ground, expected, runtime, target, wall=None):
+    """A structure that the road's blocks leave no room for stops alike before and after they
+    stand."""
+    with private_site(target) as site:
+        built = site_of(runtime, site, ground)
+        if wall:
+            (site / "data/kits/street.aekit").write_text(
+                STREET_KIT.replace("minecraft:smooth_stone", wall)
+            )
+        built.write("road.ae", road(street))
+
+        def stops():
+            declare(built, text)
+            args = ("solve", "--stale", *built.world())
+            return run(built.ae, site, *args, expect=1)[-1]["result"]["report"]["summary"]
+
+        found = stops()
+        assert expected in found, found
+        (site / "low.ae").unlink()
+        del built.files["low"]
+        built.build()
+        assert stops() == found
+
+
+def a_shaft_under_a_road_that_hangs_over_it(runtime, target):
+    """A road's blocks above the headroom of a cover are neither in its way nor its ground."""
+    with private_site(target) as site:
+        built = site_of(runtime, site)
+        (site / "data/kits/street.aekit").write_text(
+            STREET_KIT.replace("minecraft:smooth_stone", "minecraft:stone")
+        )
+        built.write("road.ae", road("walled", y=STREET_Y + 3))
+        declare(built, drain(13))
+        results = solve_stale(built.ae, built.site, built.world())
+        assert results["low"]["outcome"] == "done", results["low"]["report"]["summary"]
+        assert "Shafts: 1" in results["low"]["report"]["summary"], results["low"]
+
+
 CROSSED_CHECKS = (
     a_pier_beside_a_wall_on_a_road,
-    a_pier_beside_a_wall_off_a_roads_width,
+    *(functools.partial(a_pier_beside_a_wall_off_a_roads_width, block)
+      for block in ("minecraft:smooth_stone", "minecraft:stone")),
     a_block_over_a_wall_is_not_the_roads,
     a_pier_beside_water_that_a_road_holds,
     a_bridge_through_a_screen_on_a_road,
     bridges_beside_one_that_crosses_a_walled_road,
     a_crossed_road_that_changes,
     a_crossed_road_that_is_taken_out,
+    *(functools.partial(
+          stops_alike, "conduit", drain(13), street, flat,
+          f"would come up in the {block} of road at [15, ")
+      for street, block in (("walled", "minecraft:smooth_stone"), ("moated", "minecraft:water"))),
+    functools.partial(
+        stops_alike, "conduit", drain(17), "walled", flat, "of road at [19, "),
+    functools.partial(
+        stops_alike, "culvert", SHALLOW, "moated", banks_at(STREET_Y - 4),
+        "The bed under low changes by 2 blocks in one step"),
+    # An end that comes out under a road's wall is under ground before the wall stands.
+    functools.partial(
+        stops_alike, "conduit", crossing("conduit", STREET_Y - 10, b=14), "walled", slot,
+        "1 block of ground over its lining at station 12", wall="minecraft:stone"),
+    a_shaft_under_a_road_that_hangs_over_it,
+    functools.partial(a_structure_under_a_road, "conduit", drain(12), "moated", flat),
+    *(functools.partial(a_structure_under_a_road, "tunnel", TUNNEL, street, flat)
+      for street in ("walled", "moated")),
+    *(functools.partial(a_structure_under_a_road, "culvert", CULVERT, street, banks)
+      for street in ("walled", "screened", "moated")),
 )

@@ -182,7 +182,7 @@ final class ConduitStructure extends StructureDesign {
             : Optional.of(StructureMembers.DEFAULT_KIT);
     return new ConduitStructure(
         problem,
-        before,
+        StructureCrossings.standing(problem, Tunnel.CROSSES, before),
         design,
         kit,
         kitPath,
@@ -245,6 +245,12 @@ final class ConduitStructure extends StructureDesign {
   private static Refusal refuse(ConduitDesign design, Name member, String reason) {
     return new Refusal(reason, StructureBlocks.around(design.line().stations()))
         .at(new StopSubject(design.name(), member));
+  }
+
+  /// What the crossed elements write off their roadways is in this world, built or not.
+  @Override
+  SnapshotWorld survey(SnapshotWorld before) {
+    return this.before;
   }
 
   @Override
@@ -426,7 +432,8 @@ final class ConduitStructure extends StructureDesign {
   }
 
   private void shafts(ConduitParts parts) {
-    shafts = new ConduitShafts(problem, before, natural(), kit, design);
+    var crossedBlocks = StructureCrossings.crossed(problem, Tunnel.CROSSES, before);
+    shafts = new ConduitShafts(problem, crossedBlocks, natural(), kit, design);
     for (ConduitShape.Shaft shaft : network.shafts(design.name())) {
       shafts.add(shaft, network, at -> network.liningOwner(at).isPresent());
     }
