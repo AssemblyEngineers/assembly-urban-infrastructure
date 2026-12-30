@@ -103,11 +103,11 @@ final class TunnelApproach {
     return approach;
   }
 
-  /// The columns before the front of a slanted mouth that no station past it has. A front leaves
-  /// the plane square to the line, so on one side it stands further into the tunnel than the
-  /// station of its mouth, and what is between the two is approach all the same. The columns of
-  /// that station which its lining could reach are left: the station stands there for the ground
-  /// over them, and would move once an earthwork had cut it.
+  /// The columns before the front of a slanted mouth that no station from the mouth inward has. A
+  /// front leaves the plane square to the line, so on one side it stands further into the tunnel
+  /// than the station of its mouth, and what is between the two is approach all the same. What the
+  /// lining of a station from the mouth inward could reach is left: that station stands there for
+  /// the ground over it, and the mouth would move once an earthwork had cut it.
   private static Set<Position> before(Site site, TunnelMouth mouth) {
     var before = new TreeSet<Position>(ORDER);
     var front = mouth.slant().flatMap(TunnelMouth.Slant::front);
@@ -116,18 +116,16 @@ final class TunnelApproach {
     }
     TunnelPortalShape shape = front.get().shape();
     Position out = shape.out();
-    List<Position> stations = site.written().stations();
-    var nearest = HostLine.firstStations(stations, 0, stations.size() - 1);
     var lined = new TreeMap<Position, Long>(ORDER);
-    add(lined, site.written(), half(mouth.left(), mouth.right()), 0, stations.size() - 1);
+    int far = mouth.sign() < 0 ? site.written().stations().size() - 1 : 0;
+    add(lined, site.written(), half(mouth.left(), mouth.right()), mouth.station(), far);
     long most = 2 * half(mouth.portalLeft(), mouth.portalRight()) + 2;
     for (Position face : front.get().face().keySet()) {
       for (long step = 1; step <= most; step++) {
         var at = new Position(face.x() + step * out.x(), 0, face.z() + step * out.z());
-        int inward = (HostLine.nearest(at, nearest) - mouth.station()) * mouth.sign();
         if (front.get().ahead(at)
             && shape.within(at, mouth.portalLeft(), mouth.portalRight())
-            && (inward < 0 || inward == 0 && !lined.containsKey(at))) {
+            && !lined.containsKey(at)) {
           before.add(at);
         }
       }

@@ -210,10 +210,8 @@ final class TunnelSlantedPortalTest {
   /// the face and beside the mouth's own station.
   @Test
   void anEarthworkClearsTheGroundBeforeTheWholeFace() {
-    for (Line line : List.of(new Line(0, -20, 96, 11), new Line(96, 11, 0, -20))) {
-      BridgeSite site = site("std_bored", line, false);
-      site.bridge.put("clear_width", 7L);
-      site.ground = (x, _) -> 64 + Math.clamp((x + 16) / 2, 0, 24);
+    for (Line line : List.of(new Line(0, -20, 96, 5), new Line(96, -4, 0, -20))) {
+      BridgeSite site = hillSide(line);
 
       Solution solution = TunnelPortalSolveTest.solved(site);
       site.build(TunnelPortalSolveTest.accept(site, solution));
@@ -222,6 +220,30 @@ final class TunnelSlantedPortalTest {
       assertTrue(solution.summary().contains(SQUARE), solution.summary());
       assertEquals(List.of(), groundBeforeTheFace(site, line), line.toString());
     }
+  }
+
+  /// The lining of a station past the mouth reaches out before the face, and the cover of that
+  /// station is measured there. An earthwork that cut it would move the mouth at the next solve.
+  @Test
+  void theMouthStaysOnceTheGroundBeforeItsFaceIsCut() {
+    BridgeSite site = hillSide(new Line(0, -20, 96, 11));
+    Solution first = TunnelPortalSolveTest.solved(site);
+    site.build(TunnelPortalSolveTest.accept(site, first));
+    TunnelPortalSolveTest.cut(site, TunnelPortalSolveTest.formation(first));
+    Map<Position, String> built = site.changes();
+
+    Solution second = TunnelPortalSolveTest.solved(site);
+
+    assertEquals(first.summary(), second.summary());
+    site.build(TunnelPortalSolveTest.accept(site, second));
+    assertEquals(built, site.changes());
+  }
+
+  private static BridgeSite hillSide(Line line) {
+    BridgeSite site = site("std_bored", line, false);
+    site.bridge.put("clear_width", 7L);
+    site.ground = (x, _) -> 64 + Math.clamp((x + 16) / 2, 0, 24);
+    return site;
   }
 
   /// The ground above the floor straight out from the face, as far as the face reaches to either
