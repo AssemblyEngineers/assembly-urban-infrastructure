@@ -174,7 +174,9 @@ final class WallFormation {
             : Set.of();
     for (Position column : columns) {
       long ground = design.terrain().surface(column.x(), column.z());
-      if (ground < design.problem().bounds().min().y()) {
+      // Earthworks refuses ground that is held lower than the bed of a pool it is to dig.
+      if (ground < design.problem().bounds().min().y()
+          || design.terrain().toBeDug(column.x(), column.z())) {
         continue;
       }
       int x = Math.toIntExact(column.x());

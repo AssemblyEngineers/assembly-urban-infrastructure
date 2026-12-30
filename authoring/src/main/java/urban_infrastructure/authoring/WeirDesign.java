@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -64,15 +65,7 @@ record WeirDesign(
                 () -> WeirEnds.read(problem, world, path.get(0), path.get(1), type.clearWidth()));
     Side heading = LockShape.between(ends.from(), ends.to(), 1, 1, 1).forward();
     NaturalGround natural = NaturalGround.read(problem);
-    var terrain =
-        new WallTerrain(
-            SupportWorld.of(world, natural, _ -> false, StructureBlocks.WORLD_BOTTOM),
-            natural,
-            problem.bounds(),
-            0,
-            false,
-            false,
-            Map.of());
+    WallTerrain terrain = terrain(problem, world, natural, dam);
     return new WeirDesign(
         problem,
         type,
@@ -82,6 +75,26 @@ record WeirDesign(
         terrain,
         KeepOut.read(problem),
         world);
+  }
+
+  /// The ground at the weir, read as its dam reads it: under the pools of all its spillways.
+  private static WallTerrain terrain(
+      Problem problem, SnapshotWorld world, NaturalGround natural, Optional<WeirDam> dam) {
+    var terrain =
+        new WallTerrain(
+            SupportWorld.of(world, natural, _ -> false, StructureBlocks.WORLD_BOTTOM),
+            natural,
+            problem.bounds(),
+            0,
+            false,
+            false,
+            Map.of());
+    if (dam.isEmpty()) {
+      return terrain;
+    }
+    var weirs = new ArrayList<Element>(problem.peers(Weir.KIND));
+    weirs.add(problem.element());
+    return terrain.over(PoolBeds.of(problem, weirs, dam.get().name()), dam.get().type());
   }
 
   /// The two points of a path of the weir's own.
