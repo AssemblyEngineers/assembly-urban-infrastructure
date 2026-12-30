@@ -1,5 +1,6 @@
-"""Portals of tunnels whose line is at a slant: a square face up to a slant of 1 in 3, a frame of
-even width beyond it, and what a mouth gets where there is no room."""
+"""Portals of tunnels whose line is at a slant: a square face up to a slant of 3 in 8, a frame of
+even width beyond it, and what a mouth gets where there is no room, where the line bends and what
+may stand before a square face."""
 
 import math
 import re
@@ -22,10 +23,12 @@ JOINED = "gets a frame of even width, since a square face would reach into bridg
 BORED = {
     # 1 in 8.
     "gentle": (((6, -56, 10), (54, -56, 16)), False, (IN_THE_BOX, SQUARE)),
-    # Exactly 1 in 3.
+    # 1 in 3.
     "third": (((6, -56, 34), (54, -56, 50)), True, (SQUARE, SQUARE)),
-    # 17 in 48.
-    "steeper": (((6, -56, 66), (54, -56, 83)), False, (EVEN, EVEN)),
+    # 19 in 48.
+    "steeper": (((6, -56, 66), (54, -56, 85)), False, (EVEN, EVEN)),
+    # Exactly 3 in 8.
+    "limit": (((70, -56, 66), (118, -56, 84)), False, (SQUARE, SQUARE)),
     # 45 degrees.
     "diagonal": (((70, -56, 10), (112, -56, 52)), False, (EVEN, EVEN)),
 }
@@ -154,4 +157,62 @@ def a_slanted_mouth_at_a_joint(runtime, target):
     print("a slanted mouth at a joint: even frame beside the bridge")
 
 
-TUNNEL_SLANT_CHECKS = (slanted_mouths, covered_mouths_beside_another, a_slanted_mouth_at_a_joint)
+def a_square_face_where_the_line_bends(runtime, target):
+    """The line bends through the far mouth, where the slant is slight, so that the mouth gets a
+    square face."""
+    path = ((6, -56, 26), (39, -56, 24), (51, -56, 28))
+    with private_site(target) as site:
+        ground = Ground(runtime, site, ridges, chunks=(8, 4))
+        ground.write(tunnel(path, radius=(6,)), "tunnel.ae")
+        summary = ground.accept()["tube"]
+        assert told(summary) == (("near", SQUARE), ("far", SQUARE)), summary
+        cells = ground.build(receipts=True)
+        _, far = top_courses(ground, cells, "tube")
+        assert len({x for x, _ in far}) == 1, sorted(far)
+        ground.accept()
+        left = ground.plan(notices=FILLED)
+        assert not left, sorted(left.items())[:8]
+    print("a square face where the line bends")
+
+
+def ridge_along_x(land):
+    """A ridge that rises 1 in 2 along x, 20 blocks over the floor of the lines."""
+    top = lambda x, z: -56 + max(0, min(20, (x - 14) // 2, (100 - x) // 2))
+    land.ground(top, lambda x, z: top(x, z) - 3)
+
+
+def nothing_of_the_tunnel_before_a_square_face(runtime, target):
+    """Square faces of bored tunnels 7 wide in a ridge with an earthwork that fits them. No block of
+    a tunnel stands ahead of its face above the road. On the slant of 16 in 96 no ground stays
+    standing before one either. On other slants some still does."""
+    for rise, ground_too in ((16, True), (31, False)):
+        with private_site(target) as site:
+            ground = Ground(runtime, site, ridge_along_x, chunks=(8, 5))
+            ground.write(tunnel(((6, -56, 24), (102, -56, 24 + rise)), "type = std_bored", width=7),
+                         "tunnel.ae")
+            ground.write('earthwork grade {\n  areas = [{ box = { min = [0, -60, 0] '
+                         'max = [127, -20, 79] } }]\n  fits = [tube]\n  cut_slope = 1\n'
+                         '  fill_slope = 1\n}\n', "grade.ae")
+            summary = ground.accept()["tube"]
+            assert told(summary) == (("near", SQUARE), ("far", SQUARE)), summary
+            cells = ground.build(receipts=True)
+            own = [at for at, (_, to) in cells.items()
+                   if ground.owners.get(at) == "tube" and to != AIR]
+            for side, columns in zip((-1, 1), top_courses(ground, cells, "tube")):
+                face = {x for x, _ in columns}
+                assert len(face) == 1, (rise, sorted(columns))
+                face = face.pop()
+                ahead = [at for at in own if at[1] > -56 and 0 < side * (at[0] - face) <= 6]
+                assert not ahead, (rise, "ahead of the face", sorted(ahead)[:8])
+                if ground_too:
+                    stays = [(x, y, z) for x, y, z in ground.start
+                             if y > -56 and 0 < side * (x - face) <= 6
+                             and min(z for _, z in columns) <= z <= max(z for _, z in columns)
+                             and (x, y, z) not in cells]
+                    assert not stays, (rise, "ground before the face", sorted(stays)[:8])
+    print("nothing of the tunnel stands before a square face")
+
+
+TUNNEL_SLANT_CHECKS = (
+    slanted_mouths, covered_mouths_beside_another, a_slanted_mouth_at_a_joint,
+    a_square_face_where_the_line_bends, nothing_of_the_tunnel_before_a_square_face)
