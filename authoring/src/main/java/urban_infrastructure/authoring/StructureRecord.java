@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
@@ -82,7 +83,7 @@ final class StructureRecord {
   /// The member of a part's element that names what it is bound to.
   private static final Name ON = new Name("on");
 
-  private static final BlockState AIR = new BlockState("minecraft:air", Map.of());
+  static final BlockState AIR = new BlockState("minecraft:air", Map.of());
 
   private static final BlockState WATER = new BlockState("minecraft:water", Map.of("level", "0"));
 
@@ -338,6 +339,45 @@ final class StructureRecord {
     }
   }
 
+  /// The cells that another element of this extension claims, each with the block that it claims as
+  /// the one from before it. Read from the record that [#recordOf] gives, since a solve is not
+  /// given the formation of an element that the design does not name. Water that runs has taken
+  /// cells of an open spillway, so the history reads a world without it. Empty where there is no
+  /// record, and where the history stops at a block that somebody changed.
+  static Map<Position, BlockState> claimsOf(Problem problem, Name element) {
+    var claimed = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);
+    if (!problem.element().has(StructureMembers.SOLVED.name())) {
+      return claimed;
+    }
+    Optional<GroundHistory> read = recordOf(Reread.drained(problem), element);
+    if (read.isEmpty()) {
+      return claimed;
+    }
+    GroundHistory history = read.get();
+    try {
+      // A history claims only once it is finished. Nothing is written to this one, which leaves
+      // every claim in it.
+      history.finish();
+    } catch (Refusal changed) {
+      return claimed;
+    }
+    var formation = Formation.builder();
+    history.addClaimsTo(formation);
+    var payload = new ByteArrayOutputStream();
+    try {
+      formation.writeTo(payload);
+    } catch (IOException impossible) {
+      throw new UncheckedIOException("Unable to read the element's claims", impossible);
+    }
+    for (Formation.Claim claim :
+        Formation.decode(ByteBuffer.wrap(payload.toByteArray())).claims()) {
+      for (long y = claim.fromY(); y <= claim.toY(); y++) {
+        claimed.put(new Position(claim.x(), y, claim.z()), claim.original());
+      }
+    }
+    return claimed;
+  }
+
   /// The claimed cells whose block the history takes for changed as it stands, and would not with
   /// its waterlogging turned over.
   private Map<Position, BlockState> rewatered(GroundHistory read) {
@@ -452,22 +492,23 @@ final class StructureRecord {
 
   /// Has the history shown its first block at each claimed cell that water has taken, or that is
   /// let go. Water takes a cell of fixtures, one that the last solve set a block into water at, and
-  /// one that it gave ground back in where its plan was not applied.
+  /// one that it gave ground back in where its plan was not applied. A cell that a take-out left to
+  /// running water is let go once another element has built there.
   private void showFirst(GroundHistory read, List<SolvedCell> last, Plan plan) {
     Set<Position> gaveBack = gaveBack(last);
     Set<Position> intoWater = setIntoWater(last);
+    Set<Position> released = plan == Plan.APPLIED ? released(last, gaveBack) : Set.of();
     for (Position at : originals.keySet()) {
       Optional<BlockState> there = StructureBlocks.block(problem.world(), at);
       if (there.isEmpty()) {
         continue;
       }
-      boolean back = gaveBack.contains(at);
-      if (back && plan == Plan.APPLIED) {
+      if (released.contains(at)) {
         release(read, at, there.get());
         continue;
       }
 
-      boolean unbuilt = back && plan == Plan.NOT_APPLIED;
+      boolean unbuilt = gaveBack.contains(at) && plan == Plan.NOT_APPLIED;
       boolean taken = fixtures || unbuilt || intoWater.contains(at);
       if (!taken || !there.get().block().equals(WATER.block())) {
         continue;
@@ -501,6 +542,35 @@ final class StructureRecord {
       letGo.put(at, there);
       shown.put(at, asFirst(read, at, first));
     }
+  }
+
+  /// The cells that an applied plan lets go: those where it gave ground back, and those that a
+  /// take-out left to running water and that another element has built into since.
+  private Set<Position> released(List<SolvedCell> last, Set<Position> gaveBack) {
+    var released = new HashSet<>(gaveBack);
+    if (takesOut) {
+      released.addAll(builtOver(last));
+    }
+    return released;
+  }
+
+  /// The cells that water ran in as an element was taken out, so no ground was given back there,
+  /// and that another element has built into since.
+  private Set<Position> builtOver(List<SolvedCell> last) {
+    List<Position> ran =
+        last.stream()
+            .filter(cell -> cell.part() == null && cell.expected() != null)
+            .filter(cell -> flows(requireNonNull(cell.expected())))
+            .map(SolvedCell::at)
+            .filter(at -> now(at).filter(there -> !fluid(there.block())).isPresent())
+            .toList();
+    if (ran.isEmpty()) {
+      return Set.of();
+    }
+    return problem.builders(ran).entrySet().stream()
+        .filter(built -> !built.getValue().element().equals(problem.element().name()))
+        .map(Map.Entry::getKey)
+        .collect(Collectors.toSet());
   }
 
   /// The cells where a solved file gives ground back. A cell that it fills with water is none.
@@ -703,7 +773,7 @@ final class StructureRecord {
   }
 
   /// Whether a block is water that runs from a source, and no source.
-  private static boolean flows(BlockState state) {
+  static boolean flows(BlockState state) {
     return state.block().equals(WATER.block()) && !state.property("level", "0").equals("0");
   }
 

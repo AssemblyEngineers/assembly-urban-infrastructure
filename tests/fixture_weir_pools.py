@@ -11,6 +11,7 @@ import shutil
 
 from fixture_ae import run
 from fixture_capture import AIR
+from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_tunnels import block
 from fixture_wall_gate import solve_by_name
@@ -23,6 +24,9 @@ LAKE = water_body("lake", [(20, 7), (44, 7), (44, 28), (20, 28)], 4, 4)
 POINTS = ((26, 35), (38, 35), (38, 40), (26, 40))
 FITS = ("dam", "spill", "lake", "pool")
 FOOTING = block("cobblestone")
+# Cells of the weir's side walls on the dam's lower face. Over a pool 1 deep the dam has its footing
+# under the bed while the spillway stands, so it sets them only once the spillway is gone.
+WALL_CELLS = ((29, -1, 36), (35, -1, 36), (29, -1, 37), (35, -1, 37))
 # The same pool as a stretch of river that leaves the dam and bends, so the dam reads a width and a
 # radius.
 CHANNEL = (
@@ -407,6 +411,46 @@ def a_spillway_and_its_pool_taken_out_in_any_order(runtime, target):
         assert "Take spill out too" in reason, reason
 
 
+def a_weir_over_a_shallow_pool_is_taken_out(runtime, target):
+    """The dam closes over the walls that the spillway leaves while the pool stays, while it goes in
+    the same plan, and before it goes in a later one. With water running through the spillway the
+    ground that was left to it is built over, and the next solve has to accept that.
+    """
+    capture, box = shaped((4, 4), ground)
+    shallow = earth(pool(-2, 1))
+    stays = (removed(DESIGN, "spill"), shallow)
+    goes = (stays[0].replace("  lower = pool\n", ""), earth("", ("dam", "spill", "lake")))
+    for label, wet, changes in (
+        ("the pool stays", False, (stays,)),
+        ("the pool goes too", False, (goes,)),
+        ("the pool goes later", False, (stays, goes)),
+        ("the pool stays under running water", True, (stays,)),
+    ):
+        with private_site(target) as site:
+            case = Wet(runtime / "ae", site, capture, box)
+            bare_ground = case.now()
+            declare(case, DESIGN, shallow)
+            settle(case)
+            built = case.now()
+            under_the_bed(label, built, -2, 1)
+            walls = [built[at] for at in WALL_CELLS]
+            assert walls == [block("stone_bricks")] * len(WALL_CELLS), (label, walls)
+            if wet:
+                levels = flooded(built, AREA)
+                running = {at: block("water", level=str(n)) for at, n in levels.items() if n}
+                assert running, label
+                case.inputs = with_hand_built(site, case.inputs, running)
+            for design, earthwork in changes:
+                declare(case, design, earthwork)
+                solved, wrote = settle(case)
+                print(f"{label}: solved {solved} and wrote {wrote} cells in one plan")
+                closed = [case.now()[at] for at in WALL_CELLS]
+                assert "dam" in solved and closed == [FOOTING] * len(WALL_CELLS), (label, closed)
+            # Water that was built by hand stays in this capture, so only the dry ground compares.
+            if not wet:
+                take_out_the_rest(label, case, design, bare_ground)
+
+
 POOL_CHECKS = (
     a_spillway_over_a_dug_pool,
     a_dam_that_stands_before_its_pool_is_planned,
@@ -414,4 +458,5 @@ POOL_CHECKS = (
     a_pool_with_no_bearing_under_it_is_dug_first,
     a_change_to_a_planned_pool_under_a_spillway,
     a_spillway_and_its_pool_taken_out_in_any_order,
+    a_weir_over_a_shallow_pool_is_taken_out,
 )

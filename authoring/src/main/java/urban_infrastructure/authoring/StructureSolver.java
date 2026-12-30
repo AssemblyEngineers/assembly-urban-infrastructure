@@ -135,11 +135,11 @@ public final class StructureSolver implements Solver {
     while (true) {
       var met = new Followers.Met();
       Outcome outcome = attempt(followers, met);
-      // A block of an element that follows may be what stopped the solve. It may also stand where
-      // a plan that was not built gives ground back, which a solve that passes it by forgets. That
-      // element gives its blocks up, so the solve is made again without them.
-      boolean stoppedAtOne =
-          outcome instanceof Stopped stopped && followers.find(met.cells(stopped));
+      // A block of an element that follows or leaves may be what stopped the solve. A follower's
+      // may also stand where a plan that was not built gives ground back, which a solve that passes
+      // it by forgets. Such an element gives its blocks up, so the solve is made again without
+      // them.
+      boolean stoppedAtOne = outcome instanceof Stopped stopped && followers.passes(met, stopped);
       if (!stoppedAtOne && !followers.find(met.followerBlocks) && !followers.find(met.owed())) {
         return outcome;
       }
@@ -182,6 +182,7 @@ public final class StructureSolver implements Solver {
       }
       met.problem = problem;
       met.replaces = design.replaces();
+      met.design = design;
       met.ground = design.takesFromFollowers() ? context.ground() : null;
       Outcome outcome = laid(context, record, followers, met);
       met.followerBlocks = design.followerBlocksMet();

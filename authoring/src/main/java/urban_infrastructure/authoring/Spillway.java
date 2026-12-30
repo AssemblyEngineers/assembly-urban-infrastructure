@@ -1,8 +1,10 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
@@ -56,6 +58,19 @@ record Spillway(Name weir, boolean alongX, long first, long last, long from, lon
       of(weir, width(weir, types)).ifPresent(spillways::add);
     }
     return spillways;
+  }
+
+  /// The weirs that name a dam and are taken out, whose walls the dam closes over.
+  static Set<Name> takenOut(Problem problem, Name dam) {
+    var taken = new LinkedHashSet<Name>();
+    for (Element weir : problem.peers(Weir.KIND)) {
+      if (weir.has(Weir.DAM.name())
+          && weir.element(Weir.DAM.name()).equals(dam)
+          && TakeOut.removed(weir)) {
+        taken.add(weir.name());
+      }
+    }
+    return taken;
   }
 
   private static long width(Element weir, List<Element> types) {

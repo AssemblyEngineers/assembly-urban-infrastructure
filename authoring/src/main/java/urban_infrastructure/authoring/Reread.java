@@ -26,7 +26,18 @@ import org.assemblyengine.extension.api.space.Position;
 /// A problem whose captured world shows these blocks at these cells, and is the same in all else.
 /// Earthworks' history reads the world only through its problem, so this is what tells it to take a
 /// block for the one it recorded.
-record Reread(Problem problem, Map<Position, BlockState> shown) implements Problem {
+record Reread(Problem problem, Map<Position, BlockState> shown, boolean drained)
+    implements Problem {
+  Reread(Problem problem, Map<Position, BlockState> shown) {
+    this(problem, shown, false);
+  }
+
+  /// The problem with no water running in its world, to read a history whose cells water has run
+  /// into since.
+  static Reread drained(Problem problem) {
+    return new Reread(problem, Map.of(), true);
+  }
+
   /// The world as it was captured, for a message that names what stands in a cell which the solve
   /// reads as something else.
   static SnapshotWorld captured(Problem problem) {
@@ -35,7 +46,8 @@ record Reread(Problem problem, Map<Position, BlockState> shown) implements Probl
 
   @Override
   public SnapshotWorld world() {
-    return new Shown(problem.world(), shown);
+    SnapshotWorld now = drained ? new Drained(problem.world()) : problem.world();
+    return new Shown(now, shown);
   }
 
   @Override
@@ -141,6 +153,30 @@ record Reread(Problem problem, Map<Position, BlockState> shown) implements Probl
   @Override
   public Optional<ByteBuffer> storeFile(StoreName name) {
     return problem.storeFile(name);
+  }
+
+  /// A world with air wherever the captured one has water that flows.
+  record Drained(SnapshotWorld now) implements SnapshotWorld {
+    @Override
+    public String block(int x, int y, int z) {
+      return blockState(x, y, z).block();
+    }
+
+    @Override
+    public BlockState blockState(int x, int y, int z) {
+      BlockState there = now.blockState(x, y, z);
+      return StructureRecord.flows(there) ? StructureRecord.AIR : there;
+    }
+
+    @Override
+    public boolean hasBlockEntity(int x, int y, int z) {
+      return now.hasBlockEntity(x, y, z);
+    }
+
+    @Override
+    public String biome(int x, int y, int z) {
+      return now.biome(x, y, z);
+    }
   }
 
   /// A world with the supplied blocks in place of the captured ones.

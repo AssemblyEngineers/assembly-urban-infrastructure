@@ -9,6 +9,7 @@ import java.util.Set;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedInputs;
@@ -50,6 +51,13 @@ final class WallStructure extends StructureDesign {
   /// @throws earthworks.authoring.Refusal when the design cannot be built from
   static WallStructure read(Problem problem, SnapshotWorld before) {
     return new WallStructure(WallDesign.read(problem, before));
+  }
+
+  /// A spillway that is taken out leaves its walls where the dam closes over it. Over a shallow
+  /// pool the dam has never set some of those cells, so no record of its own gives them to it.
+  @Override
+  Set<Name> leaving() {
+    return Spillway.takenOut(design.problem(), design.problem().element().name());
   }
 
   @Override

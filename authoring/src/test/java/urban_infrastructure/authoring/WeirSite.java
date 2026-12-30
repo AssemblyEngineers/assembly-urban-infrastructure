@@ -358,9 +358,7 @@ final class WeirSite {
               case "bounds" -> bounds;
               case "stranded" -> stranded;
               case "builders" -> builtBy((List<?>) arguments[0]);
-              case "storeFile" ->
-                  Optional.ofNullable(subject.stores.get(((StoreName) arguments[0]).filename()))
-                      .map(ByteBuffer::duplicate);
+              case "storeFile" -> storeFile(subject, (StoreName) arguments[0]);
               case "defaultBlockState" -> throw new UnsupportedOperationException(name);
               case "protections" -> protections;
               case "setting" -> none;
@@ -368,6 +366,13 @@ final class WeirSite {
               case "lower" -> relaid.apply(lowered(arguments[0]));
               default -> throw new AssertionError(name);
             });
+  }
+
+  /// A store of the element that asks, or of the weir where the store's name says so, which a dam
+  /// reads to take back the weir's cells.
+  private Optional<ByteBuffer> storeFile(Subject asking, StoreName store) {
+    Subject owner = store.owner().filter(SPILL::equals).isPresent() ? weirSubject : asking;
+    return Optional.ofNullable(owner.stores.get(store.filename())).map(ByteBuffer::duplicate);
   }
 
   /// The channel that an element names, as the Engine gives what the design writes of it.

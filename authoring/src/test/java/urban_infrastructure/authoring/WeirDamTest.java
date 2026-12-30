@@ -285,9 +285,52 @@ final class WeirDamTest {
     }
   }
 
-  /// Both structures are built, and the receipts name their blocks.
+  /// Both structures are built, and the receipts name their blocks. Over a pool 1 deep the dam has
+  /// its footing under the bed while the spillway stands, so the weir's side walls stand in cells
+  /// that the dam has never set and that the closed dam fills.
+  @Test
+  void aDamClosesOverTheWallsThatAWeirLeavesOverAShallowPool() {
+    var site = built(overShallowPool());
+    site.dig();
+    var walls = List.of(at(5, 55, -2), at(5, 55, 2));
+    for (Position wall : walls) {
+      assertEquals("minecraft:stone_bricks", site.now(wall).block());
+    }
+    site.weir.put("remove", 1);
+
+    Solved weir = site.accept(site.solved());
+    Solved closed = site.acceptDam(site.solvedDam());
+    site.build(weir);
+    site.buildDam(closed);
+
+    for (Position wall : walls) {
+      assertEquals("test:footing", site.now(wall).block());
+    }
+    dam(site).forEach((at, state) -> assertEquals(site.now(at), state, at.toString()));
+  }
+
+  @Test
+  void aDamThatClosesOverAWeirLeavesTheBlockOfAnElementThatStays() {
+    var site = built(overShallowPool());
+    site.dig();
+    site.builders.put(at(5, 55, 2), new Builder(new Name("shed"), false));
+    site.weir.put("remove", 1);
+
+    String reason = site.stoppedDam().stops().getFirst().reason();
+
+    assertTrue(reason.endsWith("Cells [5, 55, 2]."), reason);
+  }
+
+  private static WeirSite overShallowPool() {
+    return WeirSite.dammed().lake("tail_water", 1, 20, 9, 54, 1, false);
+  }
+
   private static WeirSite dammedAndBuilt() {
-    var site = WeirSite.dammed();
+    return built(WeirSite.dammed());
+  }
+
+  /// The site with its weir and its dam solved and in the world.
+  private static WeirSite built(WeirSite site) {
     Solved weir = site.accept(site.solved());
     site.buildDam(site.acceptDam(site.solvedDam()));
     site.build(weir);

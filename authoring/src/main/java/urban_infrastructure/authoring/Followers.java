@@ -13,8 +13,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -28,9 +30,13 @@ import urban_infrastructure.SolvedCell;
 /// history takes. It reads the cell as bare where that solve built nothing, and where the Engine
 /// does not know the block.
 ///
+/// The blocks of an element that leaves give way too, once one of them has stopped the solve of a
+/// structure that [takes them back][StructureDesign#leaving].
+///
 /// The Engine says who built a block and what stood there first, and an answer makes the solved
 /// file stale once it no longer holds. So the questions are asked only of cells that have stopped a
-/// solve, and of those where a plan that was not built gives ground back.
+/// solve, of those where a plan that was not built gives ground back, and of those of an element
+/// whose blocks are taken back.
 final class Followers {
   private final Problem problem;
 
@@ -54,6 +60,9 @@ final class Followers {
 
     /// Null until the solve has read its design, and where it takes nothing from followers.
     @Nullable NaturalGround ground;
+
+    /// Null until the solve has read its design.
+    @Nullable StructureDesign design;
 
     final List<Position> used = new ArrayList<>();
 
@@ -118,6 +127,66 @@ final class Followers {
               .toList());
     }
     return shown.size() > before;
+  }
+
+  /// Whether the blocks of another element may have stopped a solve which can now be made without
+  /// them: those of a follower, or of an element that leaves.
+  boolean passes(Met met, Stopped stopped) {
+    List<Position> cells = met.cells(stopped);
+    if (cells.isEmpty()) {
+      return false;
+    }
+    // A solve that stops before it reads a design, as one that takes its element out can, has no
+    // blocks to take back.
+    return find(cells) || met.design != null && takeBack(cells, met.design.leaving());
+  }
+
+  /// Takes back the cells of the elements that leave and have built one of these, each read as that
+  /// element claims it was before. All of its cells at once, because the structure may claim a cell
+  /// beside those that stopped it, and two formations that claim a cell must give it the same block
+  /// from before. True where a cell was not shown before.
+  private boolean takeBack(List<Position> stopped, Set<Name> leaving) {
+    if (leaving.isEmpty()) {
+      return false;
+    }
+    Set<Name> met =
+        problem.builders(stopped).values().stream()
+            .map(Builder::element)
+            .filter(leaving::contains)
+            .collect(Collectors.toSet());
+    if (met.isEmpty()) {
+      return false;
+    }
+    StructureRecord record = StructureRecord.open(problem);
+    int before = shown.size();
+    for (Name element : leaving) {
+      if (!met.contains(element)) {
+        continue;
+      }
+      Map<Position, BlockState> first = StructureRecord.claimsOf(problem, element);
+      List<Position> open =
+          first.keySet().stream()
+              .filter(at -> !shown.containsKey(at) && record.claimedAt(at) == null)
+              .toList();
+      if (!open.isEmpty()) {
+        Map<Position, Builder> built = problem.builders(open);
+        open.stream()
+            .filter(at -> left(at, built.get(at), element))
+            .forEach(at -> shown.put(at, requireNonNull(first.get(at))));
+      }
+    }
+    return shown.size() > before;
+  }
+
+  /// Whether the block at a cell is what a leaving element left there: one that it built, or
+  /// nothing, where the cell was cleared for it. Anything else is somebody's and stays.
+  private boolean left(Position at, @Nullable Builder built, Name element) {
+    if (built != null) {
+      return built.element().equals(element);
+    }
+    return StructureBlocks.block(problem.world(), at)
+        .filter(there -> StructureChanges.air(there) || there.block().equals("minecraft:water"))
+        .isPresent();
   }
 
   /// Shows what the structure gives way to in place of what is there. A cell that the structure

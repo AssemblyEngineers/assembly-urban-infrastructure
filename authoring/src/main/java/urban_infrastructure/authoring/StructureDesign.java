@@ -14,6 +14,7 @@ import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
@@ -373,6 +374,12 @@ public abstract class StructureDesign {
   /// made again with them shown so, the same before and after their element is built.
   Map<Position, BlockState> givesWayTo() {
     return Map.of();
+  }
+
+  /// The elements that the design takes out from among the structure's own blocks. Where one of
+  /// theirs stops the solve, the structure takes their blocks back, see [Followers#passes].
+  Set<Name> leaving() {
+    return Set.of();
   }
 
   /// Blocks of elements that follow the structure which its layout looked at, though no stop tells
