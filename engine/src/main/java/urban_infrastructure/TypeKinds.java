@@ -116,21 +116,29 @@ final class TypeKinds {
                     .group(SHAPE),
                 0,
                 384),
-            role(
-                "underside",
-                facts(
-                        "Underside",
-                        "The role that covers the deck from below. Left out, the deck is not covered.")
-                    .group(SHAPE)),
-            integer(
-                "underside_deep",
-                facts("Underside depth", "How many blocks deep the underside is.")
-                    .unit(BLOCKS)
-                    .defaultValue(1)
-                    .group(SHAPE),
-                1,
-                16)),
+            underside(),
+            undersideDeep()),
         List.of(new Group(SHAPE, "Shape"), new Group(ENDS, "Ends")));
+  }
+
+  private static Declaration underside() {
+    return role(
+        "underside",
+        facts(
+                "Underside",
+                "The role that covers the deck from below. Left out, the deck is not covered.")
+            .group(SHAPE));
+  }
+
+  private static Declaration undersideDeep() {
+    return integer(
+        "underside_deep",
+        facts("Underside depth", "How many blocks deep the underside is.")
+            .unit(BLOCKS)
+            .defaultValue(1)
+            .group(SHAPE),
+        1,
+        16);
   }
 
   static ElementKind wall() {
