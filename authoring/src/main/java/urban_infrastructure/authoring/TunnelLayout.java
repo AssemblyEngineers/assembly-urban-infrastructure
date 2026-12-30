@@ -805,7 +805,9 @@ final class TunnelLayout {
     return built.stream().filter(portal -> portal.sign() == sign).findFirst().flatMap(Built::front);
   }
 
-  /// The clear space with what the fronts add to it, ahead of the stations of the line.
+  /// The clear space with what the fronts add to it, ahead of the stations of the line, and without
+  /// their jambs. The Engine's filling between offsets gives the clear space columns beside an
+  /// opening, where a front would be left with a hole and lining standing ahead of it.
   ///
   /// @param clear the blocks of the clear space of the stations
   List<Position> withTheFronts(List<Position> clear) {
@@ -816,6 +818,9 @@ final class TunnelLayout {
     for (Built portal : built) {
       portal.front().ifPresent(front -> mouthOf(front, portal.station(), all, false));
     }
+    var jambs = new HashSet<Position>();
+    built.forEach(portal -> portal.front().ifPresent(front -> jambs.addAll(front.jambs())));
+    all.removeIf(at -> jambs.contains(new Position(at.x(), 0, at.z())));
     return List.copyOf(all);
   }
 

@@ -160,6 +160,17 @@ record TunnelFront(
     return depth(shape, square, column) < shift;
   }
 
+  /// The columns of the front itself beside its opening, without those that only join two rows.
+  Set<Position> jambs() {
+    var jambs = new LinkedHashSet<Position>();
+    face.forEach((column, over) -> {
+      if (!over && depth(shape, square, column) == shift) {
+        jambs.add(column);
+      }
+    });
+    return jambs;
+  }
+
   /// Whether a column of a road that runs on past the mouth is a side of the tunnel all the same:
   /// it is behind the front and beside the clear width, and the road's station nearest to it is
   /// still on the line that leaves the mouth. A road that turns there keeps its way.

@@ -188,6 +188,37 @@ final class TunnelSlantedPortalTest {
     assertHeld(site, line);
   }
 
+  /// The Engine's filling between offsets gives the clear space a column beside the opening on some
+  /// slants, where the face would have a hole with lining a block ahead of it.
+  @Test
+  void theFaceStandsInFrontOfAllOfTheLining() {
+    for (Line line : List.of(new Line(0, -20, 96, 8), new Line(96, 8, 0, -20))) {
+      BridgeSite site = site("std_bored", line, false);
+      site.bridge.put("clear_width", 7L);
+      site.ground = (x, _) -> 64 + Math.clamp((x + 16) / 2, 0, 24);
+
+      Solution solution = TunnelPortalSolveTest.solved(site);
+      site.build(TunnelPortalSolveTest.accept(site, solution));
+
+      assertTrue(solution.summary().contains(SQUARE), solution.summary());
+      assertEquals(List.of(), aheadOfTheFace(site), line.toString());
+    }
+  }
+
+  /// The lining nearer to the low ground, toward negative x, than any of the portal.
+  private static List<Position> aheadOfTheFace(BridgeSite site) {
+    long face =
+        site.changes().entrySet().stream()
+            .filter(change -> change.getValue().equals("test:portal"))
+            .mapToLong(change -> change.getKey().x())
+            .min()
+            .orElseThrow();
+    return site.changes().entrySet().stream()
+        .filter(change -> change.getValue().equals("test:lining") && change.getKey().x() < face)
+        .map(Map.Entry::getKey)
+        .toList();
+  }
+
   /// What a carried road has to itself past a mouth is reserved over its deck, which on a slant
   /// reaches behind the face, where a side of the tunnel belongs.
   @Test
