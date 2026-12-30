@@ -192,6 +192,12 @@ def a_spillway_over_a_dug_pool(runtime, target):
                 else:
                     case, _ = pool_first(runtime, site, capture, box, level)
                 built.append(case.now())
+                if build is pool_first and level == 0:
+                    # A dug pool lowered under its standing spillway still stops.
+                    declare(case, DESIGN, earth(pool(-2)))
+                    reason = reasons(case)
+                    print(f"the dug pool lowered under the standing spillway: {reason}")
+                    assert "spill" in reason and "water_as_stated" in reason, reason
             label = f"level {level}, {build.__name__.replace('_', ' ')}"
             under_the_bed(label, built[-1], level)
             held(label, built[-1], level)
