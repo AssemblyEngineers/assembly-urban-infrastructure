@@ -38,6 +38,7 @@ final class TypeRecords {
   private static final long MAX_ACROSS = 64;
   private static final long MAX_UP = 384;
   private static final long MAX_SPACING = 4096;
+  private static final long MAX_REACH = 16;
 
   private TypeRecords() {}
 
@@ -127,6 +128,46 @@ final class TypeRecords {
             .choice("crown", "Crown", "The highest clear cell.")
             .defaultValue("floor");
     return guides(choice("base", base, "floor", "crown"), List.of(), group);
+  }
+
+  /// The steps of the tops of supports. A record cannot hold records, so they are a member of the
+  /// type, and each names its support.
+  static Declaration heads(Name group) {
+    var fields = new ArrayList<Declaration>();
+    fields.add(
+        required(
+            refersToGuide("support", facts("Support", "The support whose top it is part of."))));
+    fields.add(required(role("part", facts("Part", "The role the step is built of."))));
+    fields.add(
+        integer("deep", facts("Depth", "How deep it is.").unit(BLOCKS).defaultValue(1), 1, 64));
+    fields.add(
+        integer(
+            "out",
+            facts("Reach", "How far it reaches past the column on all sides.")
+                .unit(BLOCKS)
+                .defaultValue(1),
+            0,
+            MAX_REACH));
+    fields.add(reach("along", "Along", "The reach along the line alone."));
+    fields.add(
+        reach(
+            "outward",
+            "Outward",
+            "The reach across the line, on the side that the way across counts for the leg."));
+    fields.add(reach("inward", "Inward", "The reach across the line, on the other side."));
+    fields.add(role("edge", facts("Edge", "The role of the blocks at its rim, such as stairs.")));
+    fields.add(role("corner", facts("Corner", "The role of the blocks where two rims meet.")));
+    return records(
+        "heads",
+        "Head",
+        facts("Heads", "Steps that shape the tops of supports, each support's from the top down.")
+            .group(group),
+        fields);
+  }
+
+  private static Declaration reach(String name, String label, String description) {
+    return integer(
+        name, facts(label, description + " Left out, it is out.").unit(BLOCKS), 0, MAX_REACH);
   }
 
   /// The points that guides go through. A record cannot hold records, so they are a member of the

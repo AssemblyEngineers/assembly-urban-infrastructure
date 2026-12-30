@@ -30,6 +30,14 @@ final class TypeReader {
 
   private static final int ALL_POINTS = 64 * POINTS;
 
+  /// The most heads of one support, and of the `heads` of a type.
+  private static final int HEADS = 64;
+
+  private static final int ALL_HEADS = 64 * HEADS;
+
+  /// The farthest a step of a head reaches past its column.
+  private static final long REACH = 16;
+
   private TypeReader() {}
 
   static TypeSpec read(Problem problem, Name name, StructureType.Kind kind) {
@@ -157,14 +165,54 @@ final class TypeReader {
 
   private static List<TypeSpec.Support> supports(TypeFields type, StructureType.Kind kind) {
     var supports = new ArrayList<TypeSpec.Support>();
+    boolean bridge = kind == StructureType.Kind.BRIDGE;
     int count = type.count("supports");
+    Map<Name, List<TypeSpec.Head>> heads = bridge ? heads(type, count) : Map.of();
     for (int i = 0; i < count; i++) {
-      supports.add(support(type.record("supports", i), kind == StructureType.Kind.BRIDGE));
+      TypeFields fields = type.record("supports", i);
+      List<TypeSpec.Head> own =
+          fields.name("name").map(name -> heads.getOrDefault(name, List.of())).orElse(List.of());
+      supports.add(support(fields, bridge, own));
     }
     return supports;
   }
 
-  private static TypeSpec.Support support(TypeFields fields, boolean bridge) {
+  /// The heads of each support that has any, in the order they are written.
+  private static Map<Name, List<TypeSpec.Head>> heads(TypeFields type, int supports) {
+    Set<Name> names = new HashSet<>();
+    for (int i = 0; i < supports; i++) {
+      type.record("supports", i).name("name").ifPresent(names::add);
+    }
+
+    var heads = new HashMap<Name, List<TypeSpec.Head>>();
+    int count = type.count("heads", ALL_HEADS);
+    for (int i = 0; i < count; i++) {
+      TypeFields fields = type.record("heads", i);
+      Name support = fields.required("support");
+      if (!names.contains(support)) {
+        throw fields.stop("support", "support is " + support.text() + ", which is not a support");
+      }
+      List<TypeSpec.Head> own = heads.computeIfAbsent(support, _ -> new ArrayList<>());
+      if (own.size() == HEADS) {
+        throw fields.stop("support", "support " + support.text() + " has more than 64 heads");
+      }
+      long out = fields.integer("out", 1, 0, REACH);
+      own.add(
+          new TypeSpec.Head(
+              i,
+              fields.required("part"),
+              fields.name("edge"),
+              fields.name("corner"),
+              fields.integer("deep", 1, 1, 64),
+              fields.integer("along", out, 0, REACH),
+              fields.integer("outward", out, 0, REACH),
+              fields.integer("inward", out, 0, REACH)));
+    }
+    return heads;
+  }
+
+  private static TypeSpec.Support support(
+      TypeFields fields, boolean bridge, List<TypeSpec.Head> heads) {
     long every = fields.integer("every", 0, 1, SPACING);
     @Nullable Ratio at = fields.number("at", 0, 1);
     requirePlaces(fields, every, at);
@@ -225,7 +273,8 @@ final class TypeReader {
         fields.integer("footing_out", 1, 1, 16),
         fields.integer("footing_deep", 1, 1, 64),
         bearing,
-        down);
+        down,
+        heads);
   }
 
   /// Refuses what says where a support stands and does not go together.

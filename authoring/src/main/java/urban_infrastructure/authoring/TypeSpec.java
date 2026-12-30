@@ -115,7 +115,24 @@ record TypeSpec(
       long footingOut,
       long footingDeep,
       Supports.Bearing bearing,
-      long down) {}
+      long down,
+      List<Head> heads) {}
+
+  /// A record of `heads`: one step of the top of a support.
+  ///
+  /// @param row where the record stands in `heads`
+  /// @param along how far it reaches past the column along the line
+  /// @param outward how far it reaches across the line, on the side that `across` counts for a leg
+  /// @param inward how far it reaches across the line, on the other side
+  record Head(
+      int row,
+      Name part,
+      Optional<Name> edge,
+      Optional<Name> corner,
+      long deep,
+      long along,
+      long outward,
+      long inward) {}
 
   /// What a guide's heights count from: the first word of its kind's `base`, or the second, which
   /// is `soffit`, `foot` or `crown`.

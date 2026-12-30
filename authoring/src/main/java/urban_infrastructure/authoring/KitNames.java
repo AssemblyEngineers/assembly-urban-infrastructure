@@ -106,7 +106,14 @@ final class KitNames {
       role(support.part(), "supports", i, "part");
       support.footing().ifPresent(name -> role(name, "supports", row, "footing"));
       support.cap().ifPresent(name -> role(name, "supports", row, "cap"));
+      support.heads().forEach(this::head);
     }
+  }
+
+  private void head(TypeSpec.Head head) {
+    role(head.part(), "heads", head.row(), "part");
+    head.edge().ifPresent(name -> role(name, "heads", head.row(), "edge"));
+    head.corner().ifPresent(name -> role(name, "heads", head.row(), "corner"));
   }
 
   private void braces() {

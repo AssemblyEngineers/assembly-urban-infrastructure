@@ -313,6 +313,21 @@ public final class Supports {
     }
   }
 
+  /// One step of the top of a leg. It takes the place of the column at its heights, and reaches
+  /// past the column by whole blocks around the leg's rectangle.
+  ///
+  /// @param deep how many blocks deep it is
+  /// @param along how far it reaches past the column along the line
+  /// @param left how far it reaches past the column to the left of the line
+  /// @param right the same to the right
+  public record Step(long deep, long along, long left, long right) {
+    /// Checks the sizes.
+    public Step {
+      require(deep >= 1, "a step is at least 1 deep");
+      require(along >= 0 && left >= 0 && right >= 0, "a step's reach is 0 or more");
+    }
+  }
+
   /// One support of the type. Its place in the question's list is its row.
   ///
   /// @param legs the offsets of each leg, the left one first, as the type writes them
@@ -330,6 +345,8 @@ public final class Supports {
   /// @param holds for each leg, in the order of `legs`, the offset at which it holds up a guide,
   ///   empty for legs that hold up none. A leg whose rectangle would miss the guide follows the
   ///   line
+  /// @param heads for each leg, in the order of `legs`, the steps of its top from the top down, or
+  ///   nothing for legs that end as their columns do
   public record Row(
       List<Across> legs,
       long footingOut,
@@ -341,7 +358,36 @@ public final class Supports {
       Bearing bearing,
       long down,
       Optional<IntFunction<Row>> standing,
-      List<Long> holds) {
+      List<Long> holds,
+      List<List<Step>> heads) {
+    /// A support whose legs end as their columns do.
+    public Row(
+        List<Across> legs,
+        long footingOut,
+        long footingDeep,
+        int thick,
+        Spacing spacing,
+        IntToLongFunction top,
+        Optional<Cap> cap,
+        Bearing bearing,
+        long down,
+        Optional<IntFunction<Row>> standing,
+        List<Long> holds) {
+      this(
+          legs,
+          footingOut,
+          footingDeep,
+          thick,
+          spacing,
+          top,
+          cap,
+          bearing,
+          down,
+          standing,
+          holds,
+          List.of());
+    }
+
     /// A support that holds up no guide.
     public Row(
         List<Across> legs,
@@ -400,6 +446,33 @@ public final class Supports {
       holds = List.copyOf(holds);
       require(
           holds.isEmpty() || holds.size() == legs.size(), "each leg holds up a guide or none does");
+      heads = heads.stream().map(List::copyOf).toList();
+      require(heads.isEmpty() || heads.size() == legs.size(), "each leg has its steps or none has");
+    }
+
+    /// How far the footing or a step of a head reaches past a leg.
+    long spread() {
+      return heads.stream()
+          .flatMap(List::stream)
+          .mapToLong(step -> Math.max(step.along(), Math.max(step.left(), step.right())))
+          .reduce(footingOut, Math::max);
+    }
+
+    /// This support with the steps of the top of each leg.
+    public Row headed(List<List<Step>> steps) {
+      return new Row(
+          legs,
+          footingOut,
+          footingDeep,
+          thick,
+          spacing,
+          top,
+          cap,
+          bearing,
+          down,
+          standing,
+          holds,
+          steps);
     }
 
     /// This support with the offset at which each leg holds up a guide.
@@ -415,7 +488,8 @@ public final class Supports {
           bearing,
           down,
           standing,
-          offsets);
+          offsets,
+          heads);
     }
 
     /// The row of a support whose first station is `from` stations from the structure's first.

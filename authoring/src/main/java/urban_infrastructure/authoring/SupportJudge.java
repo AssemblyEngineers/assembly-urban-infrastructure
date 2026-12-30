@@ -172,8 +172,9 @@ final class SupportJudge {
   private Verdict judge(Supports.Row row, int from, List<LegShapes.Shape> legs) {
     var trial = new Trial(row, from);
     var footings = new ArrayList<OptionalLong>();
-    for (LegShapes.Shape leg : legs) {
-      footings.add(leg(trial, leg));
+    for (int i = 0; i < legs.size(); i++) {
+      List<Supports.Step> steps = row.heads().isEmpty() ? List.of() : row.heads().get(i);
+      footings.add(leg(trial, legs.get(i), steps));
     }
     row.cap().ifPresent(cap -> cap(trial, cap.columns(), legs));
     boolean standing = footings.stream().anyMatch(OptionalLong::isPresent);
@@ -255,7 +256,7 @@ final class SupportJudge {
   /// has no bearing. The ground takes a leg when it reaches the leg's top under all of its own
   /// columns. Where it does so only here and there, as under the ring of a footing, the leg is
   /// built down to the rest of its bearing, and level at the highest of that.
-  private OptionalLong leg(Trial trial, LegShapes.Shape leg) {
+  private OptionalLong leg(Trial trial, LegShapes.Shape leg, List<Supports.Step> steps) {
     Supports.Row row = trial.row;
     var stretches = new ArrayList<Stretch>();
     for (LegShapes.Piece piece : leg.pieces()) {
@@ -273,8 +274,17 @@ final class SupportJudge {
     long footingTop =
         highest == Long.MIN_VALUE ? trial.top : Math.min(highest + row.footingDeep(), trial.top);
 
+    long foot = trial.top;
     for (Stretch stretch : stretches) {
       fill(trial, stretch, stretch.stem() ? trial.top : footingTop, bears);
+      if (bears && stretch.stem()) {
+        long bottom = stretch.low().getAsLong() + 1;
+        boolean footed = row.footingDeep() > 0 && highest != Long.MIN_VALUE;
+        foot = Math.min(foot, footed ? Math.max(bottom, highest + row.footingDeep() + 1) : bottom);
+      }
+    }
+    if (bears) {
+      head(trial, leg, steps, foot);
     }
     return bears ? OptionalLong.of(highest + 1) : OptionalLong.empty();
   }
@@ -297,6 +307,52 @@ final class SupportJudge {
         trial.heads.add(column(block));
       }
     }
+  }
+
+  /// What bars the blocks that the steps of a leg's head take beside its column. They are over
+  /// roads and water as a cap is, and a cap rests on none of them.
+  private void head(Trial trial, LegShapes.Shape leg, List<Supports.Step> steps, long foot) {
+    long high = trial.headTop();
+    for (Supports.Step step : steps) {
+      long low = high - step.deep() + 1;
+      for (LegShapes.Ringed ringed : shapes.ring(leg, placed(trial.row, trial.from), step)) {
+        LegShapes.Piece piece = ringed.piece();
+        long bottom = Math.max(low, overGround(trial, piece.columns(), foot));
+        long[] kept = shapes.kept(piece, bottom, high, this::lowest, 0);
+        if (kept[0] <= kept[1]) {
+          piece
+              .columns()
+              .forEach(at -> {
+                trial.footprint.add(column(at));
+                claim(trial, at, kept[0], kept[1], true);
+              });
+        }
+      }
+      high = low - 1;
+    }
+  }
+
+  /// The lowest height that a block of a step has in some columns: over the ground there, and not
+  /// under the foot of its leg.
+  private long overGround(Trial trial, List<Position> blocks, long foot) {
+    long ground = Long.MAX_VALUE;
+    boolean hangs = trial.row.bearing() == Supports.Bearing.NONE;
+    for (Position block : blocks) {
+      OptionalLong found =
+          hangs
+              ? firm.above(block.x(), block.z(), trial.read, foot - 1).bearing()
+              : trial.columns().below(block.x(), block.z(), trial.read).bearing();
+      if (found.isEmpty()) {
+        return foot;
+      }
+      ground = Math.min(ground, found.getAsLong());
+    }
+    return Math.max(foot, ground + 1);
+  }
+
+  /// The lowest block of the structure in a column, or `Long.MAX_VALUE`.
+  private long lowest(Position column) {
+    return question.lowest().getOrDefault(column, Long.MAX_VALUE);
   }
 
   private void cap(Trial trial, Supports.Across across, List<LegShapes.Shape> legs) {
@@ -358,7 +414,7 @@ final class SupportJudge {
     if (!cap) {
       endsOverWater(trial, block, bottom, top, read);
     }
-    underneath(trial, block, bottom, cap);
+    underneath(trial, block, bottom, top, cap);
 
     List<Named> there = named.getOrDefault(column(block), List.of());
     for (long y : read.built()) {
@@ -388,7 +444,7 @@ final class SupportJudge {
   /// past the deck passes over what stands in the open there, as a rib does: what is built below it
   /// is in its way only where the cap takes the ground that covers it. What the cap itself takes is
   /// barred when it claims the column.
-  private void underneath(Trial trial, Position block, long bottom, boolean cap) {
+  private void underneath(Trial trial, Position block, long bottom, long top, boolean cap) {
     Position column = column(block);
     List<Named> there = named.getOrDefault(column, List.of());
     if (cap && there.stream().anyMatch(one -> underground.namesColumn(one.below()))) {
@@ -397,7 +453,7 @@ final class SupportJudge {
 
     Long deck = question.lowest().get(column);
     boolean past = cap && deck == null;
-    if (past && !takesGround(column, bottom, trial.capTop)) {
+    if (past && !takesGround(column, bottom, top)) {
       return;
     }
 
@@ -644,6 +700,11 @@ final class SupportJudge {
 
     int to() {
       return from + row.thick() - 1;
+    }
+
+    /// The height of the highest block of a head.
+    long headTop() {
+      return row.cap().isPresent() ? Math.min(top, capTop - capDeep) : top;
     }
 
     /// The columns as this support sees them.

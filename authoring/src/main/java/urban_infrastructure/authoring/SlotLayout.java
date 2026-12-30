@@ -173,7 +173,9 @@ final class SlotLayout {
         .filter(leg -> leg.turn() != null)
         .anyMatch(leg -> {
           TypeSpec.Support support = frame.spec.supports().get(leg.place().entry());
-          long out = support.footing().isPresent() ? support.footingOut() : 0;
+          long footing = support.footing().isPresent() ? support.footingOut() : 0;
+          long out =
+              support.heads().stream().mapToLong(TypeSpec.Head::along).reduce(footing, Math::max);
           return at >= leg.place().from() - out && at <= leg.place().to() + out;
         });
   }

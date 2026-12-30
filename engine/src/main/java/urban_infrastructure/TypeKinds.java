@@ -50,6 +50,7 @@ final class TypeKinds {
         "bridge_type",
         List.of(
             TypeRecords.bridgeSupports(SHAPE),
+            TypeRecords.heads(SHAPE),
             TypeRecords.bridgeGuides(SHAPE),
             TypeRecords.points(SHAPE),
             TypeRecords.bridgeSections(SHAPE),

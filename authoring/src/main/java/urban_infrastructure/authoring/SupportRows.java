@@ -152,7 +152,7 @@ final class SupportRows {
     for (Supports.Row row : rows()) {
       for (int from = 0; from <= frame.length + 1 - row.thick(); from++) {
         for (Supports.Across leg : row.at(from).legs()) {
-          reach = Math.max(reach, Math.max(-leg.from(), leg.to()) + row.footingOut());
+          reach = Math.max(reach, Math.max(-leg.from(), leg.to()) + row.spread());
         }
       }
       if (row.cap().isPresent()) {
@@ -222,7 +222,7 @@ final class SupportRows {
     var blocks = new ArrayList<Position>();
     for (Supports.Row row : rows()) {
       for (int from = 0; from <= frame.length + 1 - row.thick(); from++) {
-        var place = new LegShapes.Placed(from, row.thick(), row.footingOut());
+        var place = new LegShapes.Placed(from, row.thick(), row.spread());
         for (Supports.Across leg : row.at(from).legs()) {
           try {
             blocks.addAll(frame.shapes().rectangleBlocks(leg, place));
@@ -540,7 +540,8 @@ final class SupportRows {
                 cap,
                 support.bearing(),
                 support.down())
-            .holding(SupportLayout.holds(frame, support, _ -> 0));
+            .holding(SupportLayout.holds(frame, support, _ -> 0))
+            .headed(SupportLayout.heads(support));
     if (support.to().isEmpty()
         || frame.spec.guides().stream().allMatch(guide -> guide.points().isEmpty())) {
       return same;
@@ -556,7 +557,8 @@ final class SupportRows {
         same.bearing(),
         same.down(),
         Optional.of(from -> standing(row, same, from, moves)),
-        same.holds());
+        same.holds(),
+        same.heads());
   }
 
   /// The row of the support of record `row` with its first station `from` stations from the start,
@@ -579,7 +581,8 @@ final class SupportRows {
             same.cap(),
             same.bearing(),
             same.down())
-        .holding(SupportLayout.holds(frame, support, under));
+        .holding(SupportLayout.holds(frame, support, under))
+        .headed(same.heads());
   }
 
   private static Supports.Spacing spacing(TypeSpec.Support support) {

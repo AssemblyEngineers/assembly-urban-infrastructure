@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.LongSupplier;
+import java.util.function.ToLongFunction;
+import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
 
@@ -96,6 +98,21 @@ final class LegShapes {
   /// @param thick how many stations it covers
   /// @param out how far a footing reaches past a leg all round, 0 with none
   record Placed(int from, int thick, long out) {}
+
+  /// What a block of a step beside a column is built as, by how many of the step's rims it is on.
+  enum Look {
+    PART,
+    EDGE,
+    CORNER
+  }
+
+  /// One block of a step beside the column of a leg, or the walk's stretch of one.
+  ///
+  /// @param piece where it is
+  /// @param turns how many quarter turns bring the block that the kit writes, for the side toward
+  ///   the end of a line running east, to the side that it is on. For a corner, the side whose
+  ///   right-hand corner it is
+  record Ringed(Piece piece, Look look, int turns) {}
 
   private final Supports.Walked walk;
   private final int first;
@@ -268,6 +285,73 @@ final class LegShapes {
     }
     long reaches = top.getAsLong();
     return added.stream().anyMatch(column -> reaches > requireNonNull(road().get(column)));
+  }
+
+  /// The blocks that one step of a head takes beside the column of a leg: the leg's rectangle grown
+  /// by the reach of the step and cut at the ends of the structure. A rim is what lies farthest on
+  /// a side that the step reaches past.
+  List<Ringed> ring(Shape leg, Placed place, Supports.Step step) {
+    var ring = new ArrayList<Ringed>();
+    long from = leg.offsets().from() - step.left();
+    long to = leg.offsets().to() + step.right();
+    long back = place.from() - step.along();
+    long on = place.from() + place.thick() - 1 + step.along();
+    for (long across = from; across <= to; across++) {
+      int aside = step.left() > 0 && across == from ? -1 : 0;
+      if (step.right() > 0 && across == to) {
+        aside = 1;
+      }
+      for (int k = (int) Math.max(0, back); k <= Math.min(length, on); k++) {
+        if (stem(leg.offsets(), place, across, k)) {
+          continue;
+        }
+        int ahead = step.along() > 0 && k == back ? -1 : 0;
+        if (step.along() > 0 && k == on) {
+          ahead = 1;
+        }
+        ring.add(ringed(leg, place, new Piece(across, k, List.of(), false), aside, ahead));
+      }
+    }
+    return ring;
+  }
+
+  /// A block of a step, turned by the way its leg faces.
+  private Ringed ringed(Shape leg, Placed place, Piece at, int aside, int ahead) {
+    Turn turn = leg.turn();
+    List<Position> columns =
+        turn == null
+            ? walk.stretch(at.across(), first + at.station())
+            : List.of(turn.column(at.across(), at.station()));
+    int facing = turn == null ? at.station() : turn.middle();
+    // The looks are in the order of the number of rims.
+    Look look = Look.values()[Math.abs(aside) + Math.abs(ahead)];
+    // The end is 0, the right 1, the start 2 and the left 3, as quarter turns clockwise.
+    int side = aside == 0 ? 1 - ahead : 2 - aside;
+    if (look == Look.CORNER) {
+      side = ahead > 0 ? (aside > 0 ? 0 : 3) : (aside > 0 ? 1 : 2);
+    }
+    int turns = (side + Kit.turns(walk.facing(first + facing))) % 4;
+    return new Ringed(new Piece(at.across(), at.station(), columns, false), look, turns);
+  }
+
+  /// The heights of a block of a step that the deck leaves. In a column of the deck it stays under
+  /// the deck. Beside the deck's outermost columns it stays above the road, so that a step under
+  /// the deck is cut off there.
+  ///
+  /// @param lowest the lowest block of the deck in a column of it, or `Long.MAX_VALUE`
+  /// @param base the world height that the other heights count from
+  /// @return the lowest and highest height, the lowest above the highest where nothing is left
+  long[] kept(Piece piece, long bottom, long top, ToLongFunction<Position> lowest, long base) {
+    Set<Position> columns = road().keySet();
+    if (piece.columns().stream().allMatch(at -> columns.contains(column(at)))) {
+      long under = top;
+      for (Position at : piece.columns()) {
+        under = Math.min(under, lowest.applyAsLong(column(at)) - 1);
+      }
+      return new long[] {bottom, under};
+    }
+    long surface = deck.surface().applyAsLong(first + piece.station()) - base;
+    return new long[] {Math.max(bottom, surface + 1), top};
   }
 
   /// Whether a rectangle has the block of the middle station on the offset of the guide it holds

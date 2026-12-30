@@ -13,7 +13,9 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.IntToLongFunction;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
 import urban_infrastructure.SolvedSupport;
@@ -444,6 +446,8 @@ final class SupportLayout {
     var inRock = new ArrayList<Position>();
     var columns = new ArrayList<Position>();
     long lowest = top;
+    long legFoot = top;
+    long start = headStart(place, support, top);
     for (LegShapes.Piece piece : shape.pieces()) {
       long bottom = lowest(bearing(support, piece.columns(), floor)) + 1;
       lowest = Math.min(lowest, bottom);
@@ -463,11 +467,14 @@ final class SupportLayout {
       }
       if (piece.stem()) {
         long foot = footing == null ? bottom : Math.max(bottom, highest + deep + 1);
-        set(shape, piece, foot, top, column, place.entry());
+        legFoot = Math.min(legFoot, foot);
+        column(support, shape, piece, foot, start, column, place.entry());
+        set(shape, piece, Math.max(start + 1, foot), top, column, place.entry());
         take(stems, piece.columns(), foot, top);
       }
     }
     blocks.addAll(stems);
+    head(place, support, sign, shape, legFoot, start, blocks);
     if (atEnd(support)) {
       frame.share(blocks);
     }
@@ -481,6 +488,108 @@ final class SupportLayout {
             : OptionalLong.empty();
     tell(place, sign, blocks, stems, inRock, foot, rectangle);
     stand(place, support, sign, shape.offsets(), lowest, top);
+  }
+
+  /// The height of the highest block of a head: the top of the leg, or what is left of it under the
+  /// cap.
+  private long headStart(Placement place, TypeSpec.Support support, long top) {
+    if (support.cap().isEmpty()) {
+      return top;
+    }
+    long soffit = under.applyAsLong(places.middleOf(place));
+    return Math.min(top, soffit - support.capDeep() - 1);
+  }
+
+  /// Sets one column of a leg: the steps of its head from the top down, and the leg's own part
+  /// under them.
+  private void column(
+      TypeSpec.Support support,
+      LegShapes.Shape shape,
+      LegShapes.Piece piece,
+      long foot,
+      long top,
+      Part column,
+      int entry) {
+    long high = top;
+    for (TypeSpec.Head head : support.heads()) {
+      long low = high - head.deep() + 1;
+      Part part = headPart(head, LegShapes.Look.PART, 0, entry);
+      set(shape, piece, Math.max(low, foot), high, part, entry);
+      high = low - 1;
+    }
+    set(shape, piece, foot, high, column, entry);
+  }
+
+  /// Sets what the steps of a leg's head take beside its column, from `top` down. None of it goes
+  /// into the ground or under the foot of the leg.
+  private void head(
+      Placement place,
+      TypeSpec.Support support,
+      int sign,
+      LegShapes.Shape shape,
+      long foot,
+      long top,
+      Set<Position> blocks) {
+    List<Supports.Step> steps = steps(support, sign);
+    long high = top;
+    for (int i = 0; i < steps.size(); i++) {
+      TypeSpec.Head head = support.heads().get(i);
+      long low = high - head.deep() + 1;
+      for (LegShapes.Ringed ringed :
+          frame.shapes().ring(shape, placed(place, support), steps.get(i))) {
+        LegShapes.Piece piece = ringed.piece();
+        long[] ground = bearing(support, piece.columns(), foot - 1);
+        long bottom = Math.max(low, ground.length == 0 ? foot : Math.max(foot, lowest(ground) + 1));
+        long[] kept = frame.shapes().kept(piece, bottom, high, this::deckFloor, frame.base);
+        Part part = headPart(head, ringed.look(), ringed.turns(), place.entry());
+        set(shape, piece, kept[0], kept[1], part, place.entry());
+        take(blocks, piece.columns(), kept[0], kept[1]);
+      }
+      high = low - 1;
+    }
+  }
+
+  /// What a block of a step is built as: its `edge` or `corner` turned to the side it is on, and
+  /// its `part`, as the kit writes it, where it is on neither or the name is left out.
+  private Part headPart(TypeSpec.Head head, LegShapes.Look look, int turns, int entry) {
+    int rank = PartClasses.SUPPORT - entry;
+    Optional<Name> rim =
+        switch (look) {
+          case PART -> Optional.empty();
+          case EDGE -> head.edge();
+          case CORNER -> head.corner();
+        };
+    if (rim.isEmpty()) {
+      return frame.structural(head.part(), rank, "heads", head.row(), "part");
+    }
+    String field = look == LegShapes.Look.EDGE ? "edge" : "corner";
+    BlockState state = frame.role(rim.get(), "heads", head.row(), field);
+    return frame.part(PartClasses.Kind.STRUCTURE, rank, Turns.of(state, turns));
+  }
+
+  /// The steps of the leg of one side.
+  private static List<Supports.Step> steps(TypeSpec.Support support, int sign) {
+    return support.heads().stream()
+        .map(head ->
+            new Supports.Step(
+                head.deep(),
+                head.along(),
+                sign < 0 ? head.outward() : head.inward(),
+                sign < 0 ? head.inward() : head.outward()))
+        .toList();
+  }
+
+  /// The steps of every leg of a support, or nothing for one without a head.
+  static List<List<Supports.Step>> heads(TypeSpec.Support support) {
+    if (support.heads().isEmpty()) {
+      return List.of();
+    }
+    return Frame.signs(support.side()).stream().map(sign -> steps(support, sign)).toList();
+  }
+
+  /// The lowest block of the deck in a column of it.
+  private long deckFloor(Position column) {
+    return frame.deckFloors.getOrDefault(column, Long.MAX_VALUE);
   }
 
   /// The highest height that a footing may take beside its column. In a column of the deck that is

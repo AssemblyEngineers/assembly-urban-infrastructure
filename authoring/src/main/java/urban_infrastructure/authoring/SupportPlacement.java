@@ -931,7 +931,7 @@ final class SupportPlacement {
         String.valueOf(row.footingDeep()),
         String.valueOf(row.thick()),
         cap,
-        row.holds().toString());
+        row.holds().toString() + (row.heads().isEmpty() ? "" : row.heads()));
   }
 
   /// The most stations between two neighbors among the abutments and the supports. What lies past
