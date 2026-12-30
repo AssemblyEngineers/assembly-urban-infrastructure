@@ -24,8 +24,8 @@ import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import urban_infrastructure.Solved;
 
 /// Bridges whose type has an `underside`, over the Engine's own lowering, each held against the
@@ -304,10 +304,10 @@ final class UndersideTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"clear_over_road", "clear_over_water"})
-  void countsTheUndersideInTheClearHeightOverWhatPassesBelow(String setting) {
+  @CsvSource({"clear_over_road,false", "clear_over_water,false", "clear_over_water,true"})
+  void countsTheUndersideInTheClearHeightOverWhatPassesBelow(String setting, boolean carried) {
     var line = List.of(at(0, 64, 0), at(40, 64, 0));
-    var deck = new Deck("straight", line, List.of(), 5, false);
+    var deck = new Deck("straight", line, List.of(), 5, carried);
     BridgeSite plain = site(deck, UNDER_DECK);
     BridgeSite lined = site(deck, underside(UNDER_DECK, 3));
     for (BridgeSite site : List.of(plain, lined)) {
@@ -343,6 +343,20 @@ final class UndersideTest {
         }
       }
     }
+  }
+
+  /// The underside of a carried deck is part of what has to be held, and holds none of it.
+  @Test
+  void stopsWhereNothingHoldsACarriedDeckAndItsUnderside() {
+    var line = List.of(at(0, 64, 0), at(40, 64, 0));
+    var deck = new Deck("straight", line, List.of(), 5, true);
+    BridgeSite site =
+        site(deck, "bridge_type lined { max_span = 96 abutments = none underside = belly }");
+    site.ground = (_, _) -> 40;
+
+    String said = site.stopped().summary();
+
+    assertTrue(said.contains("would hang free"), said);
   }
 
   @ParameterizedTest
