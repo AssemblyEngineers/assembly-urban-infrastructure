@@ -669,8 +669,8 @@ final class StructureCrossings {
     return Optional.empty();
   }
 
-  /// Read the sweep and individual blocks in the caller's roles. Markings have no part in
-  /// placement. The decoder still needs the caller's overlay role to read them.
+  /// Read the sweep and individual blocks in the caller's roles. A marking stays a block like any
+  /// other, since a structure's own solve passes it only on the road's surface.
   private static Written projected(Problem problem, HostSlots file, List<Role> available)
       throws LoweringRefusal {
     var forms = new ArrayList<Form>();
@@ -679,9 +679,6 @@ final class StructureCrossings {
     for (var cell : file.cells()) {
       var part = cell.part();
       if (part == null) {
-        continue;
-      }
-      if (part.role().spatialClass() == SpatialClass.OVERLAY) {
         continue;
       }
       if (part.role().spatialClass() == SpatialClass.EARTH) {
@@ -704,13 +701,6 @@ final class StructureCrossings {
         throw new LoweringRefusal("Cannot lower the neighbor in the caller's roles.");
       }
       for (var entry : lowered.cells().entrySet()) {
-        if (entry
-            .getValue()
-            .part()
-            .filter(part -> part.role().spatialClass() == SpatialClass.OVERLAY)
-            .isPresent()) {
-          continue;
-        }
         if (cells.put(entry.getKey(), entry.getValue()) != null) {
           throw new LoweringRefusal("The neighbor's ground overlaps its sweep.");
         }

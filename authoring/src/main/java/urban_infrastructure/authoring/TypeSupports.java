@@ -155,7 +155,9 @@ public final class TypeSupports {
   /// @param shown states known at cells of this element, including air for a clear. Solid blocks
   ///   count as taken even when omitted from the set. A taken cell cannot be shown as air. A taken
   ///   cell with no known state bars a place and gives no bearing
-  /// @param ground the cells in shown that the element gives back as ground, of class EARTH
+  /// @param ground the cells in shown that the element gives back as ground, of class EARTH. Each
+  ///   needs a block other than air in shown. None may be taken, nor be among the cells of a
+  ///   `BESIDE` entry
   public record Supply(Set<Position> taken, Map<Position, BlockState> shown, Set<Position> ground) {
     /// Give the footprint and states with no returned ground.
     public Supply(Set<Position> taken, Map<Position, BlockState> shown) {
@@ -236,7 +238,8 @@ public final class TypeSupports {
   /// @param supplies by name of an entry in below, the cells and states the caller knows from its
   ///   design. The caller must read the design through the problem even on refusal
   /// @throws IllegalArgumentException when the request omits its keep boxes, supplies an element
-  ///   outside below, or gives a cell as both taken and air
+  ///   outside below, gives a cell as both taken and air, or gives back ground without a block or
+  ///   at a cell it takes
   /// @throws earthworks.authoring.Refusal when a clear height is out of range
   public Settled settle(
       Problem problem,

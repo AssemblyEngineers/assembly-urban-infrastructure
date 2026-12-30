@@ -1094,7 +1094,8 @@ showing writes over the captured world and clears as air. Give a roadway's surfa
 extending the road's clear height to them. Give a tunnel as `BUILT`. If the trial cannot
 read the file or the caller lacks a role for a needed class, it refuses. For a crossing or
 neighbor with markings, pass the caller's overlay role as the fifth argument of `TypeRoles`.
-The trial reads the markings with that role and leaves their blocks out of the placement.
+The trial reads the markings with that role. As in the bridge's own solve, a marking on the
+road's surface is passed over, and one anywhere else is a block that a support keeps clear of.
 
 For a crossing or neighbor that the calling element does not name directly, the caller can
 give what it knows from the design. A peer's solved file is out of reach, even after the peer

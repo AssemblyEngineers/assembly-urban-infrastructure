@@ -3,9 +3,12 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -299,7 +302,8 @@ final class BridgeTrialParityTest {
         overlay.isPresent()
             ? new TypeRoles(body, deck, edge, fixture, overlay.get())
             : new TypeRoles(body, deck, edge, fixture);
-    var allowed = Set.of(roles.body(), roles.surface(), roles.edge(), roles.fixture());
+    var allowed = new HashSet<>(List.of(body, deck, edge, fixture));
+    overlay.ifPresent(allowed::add);
     site.relaid =
         lowering -> {
           if (lowering instanceof Lowered lowered) {
@@ -318,15 +322,19 @@ final class BridgeTrialParityTest {
                 roles,
                 TypeDeck.carried(host.width(), 1))
             .keeping(new KeepOut(ROAD, List.of(), List.of()));
-    return TypeSupports.of(type, request)
-        .settle(
-            problem,
-            problem.world(),
-            host.claimed(),
-            List.of(below),
-            false,
-            below.kind() == Supports.Below.Kind.BESIDE ? Set.of(LANE) : Set.of(),
-            Optional.empty());
+    var settled =
+        TypeSupports.of(type, request)
+            .settle(
+                problem,
+                problem.world(),
+                host.claimed(),
+                List.of(below),
+                false,
+                below.kind() == Supports.Below.Kind.BESIDE ? Set.of(LANE) : Set.of(),
+                Optional.empty());
+    // The bridge's own solve lowers with its own roles again.
+    site.relaid = lowering -> lowering;
+    return settled;
   }
 
   @Test
@@ -365,18 +373,52 @@ final class BridgeTrialParityTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"ROADWAY", "BESIDE"})
-  void readsMarkingsWithTheLanesOverlayRoleAndLeavesThemOutOfPlacement(String kind) {
+  void aLaneTrialKeepsClearOfMarkingsOffTheRoadAsTheBridgeDoes(String kind) {
     var site = beside();
-    var stripe = new Position(8, 50, 8);
+    if (kind.equals("ROADWAY")) {
+      site.lane.put("line", List.of(new Position(8, 49, -30), new Position(8, 49, 30)));
+      site.lane.put("width", 3L);
+      site.bridge.put("crosses", List.of("lane"));
+    } else {
+      site.bridge.put("beside", List.of("lane"));
+    }
+    var overlay = Optional.of(laneRole("marking", SpatialClass.OVERLAY));
+    save(site, List.of());
+    var unmarked = laneTrial(site, site.design().crossed().getFirst(), overlay);
+
+    var stripes = new ArrayList<SolvedCell>();
+    for (long x = 12; x <= 28; x++) {
+      for (long z = -3; z <= 3; z++) {
+        stripes.add(new SolvedCell(new Position(x, 58, z), null, SolvedExample.STRIPE));
+      }
+    }
+    save(site, stripes);
+    var own = TypeSupports.place(site.design()).outcome().answer();
+    var trial = laneTrial(site, site.design().crossed().getFirst(), overlay);
+
+    assertNotEquals(unmarked.answer(), trial.answer());
+    assertEquals(own, trial.answer());
+    assertTrue(
+        trial.question().below().stream()
+            .filter(below -> below.kind() != Supports.Below.Kind.ROADWAY)
+            .anyMatch(below -> below.cells().contains(stripes.getFirst().at())));
+  }
+
+  @Test
+  void aLaneTrialPassesOverAMarkingOnTheRoadAsTheBridgeDoes() {
+    var site = beside();
+    site.lane.put("line", List.of(new Position(8, 49, -30), new Position(8, 49, 30)));
+    site.lane.put("width", 3L);
+    site.bridge.put("crosses", List.of("lane"));
+    var stripe = site.design().crossed().getFirst().cells().getFirst();
+    var overlay = Optional.of(laneRole("marking", SpatialClass.OVERLAY));
     save(site, List.of(new SolvedCell(stripe, null, SolvedExample.STRIPE)));
-    var crossing = new Supports.Below(LANE, Supports.Below.Kind.valueOf(kind), List.of());
-    var overlay = laneRole("marking", SpatialClass.OVERLAY);
 
-    var trial = laneTrial(site, crossing, Optional.of(overlay));
+    var own = TypeSupports.place(site.design()).outcome().answer();
+    var trial = laneTrial(site, site.design().crossed().getFirst(), overlay);
 
-    assertInstanceOf(Supports.Answer.Placed.class, trial.answer());
-    assertEquals(List.of(crossing), trial.question().below());
-    assertEquals("minecraft:air", trial.question().world().block(stripe).orElseThrow().block());
+    assertEquals(own, trial.answer());
+    assertEquals(site.design().crossed(), trial.question().below());
   }
 
   @Test
