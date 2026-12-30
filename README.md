@@ -1512,13 +1512,15 @@ A road can set blocks off its roadway, such as a wall along its edge, and it sav
 solved file. When that file is in this extension's [format](docs/formats.md), a bridge that names
 the road reads them from it and keeps its supports, their caps and their footings clear of them as
 if they stood already, so it places each support where it would once the road is built. It goes by
-what the road places a block as and not by the block itself: a wall of stone or of logs is kept clear
-like any other, and only what the road places as ground is ground. A support can stand under such a
-block where it could stand under the roadway. A support doesn't stand on what a crossed element
-built, also where the block is one that is natural ground elsewhere. Changing the road's file solves
-the bridge again. A road that is taken out of the design has to leave `crosses` as well, and the
-next solve then places the supports without it. Of an element whose file can't be read this way, the
-bridge knows the roadway, and whatever stands in the world.
+what the road places a block as and not by the block itself: a wall of stone or of logs is kept
+clear like any other, and only what the road places as ground is ground. A support can stand under
+such a block where it could stand under the roadway. A support doesn't stand on what a crossed
+element built, also where the block is one that is natural ground elsewhere. Rock bears where it is
+three blocks deep, so one or two blocks of it on top of a crossed wall hold up nothing, and the
+solve then names the road. Changing the road's file solves the bridge again. A road that is taken
+out of the design has to leave `crosses` as well, and the next solve then places the supports
+without it. Of an element whose file can't be read this way, the bridge knows the roadway, and
+whatever stands in the world.
 
 A host whose width is more than its lanes, such as a street with sidewalks or a median, saves the
 lanes, so that [lamps and signs](#parts-that-face-the-road) know which columns to keep clear and
