@@ -134,7 +134,9 @@ final class StructureCrossings {
     if (missing.isPresent()) {
       return new TrialCrossings(below, Map.of(), Set.of(), Optional.empty(), missing);
     }
-    var roles = List.of(caller.body(), caller.surface(), caller.edge(), caller.fixture());
+    var roles =
+        new ArrayList<>(List.of(caller.body(), caller.surface(), caller.edge(), caller.fixture()));
+    caller.overlay().ifPresent(roles::add);
     var crossed = new TreeMap<Position, BlockState>();
     var walls = new TreeSet<Position>(SupportJudge.FIRST);
     var ordered = new ArrayList<Supports.Below>();
@@ -205,6 +207,21 @@ final class StructureCrossings {
       if (supply == null) continue;
       var taken = new TreeSet<>(supply.taken());
       taken.addAll(entry.cells());
+      for (var at : supply.ground()) {
+        var state = supply.shown().get(at);
+        if (state == null || SupportBlocks.AIR.contains(state.block())) {
+          throw new IllegalArgumentException(
+              name.text()
+                  + " gives back ground at "
+                  + StructureBlocks.told(at)
+                  + " without a block.");
+        }
+        if (supply.taken().contains(at)
+            || entry.kind() == Supports.Below.Kind.BESIDE && taken.contains(at)) {
+          throw new IllegalArgumentException(
+              name.text() + " takes " + StructureBlocks.told(at) + " but gives it back as ground.");
+        }
+      }
       for (var at : taken) {
         var state = supply.shown().get(at);
         if (state != null && SupportBlocks.AIR.contains(state.block())) {
@@ -240,17 +257,40 @@ final class StructureCrossings {
     return Optional.of(suppliedBlocks(crossing, supply));
   }
 
-  /// A crossed structure bars whole columns. Road and water surfaces have their own clearance
-  /// rules, so only their extra cells become blocks.
+  /// A solid shown by the design is a block even without a separate claim. A road's own clearance
+  /// covers its surface. A leg allowed in water still has to clear a solid there.
   private static Blocks suppliedBlocks(Supports.Below crossing, TypeSupports.Supply supply) {
     var built = new TreeSet<Position>(SupportJudge.FIRST);
     built.addAll(supply.taken());
+    supply
+        .shown()
+        .forEach((at, state) -> {
+          boolean structure = crossing.kind() == Supports.Below.Kind.BUILT;
+          if (structure
+              ? !SupportBlocks.AIR.contains(state.block())
+              : solid(state) && !supply.ground().contains(at)) {
+            built.add(at);
+          }
+        });
     if (crossing.kind() == Supports.Below.Kind.BUILT) {
       built.addAll(crossing.cells());
-    } else {
+    } else if (crossing.kind() == Supports.Below.Kind.ROADWAY) {
       built.removeAll(crossing.cells());
+    } else {
+      crossing
+          .cells()
+          .forEach(at -> {
+            var state = supply.shown().get(at);
+            if (state != null && SupportBlocks.WATER.contains(state.block())) built.remove(at);
+          });
     }
     return new Blocks(supply.shown(), List.copyOf(built));
+  }
+
+  /// A waterlogged block still occupies its cell.
+  private static boolean solid(BlockState state) {
+    return !SupportBlocks.AIR.contains(state.block())
+        && !SupportBlocks.WATER.contains(state.block());
   }
 
   /// A missing file cannot stand for an empty footprint. The order of the saved cells is the one
@@ -297,7 +337,8 @@ final class StructureCrossings {
     supply
         .shown()
         .forEach((at, state) -> {
-          if (taken.contains(at)) {
+          if (taken.contains(at) || solid(state) && !supply.ground().contains(at)) {
+            taken.add(at);
             shown.put(at, holdsWater(state) ? water() : air);
             if (WallSealBlocks.full(state)) walls.add(at);
           } else {
@@ -628,7 +669,8 @@ final class StructureCrossings {
     return Optional.empty();
   }
 
-  /// Only the sweep and the individual blocks in the caller's roles go through its lowerer.
+  /// Read the sweep and individual blocks in the caller's roles. Markings have no part in
+  /// placement. The decoder still needs the caller's overlay role to read them.
   private static Written projected(Problem problem, HostSlots file, List<Role> available)
       throws LoweringRefusal {
     var forms = new ArrayList<Form>();
@@ -637,6 +679,9 @@ final class StructureCrossings {
     for (var cell : file.cells()) {
       var part = cell.part();
       if (part == null) {
+        continue;
+      }
+      if (part.role().spatialClass() == SpatialClass.OVERLAY) {
         continue;
       }
       if (part.role().spatialClass() == SpatialClass.EARTH) {
@@ -659,6 +704,13 @@ final class StructureCrossings {
         throw new LoweringRefusal("Cannot lower the neighbor in the caller's roles.");
       }
       for (var entry : lowered.cells().entrySet()) {
+        if (entry
+            .getValue()
+            .part()
+            .filter(part -> part.role().spatialClass() == SpatialClass.OVERLAY)
+            .isPresent()) {
+          continue;
+        }
         if (cells.put(entry.getKey(), entry.getValue()) != null) {
           throw new LoweringRefusal("The neighbor's ground overlaps its sweep.");
         }

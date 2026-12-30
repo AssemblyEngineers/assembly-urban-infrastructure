@@ -109,6 +109,22 @@ final class BridgeTrialParityTest {
                 Optional.empty());
     assertEquals(trial.question().below(), withHost.question().below());
     assertEquals(trial.answer(), withHost.answer());
+
+    var suppliedHost =
+        TypeSupports.of(design.type(), design.request().along(stretch))
+            .settle(
+                design.problem(),
+                design.problem().world(),
+                Set.of(),
+                design.crossed(),
+                false,
+                Set.of(),
+                Optional.empty(),
+                Map.of(ROAD, new TypeSupports.Supply(Set.of(), Map.of())));
+
+    assertEquals(List.of(ROAD), suppliedHost.designOnly());
+    assertEquals(trial.question().below(), suppliedHost.question().below());
+    assertEquals(trial.answer(), suppliedHost.answer());
   }
 
   @Test
@@ -264,17 +280,25 @@ final class BridgeTrialParityTest {
 
   /// Ask from the lane's solve with its own roles, as the separate lane component does.
   private static TypeSupports.Settled laneTrial(BridgeSite site, Supports.Below below) {
+    return laneTrial(site, below, Optional.empty());
+  }
+
+  /// A lane can also give its own role for markings in a solved file.
+  private static TypeSupports.Settled laneTrial(
+      BridgeSite site, Supports.Below below, Optional<Role> overlay) {
     site.road.put("line", site.bridge.get("path"));
     site.road.put("width", 3L);
     var problem = site.roadProblem();
     var host = Host.read(problem, problem.element());
     var type = StructureType.read(problem, new Name("std_piers"), StructureType.Kind.BRIDGE);
+    var body = laneRole("body", SpatialClass.BODY);
+    var deck = laneRole("deck", SpatialClass.SURFACE);
+    var edge = laneRole("edge", SpatialClass.EDGE);
+    var fixture = laneRole("fixture", SpatialClass.FIXTURE);
     var roles =
-        new TypeRoles(
-            laneRole("body", SpatialClass.BODY),
-            laneRole("deck", SpatialClass.SURFACE),
-            laneRole("edge", SpatialClass.EDGE),
-            laneRole("fixture", SpatialClass.FIXTURE));
+        overlay.isPresent()
+            ? new TypeRoles(body, deck, edge, fixture, overlay.get())
+            : new TypeRoles(body, deck, edge, fixture);
     var allowed = Set.of(roles.body(), roles.surface(), roles.edge(), roles.fixture());
     site.relaid =
         lowering -> {
@@ -327,6 +351,32 @@ final class BridgeTrialParityTest {
     assertEquals(actual, trial.answer());
     assertEquals(List.of(deck), trial.question().below().getFirst().cells());
     assertEquals(SolvedExample.STONE, trial.question().world().block(ground).orElseThrow());
+  }
+
+  @Test
+  void rejectsARoleOfTheWrongClassForOverlay() {
+    var roles = TypeSite.ROLES;
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new TypeRoles(
+                roles.body(), roles.surface(), roles.edge(), roles.fixture(), roles.edge()));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"ROADWAY", "BESIDE"})
+  void readsMarkingsWithTheLanesOverlayRoleAndLeavesThemOutOfPlacement(String kind) {
+    var site = beside();
+    var stripe = new Position(8, 50, 8);
+    save(site, List.of(new SolvedCell(stripe, null, SolvedExample.STRIPE)));
+    var crossing = new Supports.Below(LANE, Supports.Below.Kind.valueOf(kind), List.of());
+    var overlay = laneRole("marking", SpatialClass.OVERLAY);
+
+    var trial = laneTrial(site, crossing, Optional.of(overlay));
+
+    assertInstanceOf(Supports.Answer.Placed.class, trial.answer());
+    assertEquals(List.of(crossing), trial.question().below());
+    assertEquals("minecraft:air", trial.question().world().block(stripe).orElseThrow().block());
   }
 
   @Test

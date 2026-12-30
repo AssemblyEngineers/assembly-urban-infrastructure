@@ -25,7 +25,7 @@ final class BridgeTrialWorld implements SnapshotWorld {
   private final Set<Name> bridges;
   private final Set<Name> known;
   private final Set<Name> designOnly;
-  private final Set<Position> taken = new HashSet<>();
+  private final Set<Position> unrecorded = new HashSet<>();
   private final Map<Position, Boolean> built = new HashMap<>();
   private final Optional<Name> candidate;
   private final Set<Position> read = new TreeSet<>(SupportJudge.FIRST);
@@ -52,8 +52,15 @@ final class BridgeTrialWorld implements SnapshotWorld {
         .below()
         .forEach(one -> {
           known.add(one.name());
-          if (this.designOnly.contains(one.name())) taken.addAll(one.cells());
+          if (this.designOnly.contains(one.name())
+              && one.kind() != Supports.Below.Kind.WATER
+              && one.kind() != Supports.Below.Kind.ROADWAY) {
+            unrecorded.addAll(one.cells());
+          }
         });
+    // A known state is surveyed exactly as a write from a solved file. Only an unknown
+    // block of the design needs to be kept out of the search for bearing.
+    unrecorded.removeAll(shown);
   }
 
   /// The laid deck can reach cells that a survey of the ground never reads.
@@ -100,13 +107,13 @@ final class BridgeTrialWorld implements SnapshotWorld {
   /// If the site cannot show the first block, the candidate's own block cannot bear.
   boolean owned(Position at) {
     inspect(at);
-    return taken.contains(at) || own.containsKey(at) && own.get(at).isEmpty();
+    return unrecorded.contains(at) || own.containsKey(at) && own.get(at).isEmpty();
   }
 
   /// A wall that stood outside the supplied cells is still an ordinary built obstruction, even when
   /// it looks like rock. A shown cell already has its own design state.
   boolean built(Position at) {
-    if (designOnly.isEmpty() || shown.contains(at) || taken.contains(at)) return false;
+    if (designOnly.isEmpty() || shown.contains(at) || unrecorded.contains(at)) return false;
     return built.computeIfAbsent(
         at,
         cell -> {

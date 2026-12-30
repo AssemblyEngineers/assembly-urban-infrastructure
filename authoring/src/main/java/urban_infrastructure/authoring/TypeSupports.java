@@ -152,13 +152,21 @@ public final class TypeSupports {
   /// [Supports.Below]. For a structure or neighbor its entry's cells also count as taken.
   ///
   /// @param taken the cells the design takes, possibly more than the element will build
-  /// @param shown states known at cells of this element, including air for a clear. The rest comes
-  ///   from the capture. A cell taken by the element cannot be shown as air
-  public record Supply(Set<Position> taken, Map<Position, BlockState> shown) {
-    /// Copy both collections in cell order.
+  /// @param shown states known at cells of this element, including air for a clear. Solid blocks
+  ///   count as taken even when omitted from the set. A taken cell cannot be shown as air. A taken
+  ///   cell with no known state bars a place and gives no bearing
+  /// @param ground the cells in shown that the element gives back as ground, of class EARTH
+  public record Supply(Set<Position> taken, Map<Position, BlockState> shown, Set<Position> ground) {
+    /// Give the footprint and states with no returned ground.
+    public Supply(Set<Position> taken, Map<Position, BlockState> shown) {
+      this(taken, shown, Set.of());
+    }
+
+    /// Copy the collections in cell order.
     public Supply {
       taken = Collections.unmodifiableSet(new TreeSet<>(taken));
       shown = Collections.unmodifiableMap(new TreeMap<>(shown));
+      ground = Collections.unmodifiableSet(new TreeSet<>(ground));
     }
   }
 
@@ -257,6 +265,11 @@ public final class TypeSupports {
     var supplied = new TreeMap<Name, Supply>(Comparator.comparing(Name::text));
     supplied.putAll(supplies);
     StructureCrossings.validateSupplies(below, supplied);
+    var designOnly =
+        below.stream().map(Supports.Below::name).filter(supplied::containsKey).distinct().toList();
+    if (designOnly.size() != supplied.size()) {
+      throw new IllegalArgumentException("Supply only elements in below.");
+    }
     var source = request.line().source();
     boolean needsSource =
         needsCarrierSource() && !source.element().equals(problem.element().name());
@@ -271,11 +284,6 @@ public final class TypeSupports {
             .filter(one ->
                 one.kind() != Supports.Below.Kind.ROADWAY || !host.equals(Optional.of(one.name())))
             .toList();
-    var designOnly =
-        named.stream().map(Supports.Below::name).filter(supplied::containsKey).distinct().toList();
-    if (designOnly.size() != supplied.size()) {
-      throw new IllegalArgumentException("Supply only elements in below.");
-    }
     var crossings =
         StructureCrossings.trialCrossings(
             problem,

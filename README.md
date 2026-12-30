@@ -1091,7 +1091,9 @@ Pass `problem.world()` as captured. For each named crossing the trial reads the 
 showing writes over the captured world and clears as air. Give a roadway's surface in a
 `ROADWAY` entry. The trial adds its off-surface blocks, such as an edge wall, without
 extending the road's clear height to them. Give a tunnel as `BUILT`. If the trial cannot
-read the file or the caller lacks a role for a needed class, it refuses.
+read the file or the caller lacks a role for a needed class, it refuses. For a crossing or
+neighbor with markings, pass the caller's overlay role as the fifth argument of `TypeRoles`.
+The trial reads the markings with that role and leaves their blocks out of the placement.
 
 For a crossing or neighbor that the calling element does not name directly, the caller can
 give what it knows from the design. A peer's solved file is out of reach, even after the peer
@@ -1105,9 +1107,13 @@ var result = TypeSupports.of(type, request)
 
 Here `taken` is the set of cells the lower element takes, even if the design only gives a
 generous bound. `shown` gives the states the caller knows there or elsewhere, including air
-for a clear. A cell that the element takes cannot be shown as air. The trial keeps clear of
-the supplied footprint and reads the rest from the capture. A wall that stands outside that
-footprint is still a built obstruction, not ground to stand on. The caller must read the
+for a clear. A solid block in `shown` counts as taken. For cells that the element gives back
+as ground (class `EARTH`), pass their positions as the third argument of `Supply` and their
+states in `shown`. A cell that the element takes cannot be shown as air. A taken cell with
+no known state gives no bearing. A roadway's own clearance
+covers its surface. Even with `in_water`, a solid block at a water surface bars a leg.
+The trial keeps clear of the supplied footprint and reads the rest from the capture. A wall
+that stands outside that footprint is still a built obstruction. The caller must read the
 design it uses. The trial never reads a supplied element by name, even if the target names it.
 
 Every result lists the elements known only by design in `designOnly()`, in the order of
