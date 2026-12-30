@@ -111,7 +111,8 @@ final class StructureCrossings {
       List<Supports.Below> below,
       Map<Position, BlockState> shown,
       Set<Position> walls,
-      Optional<NeighborStop> stop) {}
+      Optional<NeighborStop> stop,
+      Optional<Name> missing) {}
 
   /// Read the named crossings before adding the host's return. A return is part of the proposed
   /// deck's own line, so it must not read an earlier solution of that host as a crossing.
@@ -121,7 +122,18 @@ final class StructureCrossings {
       List<Supports.Below> below,
       Set<Name> given,
       TypeRoles caller,
-      List<Supports.Below> returns) {
+      List<Supports.Below> returns,
+      Map<Name, TypeSupports.Supply> supplies,
+      Optional<Name> source) {
+    var missing =
+        source.or(() ->
+            below.stream()
+                .map(Supports.Below::name)
+                .filter(name -> !supplies.containsKey(name) && !TypeSupports.named(problem, name))
+                .findFirst());
+    if (missing.isPresent()) {
+      return new TrialCrossings(below, Map.of(), Set.of(), Optional.empty(), missing);
+    }
     var roles = List.of(caller.body(), caller.surface(), caller.edge(), caller.fixture());
     var crossed = new TreeMap<Position, BlockState>();
     var walls = new TreeSet<Position>(SupportJudge.FIRST);
@@ -134,11 +146,13 @@ final class StructureCrossings {
         if (crossing.kind() == Supports.Below.Kind.BESIDE) continue;
         if (crossing.kind() == Supports.Below.Kind.WATER) {
           ordered.add(crossing);
+          var supply = supplies.get(reading);
+          if (supply != null) addEdges(crossing, suppliedBlocks(crossing, supply), crossed, edges);
           continue;
         }
         if (crossing.kind() == Supports.Below.Kind.BUILT) {
           var found =
-              blocks(problem, reading, crossing.kind(), roles)
+              trialBlocks(problem, crossing, roles, supplies)
                   .orElseThrow(() -> unreadable(crossing.name(), line));
           crossed.putAll(found.shown());
           ordered.add(new Supports.Below(reading, crossing.kind(), found.built()));
@@ -154,25 +168,22 @@ final class StructureCrossings {
         if (road.kind() != Supports.Below.Kind.ROADWAY) continue;
         reading = road.name();
         var found =
-            blocks(problem, reading, road.kind(), roles)
+            trialBlocks(problem, road, roles, supplies)
                 .orElseThrow(() -> unreadable(road.name(), line));
-        crossed.putAll(found.shown());
-        if (!found.built().isEmpty()) {
-          edges.add(new Supports.Below(reading, Supports.Below.Kind.BLOCKS, found.built()));
-        }
+        addEdges(road, found, crossed, edges);
       }
       ordered.addAll(returns);
       var shown = new TreeMap<Position, BlockState>();
       for (var neighbor : below) {
         if (neighbor.kind() != Supports.Below.Kind.BESIDE) continue;
         reading = neighbor.name();
-        ordered.add(trialNeighbor(problem, line, neighbor, given, roles, shown, walls));
+        ordered.add(trialNeighbor(problem, line, neighbor, given, roles, shown, walls, supplies));
       }
       ordered.addAll(edges);
       // The full solve gives way to neighbors before surveying crossings, even when a neighbor
       // returns ground that a crossing clears. The question still lists crossings first.
       shown.putAll(crossed);
-      return new TrialCrossings(ordered, shown, walls, Optional.empty());
+      return new TrialCrossings(ordered, shown, walls, Optional.empty(), Optional.empty());
     } catch (LoweringRefusal failure) {
       return failed(
           below,
@@ -185,6 +196,63 @@ final class StructureCrossings {
     }
   }
 
+  /// Contradictory facts are a caller error even if another element cannot be read.
+  static void validateSupplies(
+      List<Supports.Below> below, Map<Name, TypeSupports.Supply> supplies) {
+    for (var entry : below) {
+      var name = entry.name();
+      var supply = supplies.get(name);
+      if (supply == null) continue;
+      var taken = new TreeSet<>(supply.taken());
+      taken.addAll(entry.cells());
+      for (var at : taken) {
+        var state = supply.shown().get(at);
+        if (state != null && SupportBlocks.AIR.contains(state.block())) {
+          throw new IllegalArgumentException(
+              name.text() + " takes " + StructureBlocks.told(at) + " but gives it as air.");
+        }
+      }
+    }
+  }
+
+  /// Keep the off-surface cells distinct. A leg allowed in water still cannot pass through a solid
+  /// wall beside or beneath the surface.
+  private static void addEdges(
+      Supports.Below crossing,
+      Blocks found,
+      Map<Position, BlockState> shown,
+      List<Supports.Below> edges) {
+    shown.putAll(found.shown());
+    if (!found.built().isEmpty()) {
+      edges.add(new Supports.Below(crossing.name(), Supports.Below.Kind.BLOCKS, found.built()));
+    }
+  }
+
+  /// A supplied element bypasses the named lookup even when the caller names it.
+  private static Optional<Blocks> trialBlocks(
+      Problem problem,
+      Supports.Below crossing,
+      List<Role> roles,
+      Map<Name, TypeSupports.Supply> supplies)
+      throws LoweringRefusal {
+    var supply = supplies.get(crossing.name());
+    if (supply == null) return blocks(problem, crossing.name(), crossing.kind(), roles);
+    return Optional.of(suppliedBlocks(crossing, supply));
+  }
+
+  /// A crossed structure bars whole columns. Road and water surfaces have their own clearance
+  /// rules, so only their extra cells become blocks.
+  private static Blocks suppliedBlocks(Supports.Below crossing, TypeSupports.Supply supply) {
+    var built = new TreeSet<Position>(SupportJudge.FIRST);
+    built.addAll(supply.taken());
+    if (crossing.kind() == Supports.Below.Kind.BUILT) {
+      built.addAll(crossing.cells());
+    } else {
+      built.removeAll(crossing.cells());
+    }
+    return new Blocks(supply.shown(), List.copyOf(built));
+  }
+
   /// A missing file cannot stand for an empty footprint. The order of the saved cells is the one
   /// the solver checks, even when the caller supplied the same cells in another order.
   private static Supports.Below trialNeighbor(
@@ -194,7 +262,8 @@ final class StructureCrossings {
       Set<Name> given,
       List<Role> roles,
       Map<Position, BlockState> shown,
-      Set<Position> walls)
+      Set<Position> walls,
+      Map<Name, TypeSupports.Supply> supplies)
       throws LoweringRefusal {
     Name name = neighbor.name();
     if (!given.contains(name)) {
@@ -202,6 +271,8 @@ final class StructureCrossings {
           "The caller did not include " + name.text() + " in the names for beside.",
           StructureBlocks.around(line.stations()));
     }
+    var supply = supplies.get(name);
+    if (supply != null) return suppliedNeighbor(neighbor, supply, shown, walls);
     var written = written(problem, name, roles).orElseThrow(() -> unreadable(name, line));
     var actual = beside(name, written, shown, walls);
     if (!new HashSet<>(actual.cells()).equals(new HashSet<>(neighbor.cells()))) {
@@ -210,6 +281,30 @@ final class StructureCrossings {
           StructureBlocks.around(line.stations()));
     }
     return actual;
+  }
+
+  /// A neighbor's known solids can hold a shared wall. Unknown cells still bar a support, but do
+  /// not give it bearing. Show water and returned ground as the full solve does.
+  private static Supports.Below suppliedNeighbor(
+      Supports.Below neighbor,
+      TypeSupports.Supply supply,
+      Map<Position, BlockState> shown,
+      Set<Position> walls) {
+    var taken = new TreeSet<Position>(SupportJudge.FIRST);
+    taken.addAll(neighbor.cells());
+    taken.addAll(supply.taken());
+    var air = new BlockState("minecraft:air", Map.of());
+    supply
+        .shown()
+        .forEach((at, state) -> {
+          if (taken.contains(at)) {
+            shown.put(at, holdsWater(state) ? water() : air);
+            if (WallSealBlocks.full(state)) walls.add(at);
+          } else {
+            shown.put(at, state);
+          }
+        });
+    return new Supports.Below(neighbor.name(), neighbor.kind(), List.copyOf(taken));
   }
 
   private static Refusal unreadable(Name name, StructureLine line) {
@@ -221,7 +316,11 @@ final class StructureCrossings {
   private static TrialCrossings failed(
       List<Supports.Below> below, Name name, String reason, Box box) {
     return new TrialCrossings(
-        below, Map.of(), Set.of(), Optional.of(new NeighborStop(name, reason, box)));
+        below,
+        Map.of(),
+        Set.of(),
+        Optional.of(new NeighborStop(name, reason, box)),
+        Optional.empty());
   }
 
   /// Read the cells the neighbor keeps and what it gives back, in both a trial and a full solve.

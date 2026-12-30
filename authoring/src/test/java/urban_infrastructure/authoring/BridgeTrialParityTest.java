@@ -411,6 +411,283 @@ final class BridgeTrialParityTest {
         "minecraft:air", built.question().world().block(blocks.getLast()).orElseThrow().block());
   }
 
+  /// The caller needs no solved file when it supplies a footprint. A named trial of the same design
+  /// gives a control for the order of the entries and the actual placement.
+  private static TypeSupports.Settled supplied(
+      BridgeDesign design, List<Supports.Below> below, Map<Name, TypeSupports.Supply> supplies) {
+    return TypeSupports.of(design.type(), design.request())
+        .settle(
+            design.problem(),
+            design.problem().world(),
+            Set.of(),
+            below,
+            false,
+            Set.of(LANE),
+            Optional.empty(),
+            supplies);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"ROADWAY", "BUILT", "BESIDE", "WATER"})
+  void namesAnUnavailableCrossingOrNeighborWithoutInventingACell(String kind) {
+    var site = beside();
+    var design = site.design();
+    var entry = new Supports.Below(LANE, Supports.Below.Kind.valueOf(kind), List.of());
+    site.hidden.add(LANE);
+
+    var trial = supplied(design, List.of(entry), Map.of());
+
+    assertEquals(new Supports.Answer.Unknown(LANE, Optional.empty()), trial.answer());
+    assertEquals(List.of(), trial.designOnly());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void matchesAReadCrossingWhenTheDesignSuppliesEveryKnownCell(boolean wall) {
+    var site = beside();
+    crossRoad(site);
+    var edge = new Position(0, 61, 0);
+    saveRoad(site, wall ? List.of(new SolvedCell(edge, null, SolvedExample.RAIL)) : List.of());
+    var design = site.design();
+    var exact = site.trial();
+    var surface = design.crossed().getFirst();
+    var supplied =
+        new TypeSupports.Supply(
+            wall ? Set.of(edge) : Set.of(), wall ? Map.of(edge, SolvedExample.STAIRS) : Map.of());
+    // The supplied case must skip the solved file even when the target can name it.
+    site.roadFiles.clear();
+    var trial = supplied(design, List.of(surface), Map.of(ROAD, supplied));
+
+    assertEquals(List.of(), exact.designOnly());
+    assertEquals(List.of(ROAD), trial.designOnly());
+    assertEquals(exact.answer(), trial.answer());
+    assertEquals(exact.question().below(), trial.question().below());
+    if (wall) assertInstanceOf(Supports.Answer.Refused.class, trial.answer());
+    else assertInstanceOf(Supports.Answer.Placed.class, trial.answer());
+  }
+
+  @Test
+  void acceptsAGenerousFootprintButRefusesContradictoryAirWithItsNameAndCell() {
+    var site = beside();
+    var design = site.design();
+    var edge = new Position(0, 61, 0);
+    var entry = new Supports.Below(LANE, Supports.Below.Kind.ROADWAY, List.of());
+    site.hidden.add(LANE);
+    var generous = new TypeSupports.Supply(Set.of(edge), Map.of());
+
+    var trial = supplied(design, List.of(entry), Map.of(LANE, generous));
+
+    assertEquals(List.of(LANE), trial.designOnly());
+    assertInstanceOf(Supports.Answer.Refused.class, trial.answer());
+    var air = new BlockState("minecraft:air", Map.of());
+    var contradiction = new TypeSupports.Supply(Set.of(edge), Map.of(edge, air));
+    var error =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> supplied(design, List.of(entry), Map.of(LANE, contradiction)));
+    assertTrue(error.getMessage().contains("lane"));
+    assertTrue(error.getMessage().contains("[0, 61, 0]"));
+  }
+
+  @Test
+  void inWaterAllowsAFixedLegThroughTheSurfaceButNotThroughASuppliedWall() {
+    var site = beside();
+    site.bridge.put("type", "fixed");
+    site.types =
+        """
+        bridge_type fixed {
+          abutment = abutment
+          supports = [{ part = pier at = 1/2 within = 0 long = 1 wide = 1 }]
+        }
+        """;
+    var design = site.design();
+    var surface = new Position(20, 54, 0);
+    var wall = new Position(20, 52, 0);
+    var water = new BlockState("minecraft:water", Map.of());
+    var canal = new Supports.Below(LANE, Supports.Below.Kind.WATER, List.of(surface));
+    site.hidden.add(LANE);
+    var supports = TypeSupports.of(design.type(), design.request());
+    var problem = design.problem();
+    var open = new TypeSupports.Supply(Set.of(surface), Map.of(surface, water));
+    var closed =
+        new TypeSupports.Supply(
+            Set.of(surface, wall), Map.of(surface, water, wall, SolvedExample.BRICKS));
+
+    var clear =
+        supports.settle(
+            problem,
+            problem.world(),
+            Set.of(),
+            List.of(canal),
+            true,
+            Set.of(),
+            Optional.empty(),
+            Map.of(LANE, open));
+    var blocked =
+        supports.settle(
+            problem,
+            problem.world(),
+            Set.of(),
+            List.of(canal),
+            true,
+            Set.of(),
+            Optional.empty(),
+            Map.of(LANE, closed));
+
+    assertEquals(List.of(canal), clear.question().below());
+    var placed = assertInstanceOf(Supports.Answer.Placed.class, clear.answer());
+    assertEquals(20, placed.places().getFirst().station());
+    assertFalse(placed.places().getFirst().leftOut());
+    var blocks = new Supports.Below(LANE, Supports.Below.Kind.BLOCKS, List.of(wall));
+    assertEquals(List.of(canal, blocks), blocked.question().below());
+    var refusal = assertInstanceOf(Supports.Answer.Refused.class, blocked.answer());
+    assertEquals("built", refusal.rejections().getFirst().reason());
+    assertEquals(Optional.of(LANE), refusal.rejections().getFirst().crossed());
+    assertEquals(List.of(LANE), blocked.designOnly());
+  }
+
+  @Test
+  void theFullSolveRejectsAWallMissingFromTheUnbuiltDesign() {
+    var site = beside();
+    crossRoad(site);
+    var edge = new Position(0, 61, 0);
+    saveRoad(site, List.of(new SolvedCell(edge, null, SolvedExample.RAIL)));
+    var design = site.design();
+    var surface = design.crossed().getFirst();
+    var supply = new TypeSupports.Supply(Set.of(), Map.of());
+
+    var trial = supplied(design, List.of(surface), Map.of(ROAD, supply));
+
+    assertInstanceOf(Supports.Answer.Placed.class, trial.answer());
+    assertEquals(List.of(ROAD), trial.designOnly());
+    assertEquals(new Box(edge, edge), site.stopped().stops().getFirst().box());
+  }
+
+  @Test
+  void aCarriedStretchCannotLookThroughAnUnnamedStructureToFindTheHost() {
+    var site = carried(List.of(new Position(-20, 64, 0), new Position(60, 64, 0)), 20, 60);
+    var design = site.design();
+    var source = design.request().line().source().element();
+    site.hidden.add(source);
+
+    var trial =
+        TypeSupports.of(design.type(), design.request())
+            .settle(
+                site.roadProblem(),
+                site.roadProblem().world(),
+                Set.of(),
+                List.of(),
+                false,
+                Set.of(),
+                Optional.empty());
+
+    assertEquals(new Supports.Answer.Unknown(source, Optional.empty()), trial.answer());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void checksContradictoryCellsBeforeAnUnnamedCrossingOrCarriedSource(boolean carriedSource) {
+    var site = carried(List.of(new Position(-20, 64, 0), new Position(60, 64, 0)), 20, 60);
+    var design = site.design();
+    var source = design.request().line().source().element();
+    var unknown = new Name("other");
+    site.hidden.add(carriedSource ? source : unknown);
+    var missing = new Supports.Below(unknown, Supports.Below.Kind.BESIDE, List.of());
+    var crossing = new Supports.Below(LANE, Supports.Below.Kind.ROADWAY, List.of());
+    var at = new Position(0, 61, 0);
+    var contradiction =
+        new TypeSupports.Supply(Set.of(at), Map.of(at, new BlockState("minecraft:air", Map.of())));
+    var problem = carriedSource ? site.roadProblem() : design.problem();
+    var supports = TypeSupports.of(design.type(), design.request());
+
+    var error =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                supports.settle(
+                    problem,
+                    problem.world(),
+                    Set.of(),
+                    List.of(missing, crossing),
+                    false,
+                    Set.of(unknown),
+                    Optional.empty(),
+                    Map.of(LANE, contradiction)));
+
+    assertTrue(error.getMessage().contains("lane"));
+    assertTrue(error.getMessage().contains("[0, 61, 0]"));
+  }
+
+  @Test
+  void aStandingWallOutsideTheDesignCannotBearEvenWhenItLooksLikeNaturalStone() {
+    var site = beside();
+    crossRoad(site);
+    saveRoad(site, List.of());
+    var design = site.design();
+    var surface = design.crossed().getFirst();
+    var wall = new Position(0, 61, 0);
+    for (int height = 59; height <= 61; height++) {
+      var at = new Position(0, height, 0);
+      site.blocks.put(at, "minecraft:stone");
+      site.builders.put(at, new Builder(ROAD, false));
+    }
+    var supply = new TypeSupports.Supply(Set.of(), Map.of());
+
+    var trial = supplied(design, List.of(surface), Map.of(ROAD, supply));
+
+    var world = trial.question().world();
+    assertEquals("minecraft:stone", world.block(wall).orElseThrow().block());
+    assertFalse(world.bears(wall));
+    assertFalse(world.firm(wall));
+    assertFalse(world.natural(wall));
+    assertFalse(trial.question().resting().contains(wall));
+    assertInstanceOf(Supports.Answer.Refused.class, trial.answer());
+    assertEquals(List.of(ROAD), trial.designOnly());
+  }
+
+  @Test
+  void aSuppliedNeighborCanBarAnAbutmentWithoutAFile() {
+    var site = beside();
+    var design = site.design();
+    var edge = new Position(0, 61, 0);
+    var neighbor = new Supports.Below(LANE, Supports.Below.Kind.BESIDE, List.of());
+    site.hidden.add(LANE);
+    var supply = new TypeSupports.Supply(Set.of(edge), Map.of(edge, SolvedExample.STAIRS));
+
+    var trial = supplied(design, List.of(neighbor), Map.of(LANE, supply));
+
+    assertEquals(List.of(LANE), trial.designOnly());
+    var refusal = assertInstanceOf(Supports.Answer.Refused.class, trial.answer());
+    assertEquals(Optional.of(LANE), refusal.rejections().getFirst().crossed());
+    assertEquals(List.of(edge), trial.question().below().getFirst().cells());
+    assertEquals("minecraft:air", trial.question().world().block(edge).orElseThrow().block());
+  }
+
+  @Test
+  void overlaysSuppliedCrossingsOverNeighborsAndRoadwaysOverStructures() {
+    var site = beside();
+    var design = site.design();
+    var tunnel = new Name("tube");
+    var at = new Position(5, 40, 0);
+    var air = new BlockState("minecraft:air", Map.of());
+    var beside = new Supports.Below(LANE, Supports.Below.Kind.BESIDE, List.of());
+    var road = new Supports.Below(ROAD, Supports.Below.Kind.ROADWAY, List.of());
+    var built = new Supports.Below(tunnel, Supports.Below.Kind.BUILT, List.of());
+    site.hidden.addAll(List.of(ROAD, LANE, tunnel));
+
+    var trial =
+        supplied(
+            design,
+            List.of(road, beside, built),
+            Map.of(
+                ROAD, new TypeSupports.Supply(Set.of(), Map.of(at, air)),
+                LANE, new TypeSupports.Supply(Set.of(), Map.of(at, SolvedExample.STONE)),
+                tunnel, new TypeSupports.Supply(Set.of(), Map.of(at, SolvedExample.BRICKS))));
+
+    assertEquals(List.of(ROAD, LANE, tunnel), trial.designOnly());
+    assertEquals(air, trial.question().world().block(at).orElseThrow());
+  }
+
   private static void crossRoad(BridgeSite site) {
     site.road.put("line", List.of(new Position(0, 20, 40), new Position(40, 20, 40)));
     site.road.put("width", 1L);
@@ -706,6 +983,7 @@ final class BridgeTrialParityTest {
     var at = new Position(6, 52, 0);
 
     assertThrows(NullPointerException.class, () -> new Supports.Answer.Unknown(null, at));
-    assertThrows(NullPointerException.class, () -> new Supports.Answer.Unknown(LANE, null));
+    assertThrows(
+        NullPointerException.class, () -> new Supports.Answer.Unknown(LANE, (Position) null));
   }
 }

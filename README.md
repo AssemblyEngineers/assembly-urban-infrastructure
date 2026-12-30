@@ -1093,9 +1093,35 @@ showing writes over the captured world and clears as air. Give a roadway's surfa
 extending the road's clear height to them. Give a tunnel as `BUILT`. If the trial cannot
 read the file or the caller lacks a role for a needed class, it refuses.
 
+For a crossing or neighbor that the calling element does not name directly, the caller can
+give what it knows from the design. A peer's solved file is out of reach, even after the peer
+is solved. Give its surface in `below` as before and add a final argument to `settle`, for example
+
+```java
+var supplied = Map.of(lower.name(), new TypeSupports.Supply(taken, shown));
+var result = TypeSupports.of(type, request)
+    .settle(problem, problem.world(), carriedCells, below, inWater, bridges, candidate, supplied);
+```
+
+Here `taken` is the set of cells the lower element takes, even if the design only gives a
+generous bound. `shown` gives the states the caller knows there or elsewhere, including air
+for a clear. A cell that the element takes cannot be shown as air. The trial keeps clear of
+the supplied footprint and reads the rest from the capture. A wall that stands outside that
+footprint is still a built obstruction, not ground to stand on. The caller must read the
+design it uses. The trial never reads a supplied element by name, even if the target names it.
+
+Every result lists the elements known only by design in `designOnly()`, in the order of
+`below`. The list is empty for an exact trial. A placed answer and a refusal are both
+provisional when this list is nonempty. A generous footprint can rule out a place that
+would fit, and a missing wall can move the supports or stop the bridge. The bridge's own
+solve decides. An element neither named nor supplied gives `Supports.Answer.Unknown`
+with its name and an empty `at()`, including for a neighbor. For an unexplained builder
+`at()` gives the cell.
+
 For a bridge in `beside`, give a `Supports.Below` of kind `BESIDE` with its name and the cells
-it sets apart from ground it gives back. The trial reads the solved file and checks the cells,
-whether the neighbor is built yet or not. An empty footprint needs a readable solved file too.
+it sets apart from ground it gives back. For a named neighbor without a supply the trial reads
+the solved file and checks the cells, whether the neighbor is built yet or not. Even an empty
+footprint needs a readable file in this case.
 A support, cap, footing or abutment must keep clear of these cells, even where the bridges
 share a column. A staged proposal with no solved file can only be tried on its own. Solve it
 first and try again with its cells to judge the pair.

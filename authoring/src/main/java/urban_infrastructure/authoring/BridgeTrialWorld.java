@@ -24,6 +24,9 @@ final class BridgeTrialWorld implements SnapshotWorld {
   private final Set<Position> shown;
   private final Set<Name> bridges;
   private final Set<Name> known;
+  private final Set<Name> designOnly;
+  private final Set<Position> taken = new HashSet<>();
+  private final Map<Position, Boolean> built = new HashMap<>();
   private final Optional<Name> candidate;
   private final Set<Position> read = new TreeSet<>(SupportJudge.FIRST);
   private final Set<Position> inspected = new HashSet<>();
@@ -34,7 +37,8 @@ final class BridgeTrialWorld implements SnapshotWorld {
       SnapshotWorld before,
       StructureCrossings.TrialCrossings crossings,
       Set<Name> bridges,
-      Optional<Name> candidate) {
+      Optional<Name> candidate,
+      List<Name> designOnly) {
     this.problem = problem;
     this.snapshot = new Reread.Shown(before, crossings.shown());
     this.shown = crossings.shown().keySet();
@@ -43,7 +47,13 @@ final class BridgeTrialWorld implements SnapshotWorld {
     this.known = new HashSet<>(bridges);
     known.add(problem.element().name());
     candidate.ifPresent(known::add);
-    crossings.below().forEach(one -> known.add(one.name()));
+    this.designOnly = new HashSet<>(designOnly);
+    crossings
+        .below()
+        .forEach(one -> {
+          known.add(one.name());
+          if (this.designOnly.contains(one.name())) taken.addAll(one.cells());
+        });
   }
 
   /// The laid deck can reach cells that a survey of the ground never reads.
@@ -78,6 +88,7 @@ final class BridgeTrialWorld implements SnapshotWorld {
         .forEach((at, builder) -> {
           Name name = builder.element();
           if (bridges.contains(name)
+              && !designOnly.contains(name)
               && candidate.filter(name::equals).isEmpty()
               && !problem.element().name().equals(name)) {
             other.add(at);
@@ -89,7 +100,51 @@ final class BridgeTrialWorld implements SnapshotWorld {
   /// If the site cannot show the first block, the candidate's own block cannot bear.
   boolean owned(Position at) {
     inspect(at);
-    return own.containsKey(at) && own.get(at).isEmpty();
+    return taken.contains(at) || own.containsKey(at) && own.get(at).isEmpty();
+  }
+
+  /// A wall that stood outside the supplied cells is still an ordinary built obstruction, even when
+  /// it looks like rock. A shown cell already has its own design state.
+  boolean built(Position at) {
+    if (designOnly.isEmpty() || shown.contains(at) || taken.contains(at)) return false;
+    return built.computeIfAbsent(
+        at,
+        cell -> {
+          var builder = problem.builders(List.of(cell)).get(cell);
+          return builder != null && designOnly.contains(builder.element());
+        });
+  }
+
+  /// Keep the captured state but classify blocks of a supplied element as built. In particular an
+  /// actual wall of stone is neither natural ground nor a footing, even off the design.
+  SupportWorld survey(SupportWorld world) {
+    if (designOnly.isEmpty()) return world;
+    return new SupportWorld() {
+      @Override
+      public Optional<BlockState> block(Position at) {
+        return world.block(at);
+      }
+
+      @Override
+      public boolean bears(Position at) {
+        return world.bears(at) && !built(at);
+      }
+
+      @Override
+      public boolean firm(Position at) {
+        return world.firm(at) && !built(at);
+      }
+
+      @Override
+      public boolean natural(Position at) {
+        return world.natural(at) && !built(at);
+      }
+
+      @Override
+      public boolean owned(Position at) {
+        return world.owned(at);
+      }
+    };
   }
 
   /// A layout can include a cell before the world is asked about it. Only a builder query, not

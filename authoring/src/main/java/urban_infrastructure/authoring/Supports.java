@@ -618,16 +618,21 @@ public final class Supports {
       }
     }
 
-    /// The caller has not accounted for the element that built a block in the trial. Try another
-    /// place or supply the missing name. The cell cannot be assumed free.
+    /// The caller cannot account for an element. Give its blocks or name it in the design before
+    /// trying again. An unexplained cell cannot be assumed free.
     ///
-    /// @param element the builder
-    /// @param at the cell it built
-    record Unknown(Name element, Position at) implements Answer {
-      /// Requires both the builder and its cell.
+    /// @param element the missing crossing, neighbor, source or builder
+    /// @param at the cell a builder left, empty when the trial could not read an element
+    record Unknown(Name element, Optional<Position> at) implements Answer {
+      /// Requires the element, even without a particular cell.
       public Unknown {
         Objects.requireNonNull(element, "element");
         Objects.requireNonNull(at, "at");
+      }
+
+      /// The element built a block at this cell.
+      public Unknown(Name element, Position at) {
+        this(element, Optional.of(at));
       }
     }
 

@@ -161,6 +161,9 @@ final class BridgeSite {
   /// The members that a solve asked for the namers of.
   final Set<String> namersAsked = new HashSet<>();
 
+  /// Elements visible only through the caller's peer queries, not by direct reference.
+  final Set<Name> hidden = new HashSet<>();
+
   /// The site's bounds, which are also what the snapshot holds unless `captured` is given.
   Box bounds = BOUNDS;
 
@@ -355,7 +358,11 @@ final class BridgeSite {
             switch (name) {
               case "element" -> roadCaller ? host : structure;
               case "named" -> {
-                String wanted = ((Name) arguments[0]).text();
+                Name requested = (Name) arguments[0];
+                if (hidden.contains(requested)) {
+                  throw new IllegalArgumentException("Unknown element: " + requested.text());
+                }
+                String wanted = requested.text();
                 yield switch (wanted) {
                   case "road" -> host;
                   default -> wanted.equals(laneName) ? other : named.get(wanted);

@@ -98,14 +98,13 @@ final class SupportRounds {
 
   /// A stop before the placement can give its own answer.
   static Outcome refused(Supports.Question question, Supports.Rejection rejection) {
+    return unplaced(question, new Supports.Answer.Refused(List.of(rejection)));
+  }
+
+  /// A trial can also stop before placing any support because it cannot see an element.
+  static Outcome unplaced(Supports.Question question, Supports.Answer answer) {
     return new Outcome(
-        question,
-        new Supports.Answer.Refused(List.of(rejection)),
-        List.of(),
-        OptionalLong.empty(),
-        List.of(),
-        Set.of(),
-        Set.of());
+        question, answer, List.of(), OptionalLong.empty(), List.of(), Set.of(), Set.of());
   }
 
   /// The first row whose support did not stay where it was taken to be.

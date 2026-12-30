@@ -132,17 +132,66 @@ public final class TypeSupports {
 
   /// The bridge's last question and the result of placing its supports. Use this question with
   /// [Supports#ground] for a placed answer. A refusal lists the stops in bridge order, including a
-  /// support that water keeps out or a guide whose moves never settle.
-  public record Settled(Supports.Question question, Supports.Answer answer) {}
+  /// support that water keeps out or a guide whose moves never settle. The names in [#designOnly]
+  /// apply to every outcome, including a refusal. An empty list means that no crossing or neighbor
+  /// was supplied from design alone.
+  public record Settled(Supports.Question question, Supports.Answer answer, List<Name> designOnly) {
+    /// Keep the names in the order of the crossings and neighbors.
+    public Settled {
+      designOnly = List.copyOf(designOnly);
+    }
+
+    /// No crossing or neighbor was supplied from design alone.
+    public Settled(Supports.Question question, Supports.Answer answer) {
+      this(question, answer, List.of());
+    }
+  }
+
+  /// What the caller can tell from a design, without a solved file. A bridge keeps clear of the
+  /// taken cells even where their blocks are not known. Give a roadway's surface separately in
+  /// [Supports.Below]. For a structure or neighbor its entry's cells also count as taken.
+  ///
+  /// @param taken the cells the design takes, possibly more than the element will build
+  /// @param shown states known at cells of this element, including air for a clear. The rest comes
+  ///   from the capture. A cell taken by the element cannot be shown as air
+  public record Supply(Set<Position> taken, Map<Position, BlockState> shown) {
+    /// Copy both collections in cell order.
+    public Supply {
+      taken = Collections.unmodifiableSet(new TreeSet<>(taken));
+      shown = Collections.unmodifiableMap(new TreeMap<>(shown));
+    }
+  }
+
+  /// Try a bridge with only the crossings and neighbors the caller directly names. An element the
+  /// calling target does not name gives [Supports.Answer.Unknown]. See the overload with supplies
+  /// for the placement and input rules.
+  public Settled settle(
+      Problem problem,
+      SnapshotWorld before,
+      Set<Position> carriedCells,
+      List<Supports.Below> below,
+      boolean inWater,
+      Set<Name> bridges,
+      Optional<Name> candidate) {
+    return settle(problem, before, carriedCells, below, inWater, bridges, candidate, Map.of());
+  }
 
   /// Tries the supports of a bridge without making an offer. Give the request the bridge's own keep
   /// boxes with [TypeRequest#keeping], even when empty. The site's protections for a new element
   /// take the place of any protections in that request.
   ///
   /// Read the type, kit, host cells and crossed elements through the calling problem. Pass its
-  /// captured world. The trial reads each crossing's solved file and shows its writes and clears.
-  /// The Engine tracks the ground rules, clear heights, protections and cells read during
-  /// placement, including on refusal.
+  /// captured world. The trial reads each directly named crossing or neighbor's solved file and
+  /// shows its writes and clears unless the caller supplies it instead. A supplied element is never
+  /// read by name. A missing direct reference without a supply gives [Supports.Answer.Unknown] with
+  /// its name and no cell.
+  ///
+  /// With supplies the answer is provisional. [Settled#designOnly] names all elements known from
+  /// design alone. Both a placed answer and a refusal can change in the bridge's own solve.
+  /// Generous cells can rule out a support that would stand, while a missing wall can make a
+  /// support move or stop the solve. The supports may stand elsewhere than in the trial. The Engine
+  /// tracks the ground rules, clear heights, protections and cells read during placement, including
+  /// on refusal.
   ///
   /// The caller must also save and check the inputs used to make the request and the crossings. The
   /// caller's digest covers its own members. Reading a named type or a crossed element alone does
@@ -166,17 +215,20 @@ public final class TypeSupports {
   /// @param before the captured world, without projecting the crossed elements onto it
   /// @param carriedCells the exact cells held by the host of the carried deck
   /// @param below the roads, water and tunnels the bridge would cross, and the solved bridges in
-  ///   `beside`, each with its non-ground cells. Give the roadway surface alone for a road. The
-  ///   trial reads its off-surface blocks and the full blocks of neighbors beside for sharing at
-  ///   the ends. A missing or mismatched solved file refuses the trial. Give a carried line with
-  ///   the host as its source, as [Host#line] does, or a structure with `carries`. The trial finds
-  ///   the host's own return from the stretch and width
+  ///   `beside`, each with its non-ground cells. Give the roadway surface alone for a road. For
+  ///   named elements without a supply, the trial reads off-surface blocks and the full blocks of
+  ///   neighbors beside for sharing at the ends. A missing or mismatched solved file refuses the
+  ///   trial. Give a carried line with the host as its source, as [Host#line] does, or a structure
+  ///   with `carries`. The trial finds the host's own return from the stretch and width
   /// @param inWater whether the bridge allows supports in water
   /// @param bridges the names of the bridges to consider, including every bridge in `beside`. A
   ///   neighbor missing from this set gives a refusal naming it
   /// @param candidate the name of the bridge being tried, empty for a new bridge. Its own blocks
   ///   show the first block where the site records one and otherwise cannot bear
-  /// @throws IllegalArgumentException when the request omits its keep boxes
+  /// @param supplies by name of an entry in below, the cells and states the caller knows from its
+  ///   design. The caller must read the design through the problem even on refusal
+  /// @throws IllegalArgumentException when the request omits its keep boxes, supplies an element
+  ///   outside below, or gives a cell as both taken and air
   /// @throws earthworks.authoring.Refusal when a clear height is out of range
   public Settled settle(
       Problem problem,
@@ -185,7 +237,8 @@ public final class TypeSupports {
       List<Supports.Below> below,
       boolean inWater,
       Set<Name> bridges,
-      Optional<Name> candidate) {
+      Optional<Name> candidate,
+      Map<Name, Supply> supplies) {
     Objects.requireNonNull(problem, "a trial needs the caller's solve");
     Objects.requireNonNull(before, "a trial needs the world");
     Objects.requireNonNull(carriedCells, "a trial needs the host's cells");
@@ -201,17 +254,39 @@ public final class TypeSupports {
                 new IllegalArgumentException(
                     "give the new bridge its keep boxes, even when empty"));
     KeepOut keep = new KeepOut(own.structure(), own.keep(), problem.protectionsForNewElement());
-    Optional<Name> host = host(problem);
+    var supplied = new TreeMap<Name, Supply>(Comparator.comparing(Name::text));
+    supplied.putAll(supplies);
+    StructureCrossings.validateSupplies(below, supplied);
+    var source = request.line().source();
+    boolean needsSource =
+        needsCarrierSource() && !source.element().equals(problem.element().name());
+    Optional<Name> missing =
+        needsSource && (supplied.containsKey(source.element()) || !named(problem, source.element()))
+            ? Optional.of(source.element())
+            : Optional.empty();
+    Optional<Name> host = missing.isPresent() ? Optional.empty() : host(problem);
     // The host's return is derived from the stretch, even if the caller supplied it as a roadway.
     var named =
         below.stream()
             .filter(one ->
                 one.kind() != Supports.Below.Kind.ROADWAY || !host.equals(Optional.of(one.name())))
             .toList();
+    var designOnly =
+        named.stream().map(Supports.Below::name).filter(supplied::containsKey).distinct().toList();
+    if (designOnly.size() != supplied.size()) {
+      throw new IllegalArgumentException("Supply only elements in below.");
+    }
     var crossings =
         StructureCrossings.trialCrossings(
-            problem, request.line(), named, given, request.roles(), returns(host));
-    var trial = new BridgeTrialWorld(problem, before, crossings, given, candidate);
+            problem,
+            request.line(),
+            named,
+            given,
+            request.roles(),
+            returns(host),
+            supplied,
+            missing);
+    var trial = new BridgeTrialWorld(problem, before, crossings, given, candidate, designOnly);
     Placement placement =
         place(
             Optional.of(trial),
@@ -225,11 +300,30 @@ public final class TypeSupports {
             StructureSettings.clearanceFromAnywhere(problem, "clear_over_road"),
             StructureSettings.clearanceFromAnywhere(problem, "clear_over_water"));
     SupportRounds.Outcome outcome = placement.outcome();
-    if (crossings.stop().isPresent()) {
-      return new Settled(outcome.question(), outcome.answer());
+    if (crossings.stop().isPresent() || crossings.missing().isPresent()) {
+      return new Settled(outcome.question(), outcome.answer(), designOnly);
     }
     Settled result = result(problem, placement, host, trial);
-    return trial.unknown().map(answer -> new Settled(outcome.question(), answer)).orElse(result);
+    Supports.Answer answer =
+        trial.unknown().<Supports.Answer>map(unknown -> unknown).orElse(result.answer());
+    return new Settled(result.question(), answer, designOnly);
+  }
+
+  /// Only a direct name on the solve's target grants access to an element's solved file.
+  static boolean named(Problem problem, Name name) {
+    try {
+      return problem.named(name) != null;
+    } catch (IllegalArgumentException unavailable) {
+      return false;
+    }
+  }
+
+  /// A carried stretch with a structure as its source needs the structure's carries member.
+  private boolean needsCarrierSource() {
+    StructureLine line = request.line();
+    return request.deck() instanceof TypeDeck.Carried
+        && (line.first() != 0 || line.last() != line.stations().size() - 1)
+        && line.source().member().equals(StructureMembers.CARRIES.name());
   }
 
   /// Keep the placement's stops in bridge order, including a stop before any round could run.
@@ -342,7 +436,7 @@ public final class TypeSupports {
         design.world(),
         design.hostSet(),
         new StructureCrossings.TrialCrossings(
-            design.crossed(), design.theirs(), design.walls(), Optional.empty()),
+            design.crossed(), design.theirs(), design.walls(), Optional.empty(), Optional.empty()),
         design.keepOut(),
         design.inWater(),
         design.ground(),
@@ -366,14 +460,18 @@ public final class TypeSupports {
     SnapshotWorld snapshot = trial.<SnapshotWorld>map(world -> world).orElse(before);
     List<Supports.Below> below = crossings.below();
     Predicate<Position> unrecorded = at -> trial.filter(view -> view.owned(at)).isPresent();
-    SupportWorld world =
+    SupportWorld base =
         BridgeDesign.supportWorld(
             request, snapshot, natural, at -> carriedCells.contains(at) || unrecorded.test(at));
+    SupportWorld world = trial.map(view -> view.survey(base)).orElse(base);
 
     // The candidate's own block cannot hold the deck or cover an obstruction when the site
     // cannot say what stood there before. A full solve already reads its recorded ground.
     Function<Position, Optional<BlockState>> ground =
-        at -> StructureBlocks.block(snapshot, at).filter(_ -> !unrecorded.test(at));
+        at ->
+            StructureBlocks.block(snapshot, at)
+                .filter(
+                    _ -> !unrecorded.test(at) && trial.filter(view -> view.built(at)).isEmpty());
     Contact contact = contact(walk, at -> BridgeStructure.soilOrRock(natural, ground.apply(at)));
     Function<Map<Integer, Integer>, Supports.Question> questions =
         moves ->
@@ -387,6 +485,12 @@ public final class TypeSupports {
                 clearOverRoad,
                 clearOverWater,
                 contact);
+    if (crossings.missing().isPresent()) {
+      var unknown = new Supports.Answer.Unknown(crossings.missing().get(), Optional.empty());
+      return new Placement(
+          SupportRounds.unplaced(questions.apply(Map.of()), unknown),
+          SupportPlacement.Underground.UNKNOWN);
+    }
     if (crossings.stop().isPresent()) {
       var stop = crossings.stop().get();
       var first = questions.apply(Map.of());

@@ -34,7 +34,8 @@ import urban_infrastructure.authoring.TypeSupports;
 
 /// A dependent that asks about a bridge over its whole line. It records the result in the review of
 /// the lane, even for a refusal, so both answers can be checked for staleness. For this solver
-/// alone, the optional `under` names the lower road that the bridge would cross.
+/// alone, the optional `under` names the lower road. Without it the fixture may instead see a lane
+/// called `lower` only as a peer, whose solved file the caller cannot read.
 final class SupportTrial implements Solver {
   @Override
   public Outcome solve(Problem problem, Job job) {
@@ -56,17 +57,29 @@ final class SupportTrial implements Solver {
         lane.has(Engine.CANDIDATE.name())
             ? Optional.of(lane.element(Engine.CANDIDATE.name()))
             : Optional.empty();
+    var supplies =
+        new java.util.TreeMap<Name, TypeSupports.Supply>(
+            java.util.Comparator.comparing(Name::text));
+    var crossings = crossed(problem, lane, supplies);
     var result =
         TypeSupports.of(type, request)
             .settle(
                 problem,
                 problem.world(),
                 host.claimed(),
-                crossed(problem, lane),
+                crossings,
                 false,
                 bridges(lane),
-                candidate);
-    return LaneSolver.trial(problem, host, report(result));
+                candidate,
+                supplies);
+    String summary = report(result);
+    if (!result.designOnly().isEmpty()) {
+      summary +=
+          " Design only: "
+              + result.designOnly().stream().map(Name::text).collect(Collectors.joining(", "))
+              + ".";
+    }
+    return LaneSolver.trial(problem, host, summary);
   }
 
   /// Only the prospective bridge’s own boxes, in written order.
@@ -94,12 +107,22 @@ final class SupportTrial implements Solver {
   }
 
   /// Read both the lower road and the neighbor through the same solve as the candidate deck.
-  private static List<Supports.Below> crossed(Problem problem, Element lane) {
+  private static List<Supports.Below> crossed(
+      Problem problem, Element lane, Map<Name, TypeSupports.Supply> supplies) {
     var below = new ArrayList<Supports.Below>();
     if (lane.has(Engine.UNDER.name())) {
       var name = lane.element(Engine.UNDER.name());
       Host lower = Host.read(problem, problem.named(name));
       below.add(new Supports.Below(name, Supports.Below.Kind.ROADWAY, lower.surface()));
+    } else {
+      problem
+          .peer(Engine.KIND, new Name("lower"))
+          .ifPresent(peer -> {
+            Host lower = Host.read(problem, peer);
+            below.add(
+                new Supports.Below(peer.name(), Supports.Below.Kind.ROADWAY, lower.surface()));
+            supplies.put(peer.name(), new TypeSupports.Supply(Set.copyOf(lower.deck()), Map.of()));
+          });
     }
     if (lane.has(Engine.BESIDE.name())) {
       var name = lane.element(Engine.BESIDE.name());
@@ -138,7 +161,10 @@ final class SupportTrial implements Solver {
   private static String report(TypeSupports.Settled result) {
     return switch (result.answer()) {
       case Supports.Answer.Unknown unknown ->
-          "Unknown " + unknown.element().text() + " at " + position(unknown.at()) + ".";
+          "Unknown "
+              + unknown.element().text()
+              + unknown.at().map(at -> " at " + position(at)).orElse("")
+              + ".";
       case Supports.Answer.Placed placed -> {
         String positions =
             placed.places().stream()

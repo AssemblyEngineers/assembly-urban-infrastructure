@@ -483,7 +483,45 @@ def repeat_built(runtime, target):
             assert planned_cells(site / event["path"]) == [], event
 
 
+def peer_crossings(runtime, target):
+    """The caller sees the lower lane only as a peer, even after its solve is accepted.
+    Name the same lower lane on the actual bridge and compare its answer and the plan.
+    """
+    ae = runtime / "ae"
+    lower = """lane lower {
+  line = [[44, -57, 4], [44, -57, 44]]
+  width = 5
+  over = std_bents
+}
+"""
+    for slant in (False, True):
+        upper = (SLANT.replace("  under = arch\n", "") + CUSTOM if slant
+                 else DESIGN + TYPE.replace("at = 1/2 within = 0", "at = 1/2 within = 4"))
+        with private_site(target) as site:
+            inputs = prepare(site, upper + (lower.replace("[44,", "[29,") if slant else lower))
+            (site / "data/kits/headed.aekit").write_text(headed_kit())
+            solved = run(ae, site, "solve", "lower", "--component", "lanefixture",
+                         "--solver", "crossing", *inputs)[-1]["result"]
+            assert solved["outcome"] == "done", solved
+            accept_solution(site, solved, "lower", "solved", "design.ae")
+
+            summary = ask(ae, site, inputs)
+            assert summary.startswith("Placed ") and summary.endswith(" Design only: lower."), summary
+            bridge = (SLANTED_BRIDGE.replace("crossing", "arch").replace("crosses = [arch]", "crosses = [lower]")
+                      if slant else CARRIED.replace("type = swung", "type = swung\n  crosses = [lower]"))
+            full = solve_bridge(ae, site, inputs, bridge)
+            longest = summary.split("Longest span ")[1].split(".")[0]
+            assert f"the longest {longest} stations" in full["report"]["summary"], (summary, full)
+            cells, _ = planned(ae, site, inputs)
+            assert cells["lower"] and cells["arch"]
+            assert not cells["lower"].keys() & cells["arch"].keys()
+            move = "at station 32 stands at station 29" if slant else "at station 40 stands at station 37"
+            assert move in full["report"]["summary"], full["report"]["summary"]
+            assert ("0@29 (-3)" if slant else "1@37 (-3)") in summary, summary
+            print("Slant" if slant else "Right angle", summary, full["report"]["summary"])
+
+
 TRIAL_CHECKS = (
-    swung_guides, unsettled_guides, changed_inputs, slant_over_a_lower_road,
+    peer_crossings, swung_guides, unsettled_guides, changed_inputs, slant_over_a_lower_road,
     built_obstructions, repeat_built,
 )
