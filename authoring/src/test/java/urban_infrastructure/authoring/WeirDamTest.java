@@ -21,6 +21,9 @@ import urban_infrastructure.StructureRoles;
 /// 0 from z -12 to 12, 4 thick from x 0 to 3, its top at Y 64. Water stands at Y 64 before it and
 /// at Y 60 past it, and the weir's opening is 3 wide at z 0.
 final class WeirDamTest {
+  /// The cells of the weir's side walls where the dam's line crosses them over a shallow pool.
+  private static final List<Position> WALLS = List.of(at(5, 55, -2), at(5, 55, 2));
+
   private static Position at(long x, long y, long z) {
     return new Position(x, y, z);
   }
@@ -292,8 +295,7 @@ final class WeirDamTest {
   void aDamClosesOverTheWallsThatAWeirLeavesOverAShallowPool() {
     var site = built(overShallowPool());
     site.dig();
-    var walls = List.of(at(5, 55, -2), at(5, 55, 2));
-    for (Position wall : walls) {
+    for (Position wall : WALLS) {
       assertEquals("minecraft:stone_bricks", site.now(wall).block());
     }
     site.weir.put("remove", 1);
@@ -303,7 +305,7 @@ final class WeirDamTest {
     site.build(weir);
     site.buildDam(closed);
 
-    for (Position wall : walls) {
+    for (Position wall : WALLS) {
       assertEquals("test:footing", site.now(wall).block());
     }
     dam(site).forEach((at, state) -> assertEquals(site.now(at), state, at.toString()));
@@ -319,6 +321,70 @@ final class WeirDamTest {
     String reason = site.stoppedDam().stops().getFirst().reason();
 
     assertTrue(reason.endsWith("Cells [5, 55, 2]."), reason);
+  }
+
+  /// An accepted take-out puts the weir's walls into the dam's record, though the world still holds
+  /// them until its plan is applied. The next solve of the dam takes them back again.
+  @Test
+  void aDamSolvesAgainAfterATakeOutThatWasNotApplied() {
+    var site = takenOutButNotBuilt();
+
+    Solved weir = site.accept(site.solved());
+    Solved closed = site.acceptDam(site.solvedDam());
+    site.build(weir);
+    site.buildDam(closed);
+
+    for (Position wall : WALLS) {
+      assertEquals("test:footing", site.now(wall).block());
+    }
+    dam(site).forEach((at, state) -> assertEquals(site.now(at), state, at.toString()));
+  }
+
+  @Test
+  void aDamLeavesTheWallsOfAWeirThatIsPutBackAfterATakeOutThatWasNotApplied() {
+    var site = built(overShallowPool());
+    site.dig();
+    Map<Position, BlockState> stood = dam(site);
+    site.weir.put("remove", 1);
+    site.accept(site.solved());
+    site.acceptDam(site.solvedDam());
+    site.weir.remove("remove");
+
+    site.accept(site.solved());
+
+    assertEquals(stood, dam(site));
+  }
+
+  @Test
+  void aDamCanBeTakenOutAfterATakeOutOfItsWeirThatWasNotApplied() {
+    var site = takenOutButNotBuilt();
+    site.dam.put("remove", 1);
+
+    Solved dam = site.acceptDam(site.solvedDam());
+
+    assertTrue(dam.cells().stream().noneMatch(cell -> WALLS.contains(cell.at())));
+  }
+
+  @Test
+  void aBlockThatSomebodyPutWhereAWallStoodStillStopsTheDam() {
+    var site = takenOutButNotBuilt();
+    var wall = WALLS.getLast();
+    site.put(wall, new BlockState("minecraft:gold_block", Map.of()));
+    site.builders.remove(wall);
+
+    String reason = site.stoppedDam().stops().getFirst().reason();
+
+    assertTrue(reason.contains("minecraft:gold_block"), reason);
+  }
+
+  /// A dam and its weir in the world, with the take-out of the weir solved and accepted for both.
+  private static WeirSite takenOutButNotBuilt() {
+    var site = built(overShallowPool());
+    site.dig();
+    site.weir.put("remove", 1);
+    site.accept(site.solved());
+    site.acceptDam(site.solvedDam());
+    return site;
   }
 
   private static WeirSite overShallowPool() {

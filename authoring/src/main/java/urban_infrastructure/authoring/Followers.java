@@ -30,8 +30,10 @@ import urban_infrastructure.SolvedCell;
 /// history takes. It reads the cell as bare where that solve built nothing, and where the Engine
 /// does not know the block.
 ///
-/// The blocks of an element that leaves give way too, once one of them has stopped the solve of a
-/// structure that [takes them back][StructureDesign#leaving].
+/// The blocks of an element that [stands within][StructureDesign#standingWithin] a structure, as a
+/// weir does in a dam, give way too once one of them has stopped the structure's solve: those of an
+/// element that leaves, and those in cells that the structure claims from a take-out that the world
+/// does not show.
 ///
 /// The Engine says who built a block and what stood there first, and an answer makes the solved
 /// file stale once it no longer holds. So the questions are asked only of cells that have stopped a
@@ -136,50 +138,65 @@ final class Followers {
     if (cells.isEmpty()) {
       return false;
     }
-    // A solve that stops before it reads a design, as one that takes its element out can, has no
-    // blocks to take back.
-    return find(cells) || met.design != null && takeBack(cells, met.design.leaving());
+    // A solve that stops before it reads a design has no blocks to take back.
+    return find(cells) || met.design != null && takeBack(cells, met.design);
   }
 
-  /// Takes back the cells of the elements that leave and have built one of these, each read as that
-  /// element claims it was before. All of its cells at once, because the structure may claim a cell
-  /// beside those that stopped it, and two formations that claim a cell must give it the same block
-  /// from before. True where a cell was not shown before.
-  private boolean takeBack(List<Position> stopped, Set<Name> leaving) {
-    if (leaving.isEmpty()) {
+  /// Takes back the cells of the elements that stand within the structure and have built one of
+  /// these. All of an element's cells at once, because the structure may claim a cell beside those
+  /// that stopped it, and two formations that claim a cell must give it the same block from before.
+  /// True where a cell was not shown before.
+  ///
+  /// A cell that the structure has no claim on is taken from an element that leaves, and reads as
+  /// that element claims it was. A cell that the structure claims, and whose record does not
+  /// account for what stands there, was claimed by a take-out that the world does not show: its
+  /// plan was not applied, or was rolled back. It reads as the block that the structure claims from
+  /// before, so that a structure which builds there lays it again, and one which leaves the cell to
+  /// the element lays nothing.
+  private boolean takeBack(List<Position> stopped, StructureDesign design) {
+    Set<Name> within = design.standingWithin();
+    if (within.isEmpty()) {
       return false;
     }
     Set<Name> met =
         problem.builders(stopped).values().stream()
             .map(Builder::element)
-            .filter(leaving::contains)
+            .filter(within::contains)
             .collect(Collectors.toSet());
     if (met.isEmpty()) {
       return false;
     }
+    Set<Name> leaving = design.leaving();
     StructureRecord record = StructureRecord.open(problem);
     int before = shown.size();
-    for (Name element : leaving) {
+    for (Name element : within) {
       if (!met.contains(element)) {
         continue;
       }
       Map<Position, BlockState> first = StructureRecord.claimsOf(problem, element);
       List<Position> open =
           first.keySet().stream()
-              .filter(at -> !shown.containsKey(at) && record.claimedAt(at) == null)
+              .filter(at -> !shown.containsKey(at))
+              .filter(at ->
+                  record.claimedAt(at) == null
+                      ? leaving.contains(element)
+                      : !record.accountsFor(at))
               .toList();
       if (!open.isEmpty()) {
         Map<Position, Builder> built = problem.builders(open);
         open.stream()
             .filter(at -> left(at, built.get(at), element))
-            .forEach(at -> shown.put(at, requireNonNull(first.get(at))));
+            .forEach(at -> {
+              BlockState claimed = record.claimedAt(at);
+              shown.put(at, claimed == null ? requireNonNull(first.get(at)) : claimed);
+            });
       }
     }
     return shown.size() > before;
   }
 
-  /// Whether the block at a cell is what a leaving element left there: one that it built, or
-  /// nothing, where the cell was cleared for it. Anything else is somebody's and stays.
+  /// Whether the block at a cell is what an element left there: one that it built, or nothing,
+  /// where the cell was cleared for it. Anything else is somebody's and stays.
   private boolean left(Position at, @Nullable Builder built, Name element) {
     if (built != null) {
       return built.element().equals(element);

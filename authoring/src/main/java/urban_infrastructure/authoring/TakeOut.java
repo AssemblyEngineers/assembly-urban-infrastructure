@@ -95,6 +95,7 @@ final class TakeOut extends StructureDesign {
     var context = new StructureContext(problem, record.before(), NaturalGround.read(problem), this);
     reached.problem = problem;
     reached.replaces = replaces();
+    reached.design = this;
     reached.ground = takesFromFollowers() ? context.ground() : null;
 
     var nothing = new Lowered(Map.of(), Map.of());
@@ -202,6 +203,12 @@ final class TakeOut extends StructureDesign {
     Element taken = problem.element();
     return is(Weir.KIND)
         || is(Lock.KIND) && taken.has(Lock.GATES.name()) && taken.choice(Lock.GATES.name()) == 1;
+  }
+
+  /// A dam that is taken out may still hold cells that an unapplied take-out of its weir claimed.
+  @Override
+  Set<Name> standingWithin() {
+    return is(Wall.KIND) ? Spillway.naming(problem, problem.element().name()) : Set.of();
   }
 
   private boolean is(Name other) {

@@ -10,7 +10,8 @@ import re
 import shutil
 
 from fixture_ae import run
-from fixture_capture import AIR
+from fixture_apply import apply, rollback
+from fixture_capture import AIR, planned_cells
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_tunnels import block
@@ -451,6 +452,96 @@ def a_weir_over_a_shallow_pool_is_taken_out(runtime, target):
                 take_out_the_rest(label, case, design, bare_ground)
 
 
+def dropped(case, roll_back):
+    """Solves the take-out and drops it: the plan is never applied, or is applied and rolled back,
+    which gives back exactly what stood."""
+    case.solve()
+    if not roll_back:
+        return
+    event = run(case.ae, case.site, "plan", *case.inputs)[-1]
+    assert event["event"] == "finished", event
+    cells = planned_cells(case.site / event["path"])
+    placed = {tuple(cell["at"]): cell.get("to", AIR) for cell in cells}
+    before = case.now()
+    receipt = apply(case, event["plan_id"])
+    case.inputs = with_hand_built(case.site, case.inputs, placed)
+    restored = {tuple(cell["at"]): cell["write"] for cell in rollback(case, receipt)}
+    assert restored == {at: before[at] for at in placed}, sorted(restored.items())[:6]
+    case.inputs = with_hand_built(case.site, case.inputs, restored)
+
+
+def a_dam_solves_again_over_a_take_out_that_was_dropped(runtime, target):
+    """The take-out's solve puts the spillway's walls into the dam's record, though the world holds
+    them until its plan is applied. Whatever the design says next, the dam takes them back: it
+    builds what it builds where no solve was dropped, and taking both out still ends at the ground
+    from before them.
+    """
+    capture, box = shaped((4, 4), ground)
+    shallow = earth(pool(-2, 1))
+    gone = removed(DESIGN, "spill")
+    raised = gone.replace(", 6, 32]", ", 7, 32]")
+    longer = gone.replace("[[11, 6, 32]", "[[10, 6, 32]")
+    nexts = (
+        ("nothing changed", gone),
+        ("the crest raised", raised),
+        ("the line one longer", longer),
+        ("the weir put back", DESIGN),
+        ("both taken out", None),
+    )
+    assert gone != raised and gone != longer
+
+    # The worlds that the next designs give where the take-out was never dropped.
+    direct = {}
+    for name, design in nexts[:3]:
+        with private_site(target) as site:
+            case = Wet(runtime / "ae", site, capture, box)
+            declare(case, DESIGN, shallow)
+            settle(case)
+            declare(case, design, shallow)
+            settle(case)
+            direct[name] = case.now()
+
+    for roll_back in (False, True):
+        for name, design in nexts:
+            label = f"{'rolled back' if roll_back else 'not applied'}, then {name}"
+            with private_site(target) as site:
+                case = Wet(runtime / "ae", site, capture, box)
+                bare_ground = case.now()
+                declare(case, DESIGN, shallow)
+                settle(case)
+                built = case.now()
+                declare(case, gone, shallow)
+                dropped(case, roll_back)
+                if design is None:
+                    take_out_the_rest(label, case, DESIGN, bare_ground)
+                    continue
+                declare(case, design, shallow)
+                if name == "nothing changed":
+                    dam = {"dam": ("urban_infrastructure", "wall")}
+                    solve_by_name(case.ae, case.site, case.inputs, dam)
+                _, wrote = settle(case)
+                differing = differences(case.now(), direct.get(name, built))
+                print(f"{label}: wrote {wrote} cells, {len(differing)} differ")
+                assert not differing, (label, differing)
+                if name == "the weir put back":
+                    assert not wrote, (label, wrote)
+                    continue
+                take_out_the_rest(label, case, design, bare_ground)
+
+    # A block that somebody put where a wall of the spillway stood is theirs.
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, capture, box)
+        declare(case, DESIGN, shallow)
+        settle(case)
+        declare(case, gone, shallow)
+        dropped(case, False)
+        gold = {WALL_CELLS[0]: block("gold_block")}
+        case.inputs = with_hand_built(site, case.inputs, gold)
+        reason = reasons(case)
+        print("a block put by hand where a wall stood:", reason)
+        assert "gold_block" in reason, reason
+
+
 POOL_CHECKS = (
     a_spillway_over_a_dug_pool,
     a_dam_that_stands_before_its_pool_is_planned,
@@ -459,4 +550,5 @@ POOL_CHECKS = (
     a_change_to_a_planned_pool_under_a_spillway,
     a_spillway_and_its_pool_taken_out_in_any_order,
     a_weir_over_a_shallow_pool_is_taken_out,
+    a_dam_solves_again_over_a_take_out_that_was_dropped,
 )

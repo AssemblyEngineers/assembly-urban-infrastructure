@@ -60,14 +60,23 @@ record Spillway(Name weir, boolean alongX, long first, long last, long from, lon
     return spillways;
   }
 
+  /// The weirs that name a dam, those taken out among them.
+  static Set<Name> naming(Problem problem, Name dam) {
+    var naming = new LinkedHashSet<Name>();
+    for (Element weir : problem.peers(Weir.KIND)) {
+      if (weir.has(Weir.DAM.name()) && weir.element(Weir.DAM.name()).equals(dam)) {
+        naming.add(weir.name());
+      }
+    }
+    return naming;
+  }
+
   /// The weirs that name a dam and are taken out, whose walls the dam closes over.
   static Set<Name> takenOut(Problem problem, Name dam) {
-    var taken = new LinkedHashSet<Name>();
+    var taken = naming(problem, dam);
     for (Element weir : problem.peers(Weir.KIND)) {
-      if (weir.has(Weir.DAM.name())
-          && weir.element(Weir.DAM.name()).equals(dam)
-          && TakeOut.removed(weir)) {
-        taken.add(weir.name());
+      if (!TakeOut.removed(weir)) {
+        taken.remove(weir.name());
       }
     }
     return taken;

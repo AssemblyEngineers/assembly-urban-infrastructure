@@ -53,6 +53,11 @@ final class WallStructure extends StructureDesign {
     return new WallStructure(WallDesign.read(problem, before));
   }
 
+  @Override
+  Set<Name> standingWithin() {
+    return Spillway.naming(design.problem(), design.problem().element().name());
+  }
+
   /// A spillway that is taken out leaves its walls where the dam closes over it. Over a shallow
   /// pool the dam has never set some of those cells, so no record of its own gives them to it.
   @Override

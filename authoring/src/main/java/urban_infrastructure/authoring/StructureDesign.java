@@ -376,8 +376,13 @@ public abstract class StructureDesign {
     return Map.of();
   }
 
-  /// The elements that the design takes out from among the structure's own blocks. Where one of
-  /// theirs stops the solve, the structure takes their blocks back, see [Followers#passes].
+  /// The elements that stand within the structure, in an order that does not change. Where a block
+  /// of theirs stops the solve, the structure may take their blocks back, see [Followers#passes].
+  Set<Name> standingWithin() {
+    return Set.of();
+  }
+
+  /// Those of [#standingWithin] that the design takes out.
   Set<Name> leaving() {
     return Set.of();
   }
