@@ -3162,10 +3162,11 @@ into a bridge or tunnel that goes on from that end, into a structure that the tu
 keep box or a protected box, into a block that somebody built or another element's block, which the
 tunnel may not replace, or past the edge of the site, the mouth gets the frame of even width. So
 does one whose face would open beside water or lava. The room is judged down to where a headwall is
-founded, and straight out of the opening as far as the way in goes. Where the frame has no room either, the mouth
-keeps the front that follows the stations, which fills the gaps between neighboring columns of the
-sweep so that the wings meet the lining on both sides. A mouth gets neither shape where another
-tunnel carries the same road on within the clear width and one station past it.
+founded, and straight out of the opening as far as the way in goes, except for built blocks: the
+next element of a joint builds there. Where the frame has no room either, the mouth keeps the front
+that follows the stations, which fills the gaps between neighboring columns of the sweep so that the
+wings meet the lining on both sides. A mouth gets neither shape where another tunnel carries the same
+road on within the clear width and one station past it.
 
 The summary says which shape each mouth on a slant got, with the reason where it is not the one that
 the slant asks for:
