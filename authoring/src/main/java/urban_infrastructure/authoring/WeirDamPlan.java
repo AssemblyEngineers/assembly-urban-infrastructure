@@ -147,7 +147,7 @@ final class WeirDamPlan {
 
   private void opening(long u, long v) {
     Position column = column(u, v);
-    long surface = design.terrain().standing(column.x(), column.z());
+    long surface = design.terrain().surface(column.x(), column.z());
     // Before the crest only the dam's coping and the steps of its batter reach, and the water under
     // the one and over the other is the lake's.
     boolean lake = u < -before && design.ends().upper().holds(design.world(), at(column, level));
@@ -170,7 +170,7 @@ final class WeirDamPlan {
     long floor = pool ? lower : bed(k);
     long from = bed(k - 1) + 1;
     laid.water(column, floor + 1, from);
-    long surface = design.terrain().standing(column.x(), column.z());
+    long surface = design.terrain().surface(column.x(), column.z());
     laid.empty(column, floor + 1, Math.max(design.top(), surface));
   }
 

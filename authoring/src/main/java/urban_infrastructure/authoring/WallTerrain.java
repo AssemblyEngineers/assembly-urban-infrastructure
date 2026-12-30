@@ -181,14 +181,11 @@ final class WallTerrain implements Ground {
   /// pool no higher than a block under its bed.
   @Override
   public long surface(long x, long z) {
+    long standing =
+        surfaces.computeIfAbsent(
+            new Position(x, 0, z), _ -> ground(x, z, site.max().y()).orElse(site.min().y() - 1));
     OptionalLong bed = bed(x, z);
-    return bed.isPresent() ? Math.min(standing(x, z), bed.getAsLong() - 1) : standing(x, z);
-  }
-
-  /// The highest rock or soil that stands in a column now.
-  long standing(long x, long z) {
-    return surfaces.computeIfAbsent(
-        new Position(x, 0, z), _ -> ground(x, z, site.max().y()).orElse(site.min().y() - 1));
+    return bed.isPresent() ? Math.min(standing, bed.getAsLong() - 1) : standing;
   }
 
   @Override
