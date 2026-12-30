@@ -10,10 +10,13 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
@@ -155,6 +158,36 @@ final class BridgeWaterTest {
     assertTrue(stop.reason().contains("turn the water that falls at [20, 65, 0]"), stop.reason());
     assertEquals("turns_water", refused.rejections().getFirst().reason());
     assertEquals(stop.box(), refused.rejections().getFirst().box());
+  }
+
+  /// The deck takes the cells of the stream over a pier, so the pier turns none of its water.
+  @Test
+  void keepsASupportUnderWaterThatTheDeckTakesThePlaceOf() {
+    BridgeSite site = shallowPool();
+    for (long z = -3; z <= 0; z++) {
+      site.plants.put(new Position(8, 64, z), water((int) z + 4));
+    }
+    site.plants.put(new Position(8, 64, -4), water(0));
+
+    assertEquals(shallowPool().trial().answer(), site.trial().answer());
+  }
+
+  /// A trial in place of a candidate sees what was in a cell before the candidate built there, also
+  /// where only the water leads it to the cell.
+  @Test
+  void followsAFallUpToASourceThatTheCandidateBuiltOver() {
+    BridgeSite site = shallowPool();
+    fall(site, 20, 0, 65, 90);
+    var source = new Position(20, 90, 0);
+    site.put(source, new BlockState("minecraft:stone", Map.of()));
+    assertInstanceOf(Supports.Answer.Placed.class, site.trial().answer());
+
+    site.builders.put(source, new Builder(new Name("old"), false));
+    site.firstBlocks.put(source, water(0));
+    var trial = site.trial(Optional.of(new Name("old")));
+
+    var refused = assertInstanceOf(Supports.Answer.Refused.class, trial.answer());
+    assertEquals("turns_water", refused.rejections().getFirst().reason());
   }
 
   @Test

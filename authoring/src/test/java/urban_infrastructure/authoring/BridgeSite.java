@@ -325,6 +325,11 @@ final class BridgeSite {
 
   /// Try the same design as a new bridge, with its own keep boxes supplied by the caller.
   TypeSupports.Settled trial() {
+    return trial(Optional.empty());
+  }
+
+  /// Try the same design in place of a candidate, whose blocks the site may hold.
+  TypeSupports.Settled trial(Optional<Name> candidate) {
     BridgeDesign design = design();
     var named =
         design.crossed().stream()
@@ -338,7 +343,7 @@ final class BridgeSite {
             named,
             design.inWater(),
             peers.keySet().stream().map(Name::new).collect(Collectors.toSet()),
-            Optional.empty());
+            candidate);
   }
 
   Problem problem() {

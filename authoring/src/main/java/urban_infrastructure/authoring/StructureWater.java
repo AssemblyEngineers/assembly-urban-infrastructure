@@ -57,6 +57,12 @@ final class StructureWater {
 
   private static final BlockState WATER = new BlockState("minecraft:water", Map.of("level", "0"));
 
+  /// The highest level number of flowing water. Water at this level spreads no farther.
+  private static final int LAST_LEVEL = 7;
+
+  /// What [#stepsFromFeed] gives for water that nothing reaches.
+  private static final int DRY = LAST_LEVEL + 1;
+
   /// Any full block, for a cell that another element fills.
   private static final BlockState FULL = new BlockState("minecraft:stone", Map.of());
 
@@ -279,7 +285,8 @@ final class StructureWater {
 
   /// The first water that a plan turns onto dry ground. The plan does not write the cells that the
   /// water then gets to, so the next solve would refuse the ground, and the water would stay when
-  /// the plan is taken out. Water that only reaches cells which hold water already changes nothing.
+  /// the plan is taken out. Water that only reaches cells which hold water already changes nothing,
+  /// and neither does water that runs dry once the plan is built or gets no farther than its cell.
   ///
   /// @param before the blocks of the world as it was before the element
   /// @param after the blocks once the plan is built, empty where the site does not hold the cell
@@ -290,14 +297,16 @@ final class StructureWater {
       Function<Position, Optional<BlockState>> after,
       Iterable<Position> written,
       Predicate<Position> waterway) {
+    var fed = new HashMap<Position, Boolean>();
     for (Position under : written) {
       var at = new Position(under.x(), under.y() + 1, under.z());
       // The cell under is asked first, so that nothing is read over a block that stood before.
       if (!goesDown(before, under) || goesDown(after, under)) {
         continue;
       }
-      Optional<BlockState> water = after.apply(at).filter(StructureWater::spreads);
-      if (water.isEmpty() || !stays(after, at)) {
+      Optional<BlockState> water = after.apply(at).filter(StructureWater::flowing);
+      // The level that counts is the one after the plan, which can be another than now.
+      if (water.isEmpty() || stepsFromFeed(after, at, fed) >= LAST_LEVEL) {
         continue;
       }
       for (Position into : ways(after, at)) {
@@ -309,9 +318,9 @@ final class StructureWater {
     return Optional.empty();
   }
 
-  /// Whether a block is water that runs on and is no source. At level 7 it ends where it is.
-  private static boolean spreads(BlockState state) {
-    return state.block().equals(WATER_BLOCK) && level(state) != 0 && level(state) != 7;
+  /// Whether a block is water that is no source.
+  private static boolean flowing(BlockState state) {
+    return state.block().equals(WATER_BLOCK) && level(state) != 0;
   }
 
   private static int level(BlockState water) {
@@ -350,40 +359,74 @@ final class StructureWater {
     return VanillaTraits.leaves().contains(block) || block.equals("minecraft:mangrove_roots");
   }
 
-  /// Whether water in a cell stays once the plan is built. A fall that the plan cuts off higher up
-  /// runs dry, and so does water that loses the cell which fed it.
-  private static boolean stays(Function<Position, Optional<BlockState>> after, Position at) {
-    Position top = at;
-    while (true) {
-      var up = new Position(top.x(), top.y() + 1, top.z());
-      Optional<BlockState> above = after.apply(up);
-      if (above.isEmpty() || above.filter(state -> source(state)).isPresent()) {
-        return true;
+  /// How far water runs to reach a cell once the plan is built: 0 where it falls into the cell,
+  /// otherwise the level that the cell then has, and [#DRY] where nothing reaches it. The walk goes
+  /// through the water that touches the cell at its height, nearest first, to a source, to a fall
+  /// or to a cell that the site does not hold. It goes through water that falls on downward too,
+  /// since a cell takes its level from any water beside it.
+  ///
+  /// @param fed what is known so far of the cells that water falls from, each walked once
+  private static int stepsFromFeed(
+      Function<Position, Optional<BlockState>> after, Position at, Map<Position, Boolean> fed) {
+    var seen = new HashSet<Position>(List.of(at));
+    List<Position> reached = List.of(at);
+    for (int steps = 0; !reached.isEmpty(); steps++) {
+      for (Position cell : reached) {
+        if (fallsInto(after, cell, fed)) {
+          return steps;
+        }
       }
-      if (!above.get().block().equals(WATER_BLOCK)) {
+      if (steps == LAST_LEVEL) {
         break;
       }
-      top = up;
-    }
-    int held = level(after.apply(top).orElseThrow());
-    if (held >= 8) {
-      return false;
-    }
-    for (Side side : Side.values()) {
-      Optional<BlockState> beside = after.apply(side.of(top));
-      if (beside.isEmpty() || beside.filter(state -> feeds(state, held)).isPresent()) {
-        return true;
+
+      var next = new ArrayList<Position>();
+      for (Position cell : reached) {
+        for (Side side : Side.values()) {
+          Position beside = side.of(cell);
+          if (!seen.add(beside)) {
+            continue;
+          }
+          Optional<BlockState> held = after.apply(beside);
+          if (held.isEmpty() || gives(held.get(), side.turned(2))) {
+            return steps + 1;
+          }
+          if (held.get().block().equals(WATER_BLOCK)) {
+            next.add(beside);
+          }
+        }
       }
+      reached = next;
     }
-    return false;
+    return DRY;
   }
 
-  /// Whether a block beside flowing water at a level keeps it flowing.
-  private static boolean feeds(BlockState beside, int level) {
-    if (source(beside)) {
+  /// Whether a block is a source that no face of its own holds back on one side.
+  private static boolean gives(BlockState state, Side side) {
+    return source(state) && covered(state, side) != WHOLE;
+  }
+
+  /// Whether water still falls into a cell once the plan is built: from a source that is open
+  /// below, from water which is itself still fed, or from a cell that the site does not hold.
+  private static boolean fallsInto(
+      Function<Position, Optional<BlockState>> after, Position at, Map<Position, Boolean> fed) {
+    var up = new Position(at.x(), at.y() + 1, at.z());
+    Optional<BlockState> above = after.apply(up);
+    if (above.isEmpty()) {
       return true;
     }
-    return beside.block().equals(WATER_BLOCK) && (level(beside) >= 8 || level(beside) < level);
+    if (source(above.get())) {
+      return !closedBelow(above.get());
+    }
+    if (!above.get().block().equals(WATER_BLOCK)) {
+      return false;
+    }
+    Boolean known = fed.get(up);
+    if (known == null) {
+      known = stepsFromFeed(after, up, fed) != DRY;
+      fed.put(up, known);
+    }
+    return known;
   }
 
   /// The cells beside water over a block that the water runs to, as the game has it: those with the

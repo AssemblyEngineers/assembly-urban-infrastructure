@@ -2283,10 +2283,11 @@ tries its other places, as it does for anything else in its way. Where none is l
 that has no other place, such as the deck, the solve stops and names the water, the block under it
 and a cell that would get wet. Move the support, or give the water a way. Water that only runs on
 into cells that already hold water stops nothing. Nor does water that runs dry once the plan is
-built, as where the plan cuts a fall off higher up. A cell that a weir or a lock names as its
-waterway may get the water, also where a block of a dam is what turns it into the weir's run through
-the dam's opening. The same holds for every structure that puts a block there: a bridge, a wall, a
-tunnel, a culvert or a weir.
+built, as where the plan cuts a fall off higher up. A structure that stands in the way of a stream
+can make it take another way round, and the solve does not check for that. A cell that a weir or a
+lock names as its waterway may get the water, also where a block of a dam is what turns it into the
+weir's run through the dam's opening. The same holds for every structure that puts a block there: a
+bridge, a wall, a tunnel, a culvert or a weir.
 
 A block of the bridge's own that has been wetted or dried since counts as unchanged, as after a
 canal is filled or a river drained. The next solve writes it by the water around it. Where the cell
