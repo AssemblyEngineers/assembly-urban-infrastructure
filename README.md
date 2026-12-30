@@ -2550,6 +2550,14 @@ The same holds for each other element that was solved for the plan, as
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks#move-or-remove-a-built-structure)
 says of its own. Keeping `data/` in version control is the simplest way to do it.
 
+A solve notices some of this by itself. Where it would stop because a cell isn't as the saved
+record says, and no cell that the bridge changed holds the bridge's block any more, it drops the
+record, takes the world as it is for the ground, and says so in its summary. This helps where a
+rollback also took an earthwork's fill from under the bridge. A hole that you dug there by hand
+then counts as ground too. While one of those blocks is left, the solve stops as before. Where part
+of the bridge lies outside what you fetched, it says how far to capture. Walls, tunnels and the
+other structures are solved the same way.
+
 A plan is only made of the elements in the design, so deleting a built bridge leaves its blocks.
 [Take it out](#taking-a-structure-out) first, which gives back the ground where it stood.
 
