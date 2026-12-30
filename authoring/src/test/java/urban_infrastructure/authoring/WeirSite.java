@@ -80,6 +80,12 @@ final class WeirSite {
   private final Subject weirSubject = new Subject(SPILL);
   private final Subject damSubject = new Subject(DYKE);
 
+  /// Deletes what the last accepted solve of the weir saved.
+  void forgetWeir() {
+    weirSubject.files.clear();
+    weirSubject.stores.clear();
+  }
+
   /// The members that the weir's design writes.
   final Map<String, Object> weir = weirSubject.members;
 

@@ -271,6 +271,11 @@ final class BridgeSite {
     built.put(at, state);
   }
 
+  /// Gives every cell back to the world as it was made.
+  void rollBack() {
+    built.clear();
+  }
+
   /// The block in a cell of the world as it now is.
   BlockState now(Position at) {
     return state(at);
