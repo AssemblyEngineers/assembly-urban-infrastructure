@@ -302,6 +302,12 @@ public abstract class StructureDesign {
     return waterway(at);
   }
 
+  /// Whether water that falls or flows is meant to get to a cell once the structure is built with
+  /// what is applied with it, so that a block may turn it that way.
+  boolean carriesWater(Position at) {
+    return runsThrough(at);
+  }
+
   /// What the check is told of the laid structure.
   CheckMembers members(TypeLayout layout) {
     return layout.members();

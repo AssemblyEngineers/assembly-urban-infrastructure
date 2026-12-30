@@ -170,6 +170,18 @@ final class WallStructure extends StructureDesign {
     }
   }
 
+  /// The columns of a spillway hold the waterway of the weir that takes it, which this solve does
+  /// not lay. It goes on below the dam's level, down the face.
+  @Override
+  boolean carriesWater(Position at) {
+    for (Spillway spillway : notch.spillways()) {
+      if (spillway.takes(at)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @Override
   String spillAdvice(boolean part) {
     return "Move the wall" + (part ? ", or use a kit of full blocks." : ".");

@@ -361,6 +361,7 @@ public final class StructureSolver implements Solver {
             planned,
             Map.of(),
             design::waterway,
+            design::carriesWater,
             design::filledByAnother);
     List<SolvedCell> laid = StructureWater.with(layout.cells(), water.wet());
     if (!water.wet().isEmpty()) {
