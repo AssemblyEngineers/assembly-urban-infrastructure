@@ -40,12 +40,13 @@ record TunnelRoom(
   ///   it
   Optional<String> met(
       TypeRequest request, Map<Position, Long> columns, long top, Set<Position> opening) {
-    var at = new HashSet<Position>();
+    var laid = new HashSet<Position>();
     columns.forEach((column, bottom) -> {
       for (long y = bottom; y <= top; y++) {
-        at.add(new Position(column.x(), y, column.z()));
+        laid.add(new Position(column.x(), y, column.z()));
       }
     });
+    var at = new HashSet<Position>(laid);
     at.addAll(opening);
     if (site.isPresent() && !at.stream().allMatch(cell -> HostLine.contains(site.get(), cell))) {
       return Optional.of("reach past the edge of the site");
@@ -59,7 +60,8 @@ record TunnelRoom(
         return Optional.of("reach into a protected box");
       }
     }
-    if (at.stream().anyMatch(built)) {
+    // Not the way out: at a joint the next element builds there, and the next solve would read it.
+    if (laid.stream().anyMatch(built)) {
       return Optional.of("reach into a block that somebody built");
     }
     if (opening.stream().anyMatch(this::flooded)) {
