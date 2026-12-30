@@ -3151,19 +3151,20 @@ Where the line leaves a mouth at a slant to x and z, a headwall or collar takes 
 The slant is measured against the nearer of the two axes: at 1 in 8, the line moves one block aside
 for every eight along.
 
-* Up to and including 1 in 3, a square face. It is flat along x or z, so the opening, the frame, the
+* Up to and including 3 in 8, a square face. It is flat along x or z, so the opening, the frame, the
   lintel and the sill run straight, and the lining is carried forward to it.
 * Steeper than that, a frame of even width. It follows the slant of the line, is equally wide on both
-  sides of the line when measured along its face, and its lintel is of the `portal` block over its
-  whole height.
+  sides of the line when measured along its face, and the jambs beside the opening and the lintel
+  over it are of the `portal` block.
 
 Each mouth is decided by itself. A square face needs more room than a frame. Where it would reach
 into a bridge or tunnel that goes on from that end, into a structure that the tunnel crosses, into a
-keep box or a protected box, or past the edge of the site, the mouth gets the frame of even width.
-Where the frame has no room either, the mouth keeps the front that follows the stations, which fills
-the gaps between neighboring columns of the sweep so that the wings meet the lining on both sides.
-A mouth gets neither shape where another tunnel carries the same road on within the clear width and
-one station past it.
+keep box or a protected box, into a block that somebody built or another element's block, which the
+tunnel may not replace, or past the edge of the site, the mouth gets the frame of even width. The
+room is judged down to where a headwall is founded. Where the frame has no room either, the mouth
+keeps the front that follows the stations, which fills the gaps between neighboring columns of the
+sweep so that the wings meet the lining on both sides. A mouth gets neither shape where another
+tunnel carries the same road on within the clear width and one station past it.
 
 The summary says which shape each mouth on a slant got, with the reason where it is not the one that
 the slant asks for:
@@ -3172,9 +3173,11 @@ the slant asks for:
 The near mouth is on a slant and gets a frame of even width, since a square face would reach into a protected box. The far mouth is on a slant and gets a square face.
 ```
 
-A shape needs the line to be straight from the portal over the clear width and two stations into the
-tunnel. Where it curves there, the front follows the stations as on any bend, and the summary says
-nothing about a shape. The columns that a shape adds are part of the portal and need no cover. A slot
+A frame of even width needs the line to be straight from the portal over the clear width and two
+stations into the tunnel. A square face also takes a line that bends there, as long as no station of
+that stretch is more than 3 blocks off the line along which it leaves the mouth. Where the line bends
+more than a shape allows, or a mouth on such a bend has no room for a square face, the front follows
+the stations, and the summary says that the line bends there. The columns that a shape adds are part of the portal and need no cover. A slot
 of the type, such as one for lamps, has no places at the stations that a front stands in. A drawn
 `portal_section` and a `flush` end have neither shape.
 
@@ -3209,9 +3212,10 @@ The tunnel's `formation` asks an earthwork that lists it in `fits` for:
 * The ground over each portal and behind it as it is, as wide as the portal, so that nothing there is
   cut. On a slant, that takes in the columns between the front of the portal and the lining.
 * The floor level over the approach, and two stations past a portal where no station was left out. It
-  is the line for a path of its own and a block under the deck for a carried road. The earthwork cuts
-  down to it, or fills up to it where the ground lies lower, so a line that runs out over a valley
-  gets an embankment. The faces are on the sides of the tunnel and of the held ground, and the
+  is the line for a path of its own and a block under the deck for a carried road. At a mouth with a
+  square face or a frame of even width, that takes in the columns before the front that no station
+  from the portal inward reaches. The earthwork cuts down to it, or fills up to it where the ground
+  lies lower, so a line that runs out over a valley gets an embankment. The faces are on the sides of the tunnel and of the held ground, and the
   earthwork's slopes widen the cutting or the embankment from there.
 * At a covered end, the earthwork fills behind the portal. The floor level before it keeps that fill
   out of the mouth.
