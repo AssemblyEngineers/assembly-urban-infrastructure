@@ -131,6 +131,32 @@ final class TypePictureTest {
   }
 
   @Test
+  void drawsTheDeckThickerByItsUndersideAndWhatStandsAtTheSoffitUnderIt() {
+    String type = "guides = [{ name = rib base = soffit up = -4 part = rib }] ";
+
+    // How thick the deck is, and how far under the deck's surface the abutments and the rib are.
+    Function<String, List<Double>> heights =
+        underside -> {
+          Picture picture = picture(type + underside).orElseThrow();
+          var filled = picture.strokes().stream().filter(Picture.Stroke::filled).toList();
+          double surface =
+              filled.getLast().points().stream().mapToDouble(Point::y).max().orElseThrow();
+          double under =
+              filled.getLast().points().stream().mapToDouble(Point::y).min().orElseThrow();
+          double abutment =
+              filled.getFirst().points().stream().mapToDouble(Point::y).max().orElseThrow();
+          return List.of(
+              surface - under,
+              surface - abutment,
+              surface - lines(picture).getFirst().getFirst().y());
+        };
+
+    assertEquals(List.of(1.0, 1.0, 5.0), heights.apply(""));
+    assertEquals(List.of(2.0, 2.0, 6.0), heights.apply("underside = beam"));
+    assertEquals(List.of(4.0, 4.0, 8.0), heights.apply("underside = beam underside_deep = 3"));
+  }
+
+  @Test
   void liftsAGuideByItsShareOfTheLengthInTheMiddle() {
     Picture picture =
         picture("guides = [{ name = rib up = -10 up_middle = 2 share_middle = 1/8 part = rib }]")
