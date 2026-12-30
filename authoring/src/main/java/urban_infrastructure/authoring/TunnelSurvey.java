@@ -174,6 +174,11 @@ final class TunnelSurvey {
     return station(column) - line.first();
   }
 
+  /// Whether no cover is asked of a column.
+  boolean exempted(Position column) {
+    return exempt.test(column);
+  }
+
   /// Leaves columns out of [#profile], as those of another's shaft that pass the tunnel.
   void exempt(Predicate<Position> columns) {
     exempt = columns;

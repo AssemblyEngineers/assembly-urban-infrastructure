@@ -383,6 +383,16 @@ final class SlotLayout {
         && frame.walk.stretch(column, station).stream().anyMatch(frame.joined::theirs);
   }
 
+  /// Whether the front of a mouth stands in a station. The sweep gives the stretches it stands in
+  /// up to single blocks, so a slot has no column there that is as far from what it follows as at
+  /// the others.
+  private boolean fronted(int station) {
+    return !frame.fronted.isEmpty()
+        && frame.columns.offsets().stream()
+            .flatMap(column -> frame.walk.stretch(column, station).stream())
+            .anyMatch(at -> frame.fronted.contains(new Position(at.x(), 0, at.z())));
+  }
+
   /// One Engine slot has one distance from the section it follows. So the columns it is placed from
   /// are as far across from what it follows at all its stations where some are built so, and the
   /// cell of each that is named is the same distance from the guide in height.
@@ -392,7 +402,10 @@ final class SlotLayout {
     // A place in a column that went to a structure that this one meets is not asked for, since it
     // would be placed from another column than every other.
     List<Spot> spots =
-        all.stream().filter(spot -> !gone(spot.column() + move, spot.station())).toList();
+        all.stream()
+            .filter(spot -> !gone(spot.column() + move, spot.station()))
+            .filter(spot -> !fronted(spot.station()))
+            .toList();
     if (spots.isEmpty()) {
       return List.of();
     }

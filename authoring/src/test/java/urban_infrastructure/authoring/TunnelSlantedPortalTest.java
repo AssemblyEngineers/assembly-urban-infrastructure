@@ -1,0 +1,289 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+
+/// The mouths of tunnels whose line is at a slant, five blocks wide inside. A square face is flat
+/// along x or z. A frame of even width stands in the plane square to the line.
+final class TunnelSlantedPortalTest {
+  private static final String SQUARE = "gets a square face.";
+  private static final String EVEN = "gets a frame of even width.";
+
+  /// A line from one point to another, high ground over its middle and none over its last blocks at
+  /// either end.
+  private record Line(Position from, Position to) {
+    Line(long fromX, long fromZ, long toX, long toZ) {
+      this(new Position(fromX, 64, fromZ), new Position(toX, 64, toZ));
+    }
+
+    double length() {
+      return Math.hypot(to.x() - from.x(), to.z() - from.z());
+    }
+
+    /// How far along the line a column is.
+    double along(Position at) {
+      return ((at.x() - from.x()) * (to.x() - from.x()) + (at.z() - from.z()) * (to.z() - from.z()))
+          / length();
+    }
+
+    /// The coordinate of a column along whichever of x and z is nearer to the line.
+    long major(Position at) {
+      return Math.abs(to.x() - from.x()) >= Math.abs(to.z() - from.z()) ? at.x() : at.z();
+    }
+
+    /// Whether the ground is high over a column: twelve blocks from either end, counted along the
+    /// line or along the nearer of x and z. With one of the two alone, a collar on some slants is
+    /// left without cover by a corner of the step.
+    boolean buries(Position at) {
+      double along = along(at);
+      long first = Math.min(major(from), major(to));
+      long last = Math.max(major(from), major(to));
+      return along >= 12 && along <= length() - 12
+          || major(at) >= first + 12 && major(at) <= last - 12;
+    }
+
+    Position point(double along, double aside, long y) {
+      double x = (to.x() - from.x()) / length();
+      double z = (to.z() - from.z()) / length();
+      return new Position(
+          Math.round(from.x() + along * x - aside * z),
+          y,
+          Math.round(from.z() + along * z + aside * x));
+    }
+  }
+
+  private static final List<Line> SLIGHT =
+      List.of(
+          new Line(0, 0, 40, 5),
+          new Line(0, 0, 40, 13),
+          new Line(0, 0, 39, 13),
+          new Line(39, 13, 0, 0),
+          new Line(0, 0, 40, -13),
+          new Line(0, 0, 13, 39));
+
+  private static final List<Line> STEEP =
+      List.of(
+          new Line(0, 0, 40, 14),
+          new Line(40, 14, 0, 0),
+          new Line(0, 0, 40, 16),
+          new Line(0, 0, 14, 40),
+          new Line(0, 0, 28, 28));
+
+  private static BridgeSite site(String type, Line line, boolean buried) {
+    var site = new BridgeSite();
+    site.bridge.put("path", List.of(line.from(), line.to()));
+    site.bridge.put("clear_width", 5L);
+    site.bridge.put("type", type);
+    site.types +=
+        TunnelPortalSolveTest.type("ringed", "portal_form = collar\n  portal = portal")
+            + TunnelPortalSolveTest.type(
+                "ringed_cover", "method = covered\n  portal_form = collar\n  portal = portal");
+    site.ground = (x, z) -> buried && line.buries(new Position(x, 0, z)) ? 90 : 64;
+    return site;
+  }
+
+  @Test
+  void aBoredHeadwallTakesTheShapeOfItsSlant() {
+    bothShapes("std_bored", true);
+  }
+
+  @Test
+  void aCoveredHeadwallTakesTheShapeOfItsSlant() {
+    bothShapes("std_covered", false);
+  }
+
+  @Test
+  void aBoredCollarTakesTheShapeOfItsSlant() {
+    bothShapes("ringed", true);
+  }
+
+  @Test
+  void aCoveredCollarTakesTheShapeOfItsSlant() {
+    bothShapes("ringed_cover", false);
+  }
+
+  @Test
+  void aSquareFaceWithNoRoomForItsLongerSideGivesWayToAnEvenFrame() {
+    Line line = new Line(0, 0, 40, 13);
+    BridgeSite open = site("std_bored", line, true);
+    Solution square = TunnelPortalSolveTest.solved(open);
+    open.build(TunnelPortalSolveTest.accept(open, square));
+    List<Position> face = portal(open, line, true);
+    // The line runs towards +z, so the near face has further to reach on its -z side.
+    long edge = face.stream().mapToLong(Position::z).min().orElseThrow();
+    long flat = line.major(face.getFirst());
+
+    BridgeSite site = site("std_bored", line, true);
+    site.protections.add(new Box(new Position(flat, 60, edge), new Position(flat, 80, edge)));
+    Solution solution = TunnelPortalSolveTest.solved(site);
+
+    assertTrue(
+        solution
+            .summary()
+            .contains(
+                "The near mouth is on a slant and gets a frame of even width, since a square face"
+                    + " would reach into a protected box."),
+        solution.summary());
+    assertTrue(solution.summary().contains("The far mouth is on a slant and " + SQUARE));
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+    assertEven(line, portal(site, line, true));
+  }
+
+  /// A course that ran in from a wing of the face would stand in the open at this collar, and stop
+  /// the solve for want of ground over it.
+  @Test
+  void theWingsOfASquareFaceRunNoCourseInwards() {
+    Line line = new Line(0, 0, 40, 13);
+    BridgeSite site = site("ringed", line, false);
+    site.ground = (x, _) -> x >= 12 && x <= 28 ? 90 : 64;
+
+    built(site, line, SQUARE);
+  }
+
+  private static void bothShapes(String type, boolean buried) {
+    for (Line line : SLIGHT) {
+      BridgeSite site = built(site(type, line, buried), line, SQUARE);
+      for (boolean near : new boolean[] {true, false}) {
+        List<Position> face = portal(site, line, near);
+        assertEquals(1, face.stream().mapToLong(line::major).distinct().count(), line + " " + face);
+      }
+    }
+    for (Line line : STEEP) {
+      BridgeSite site = built(site(type, line, buried), line, EVEN);
+      assertEven(line, portal(site, line, true));
+      assertEven(line, portal(site, line, false));
+    }
+  }
+
+  /// A frame in the plane square to the line, which a face flat along an axis is not.
+  private static void assertEven(Line line, List<Position> face) {
+    var along = face.stream().mapToDouble(line::along).summaryStatistics();
+    assertTrue(along.getMax() - along.getMin() <= 2.5, line + " " + face);
+    assertTrue(face.stream().mapToLong(line::major).distinct().count() > 2, line + " " + face);
+    var apart = new HashSet<>(face);
+    var next = new ArrayDeque<>(List.of(face.getFirst()));
+    apart.remove(face.getFirst());
+    while (!next.isEmpty()) {
+      for (Position by : beside(next.remove())) {
+        if (apart.remove(by)) {
+          next.add(by);
+        }
+      }
+    }
+    assertEquals(Set.of(), apart, line + " columns that touch the others at a corner alone");
+  }
+
+  private static BridgeSite built(BridgeSite site, Line line, String shape) {
+    Solution solution = TunnelPortalSolveTest.solved(site);
+    for (String mouth : List.of("near", "far")) {
+      assertTrue(
+          solution.summary().contains("The " + mouth + " mouth is on a slant and " + shape),
+          line + " " + solution.summary());
+    }
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+    TunnelPortalSolveTest.cut(site, TunnelPortalSolveTest.formation(solution));
+    assertClear(site, line);
+    assertClosed(site, line);
+    assertHeld(site, line);
+    return site;
+  }
+
+  /// The columns of the portal's block at one end.
+  private static List<Position> portal(BridgeSite site, Line line, boolean near) {
+    var columns = new HashSet<Position>();
+    site.changes()
+        .forEach((at, block) -> {
+          if (block.equals("test:portal") && line.along(at) < line.length() / 2 == near) {
+            columns.add(new Position(at.x(), 0, at.z()));
+          }
+        });
+    assertTrue(!columns.isEmpty(), "no portal at " + (near ? "the near end" : "the far end"));
+    return new ArrayList<>(columns);
+  }
+
+  /// The road is open over its width, from one end of the line to the other.
+  private static void assertClear(BridgeSite site, Line line) {
+    for (double along = 0; along <= line.length(); along += 0.25) {
+      for (double aside = -1.5; aside <= 1.5; aside += 0.25) {
+        for (long y = 65; y <= 67; y++) {
+          Position at = line.point(along, aside, y);
+          assertEquals("minecraft:air", site.now(at).block(), line + " " + at);
+        }
+      }
+    }
+  }
+
+  /// No air in the bore touches the ground, up to two blocks behind each face.
+  private static void assertClosed(BridgeSite site, Line line) {
+    double first = portal(site, line, true).stream().mapToDouble(line::along).max().orElseThrow();
+    double last = portal(site, line, false).stream().mapToDouble(line::along).min().orElseThrow();
+    var seen = new HashSet<Position>();
+    var next = new ArrayDeque<>(List.of(line.point(line.length() / 2, 0, 66)));
+    while (!next.isEmpty()) {
+      Position at = next.remove();
+      for (Position beside : beside(at)) {
+        String block = site.now(beside).block();
+        double along = line.along(beside);
+        if (along < first + 1 || along > last - 1 || beside.y() < 65) {
+          continue;
+        }
+        if (block.equals("minecraft:air")) {
+          assertTrue(seen.size() < 20_000, line + " the bore is open at " + beside);
+          if (seen.add(beside)) {
+            next.add(beside);
+          }
+        } else {
+          assertTrue(block.startsWith("test:"), line + " " + block + " shows at " + beside);
+        }
+      }
+    }
+    assertTrue(seen.size() > 100, line + " " + seen.size());
+  }
+
+  /// Every block of the tunnel reaches the ground through blocks that share a side.
+  private static void assertHeld(BridgeSite site, Line line) {
+    Set<Position> loose = new HashSet<>();
+    site.changes()
+        .forEach((at, block) -> {
+          if (block.startsWith("test:")) {
+            loose.add(at);
+          }
+        });
+    var next = new ArrayDeque<Position>();
+    for (Position at : loose) {
+      if (beside(at).stream()
+          .anyMatch(by -> !loose.contains(by) && !site.now(by).block().equals("minecraft:air"))) {
+        next.add(at);
+      }
+    }
+    next.forEach(loose::remove);
+    while (!next.isEmpty()) {
+      for (Position by : beside(next.remove())) {
+        if (loose.remove(by)) {
+          next.add(by);
+        }
+      }
+    }
+    assertEquals(Set.of(), loose, line.toString());
+  }
+
+  private static List<Position> beside(Position at) {
+    return List.of(
+        new Position(at.x() - 1, at.y(), at.z()),
+        new Position(at.x() + 1, at.y(), at.z()),
+        new Position(at.x(), at.y() - 1, at.z()),
+        new Position(at.x(), at.y() + 1, at.z()),
+        new Position(at.x(), at.y(), at.z() - 1),
+        new Position(at.x(), at.y(), at.z() + 1));
+  }
+}

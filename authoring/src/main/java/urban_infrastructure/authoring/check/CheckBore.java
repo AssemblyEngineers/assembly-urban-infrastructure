@@ -25,8 +25,8 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param covered the columns of the covered stations, and those of bored ones that ask for the
 ///   ground of a road over them
 /// @param road the line that the tunnel is on, whose carried deck past an end is the road's
-/// @param uncovered the columns, at height 0, that ask for no cover, those of a collar that stands
-///   out of the ground
+/// @param uncovered the columns, at height 0, that ask for no cover, those of a collar or of the
+///   front of a slanted mouth, which may stand out of the ground
 /// @param portals the portals of the tunnel, none for one with flush ends
 /// @param guard the box of the protection that the solve proposes, empty where it proposes none
 public record CheckBore(

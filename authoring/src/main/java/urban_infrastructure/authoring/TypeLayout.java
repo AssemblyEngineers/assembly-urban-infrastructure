@@ -238,12 +238,18 @@ public final class TypeLayout {
 
   /// As [#lay(StructureType, TypeRequest)], with the ends of a tunnel that get its portal.
   static TypeLayout lay(StructureType type, TypeRequest request, TunnelEnds ends) {
+    return lay(type, request, ends, TunnelRoom.OPEN);
+  }
+
+  /// As [#lay(StructureType, TypeRequest, TunnelEnds)] on a site, with what stands round the mouths
+  /// of a tunnel.
+  static TypeLayout lay(StructureType type, TypeRequest request, TunnelEnds ends, TunnelRoom room) {
     var frame = new Frame(type.spec(), request);
     KitNames.require(frame);
     return switch (type.kind()) {
       case BRIDGE -> supportedDeck(frame);
       case WALL -> wall(frame);
-      case TUNNEL -> tunnel(frame, ends);
+      case TUNNEL -> tunnel(frame, ends, room);
     };
   }
 
@@ -427,13 +433,13 @@ public final class TypeLayout {
     return finish(frame, guides, supports.legs(), supports, wall, null, List.of(), Map.of());
   }
 
-  private static TypeLayout tunnel(Frame frame, TunnelEnds ends) {
-    TunnelLayout tunnel = TunnelLayout.of(frame, ends);
+  private static TypeLayout tunnel(Frame frame, TunnelEnds ends, TunnelRoom room) {
+    TunnelLayout tunnel = TunnelLayout.of(frame, ends, room);
     var guides =
         new GuideLayout(frame, tunnel::floor, tunnel::crown, tunnel::clear)
             .lay(List.of(), Map.of());
     tunnel.build();
-    List<Position> clear = withTheDeck(frame, tunnel.space());
+    List<Position> clear = tunnel.withTheFronts(withTheDeck(frame, tunnel.space()));
     leaveTheRoad(frame, clear);
     tunnel.leaveTheWayIn(clear);
     new SectionLayout(frame, guides, tunnel, new TreeSet<>(clear)).lay();

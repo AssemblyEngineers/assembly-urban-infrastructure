@@ -101,6 +101,9 @@ final class Frame {
   /// sweep gives their blocks up to them where it holds them at a lower rank.
   final Map<Position, Spare.Held> loose = new LinkedHashMap<>();
 
+  /// The columns, at height 0, of a front that stands apart from the stations of its mouth.
+  final Set<Position> fronted = new HashSet<>();
+
   private @Nullable LaidLine laid;
   private @Nullable List<Side> headings;
 

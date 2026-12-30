@@ -47,7 +47,7 @@ final class TunnelPortalSolveTest {
     return site;
   }
 
-  private static String type(String name, String more) {
+  static String type(String name, String more) {
     return """
 
     tunnel_type %s {
@@ -904,7 +904,7 @@ final class TunnelPortalSolveTest {
 
   /// Takes down every column of the rows to the height that each asks, as an earthwork does where
   /// the ground stands higher.
-  private static void cut(BridgeSite site, Formation.Decoded asked) {
+  static void cut(BridgeSite site, Formation.Decoded asked) {
     for (Formation.Row row : asked.rows()) {
       for (long y = 100; y > row.topY(); y--) {
         var at = new Position(row.x(), y, row.z());
@@ -916,7 +916,7 @@ final class TunnelPortalSolveTest {
     }
   }
 
-  private static Formation.Decoded formation(Solution solution) {
+  static Formation.Decoded formation(Solution solution) {
     return Formation.decode(solution.others().getFirst().data());
   }
 
@@ -925,7 +925,7 @@ final class TunnelPortalSolveTest {
     return asked.rows() + " " + TunnelCoverTest.kept(asked).stream().sorted().toList();
   }
 
-  private static Solution solved(BridgeSite site) {
+  static Solution solved(BridgeSite site) {
     return switch (new StructureSolver(TunnelStructure::read).solve(site.problem(), null)) {
       case Solution solution -> solution;
       case Stopped stopped -> throw new AssertionError(stopped.summary());
@@ -943,7 +943,7 @@ final class TunnelPortalSolveTest {
   }
 
   /// Takes a solve as an editor does: its solved files and its store are the tunnel's from now on.
-  private static Solved accept(BridgeSite site, Solution solution) {
+  static Solved accept(BridgeSite site, Solution solution) {
     ByteBuffer formation = solution.others().getFirst().data();
     Solved solved;
     try {

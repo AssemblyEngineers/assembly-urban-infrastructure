@@ -21,7 +21,8 @@ final class TunnelPortalCover {
 
   private TunnelPortalCover() {}
 
-  /// @param mouth the portal, of which only the station and the reach of the lining are read
+  /// @param mouth the portal, of which only the station, the reach of the lining and the shape on a
+  ///   slant are read
   /// @param line the line with the stretch that is built
   /// @param walk the columns beside the line
   /// @param taken the columns, at height 0, of the clear space and of the carried deck, which no
@@ -45,14 +46,19 @@ final class TunnelPortalCover {
     var cover = new LinkedHashSet<Position>();
     var beside = new LinkedHashSet<Position>();
     var threshold = new LinkedHashSet<Position>();
-    TunnelFace.columns(
-            walk,
-            mouth.station(),
-            mouth.sign(),
-            -((width - 1) / 2),
-            width / 2,
-            mouth.left() - tunnel.portalOut(),
-            mouth.right() + tunnel.portalOut())
+    mouth
+        .slant()
+        .flatMap(TunnelMouth.Slant::front)
+        .map(TunnelFront::face)
+        .orElseGet(() ->
+            TunnelFace.columns(
+                walk,
+                mouth.station(),
+                mouth.sign(),
+                -((width - 1) / 2),
+                width / 2,
+                mouth.left() - tunnel.portalOut(),
+                mouth.right() + tunnel.portalOut()))
         .forEach((column, over) -> {
           long from = over ? floor + tunnel.clearHeight() + 1 : floor;
           for (long y = from; y <= top; y++) {

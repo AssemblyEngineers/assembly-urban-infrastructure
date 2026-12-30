@@ -719,11 +719,13 @@ final class TypeTunnelTest {
             ROLES,
             TypeDeck.carried(3, 1));
     var layout =
-        TunnelLayout.of(new Frame(input.type().spec(), request), new TunnelEnds(true, false));
+        TunnelLayout.of(
+            new Frame(input.type().spec(), request), new TunnelEnds(true, false), TunnelRoom.OPEN);
     var way = layout.way(-1, new HashSet<>(layout.space()));
     assertEquals(new StretchEnds.Stations(20, 23), way.stations());
     assertTrue(way.cells().contains(new Position(6, 65, 6)));
-    var mouth = new TunnelMouth(24, -1, -9, 9, -9, 9, 8, Set.of(), Optional.of(way));
+    var mouth =
+        new TunnelMouth(24, -1, -9, 9, -9, 9, 8, Set.of(), Optional.of(way), Optional.empty());
     var survey =
         new TunnelSurvey(
             context,

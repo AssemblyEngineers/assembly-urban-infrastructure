@@ -93,7 +93,7 @@ final class TunnelPortalShapeTest {
       }
       checked++;
       boolean alongX = Math.abs(out.x()) >= Math.abs(out.z());
-      Map<Position, Boolean> face = shape(out, 1).evenFrame(-4, 4, OPEN);
+      Map<Position, Boolean> face = shape(out, 1).evenFrame(0, -4, 4, OPEN);
 
       var rows = new TreeMap<Long, Boolean>();
       face.forEach((at, over) -> {
@@ -121,11 +121,11 @@ final class TunnelPortalShapeTest {
       Map<Position, Boolean> columns =
           far.square()
               ? far.squareFace(front(out), -5, 4, new TunnelPortalShape.Offsets(-3, 2))
-              : far.evenFrame(-5, 4, new TunnelPortalShape.Offsets(-3, 2));
+              : far.evenFrame(0, -5, 4, new TunnelPortalShape.Offsets(-3, 2));
       Map<Position, Boolean> turned =
           near.square()
               ? near.squareFace(front(out), -4, 5, new TunnelPortalShape.Offsets(-2, 3))
-              : near.evenFrame(-4, 5, new TunnelPortalShape.Offsets(-2, 3));
+              : near.evenFrame(0, -4, 5, new TunnelPortalShape.Offsets(-2, 3));
 
       assertFalse(columns.isEmpty());
       assertEquals(columns, turned, out.toString());

@@ -117,7 +117,8 @@ final class TunnelStructure extends StructureDesign {
   @SuppressWarnings("NullAway.Init")
   private TunnelApproach approach;
 
-  /// The columns of the collar stations, which ask for no cover.
+  /// The columns of the collar stations and of the fronts of slanted mouths, which ask for no
+  /// cover.
   private Set<Position> uncovered = Set.of();
 
   private final List<Supports.Below> crossed;
@@ -492,7 +493,10 @@ final class TunnelStructure extends StructureDesign {
 
   @Override
   protected TypeLayout lay() {
-    layout = TypeLayout.lay(type, request, stretch.ends());
+    var room =
+        new TunnelRoom(
+            Optional.of(problem.bounds()), crossed, TunnelNeighbors.of(problem, written));
+    layout = TypeLayout.lay(type, request, stretch.ends(), room);
     bore = layout.clear();
     emptied = bore;
     return layout;
@@ -716,6 +720,8 @@ final class TunnelStructure extends StructureDesign {
       survey.onGround(StructureCrossings.onGround(problem, crossed));
     }
     survey.requireClear(context.subject());
+    Set<Position> fronts = fronts(layout.mouths());
+    survey.exempt(fronts::contains);
     TunnelProfile natural = survey.profile(minCover);
     for (int station = 0; station < natural.cover().length; station++) {
       if (stretch.collar(station)) {
@@ -735,7 +741,8 @@ final class TunnelStructure extends StructureDesign {
     cover.require(context.subject(), survey, line);
     uncovered =
         survey.reached().stream()
-            .filter(column -> stretch.collar(survey.stationFromFirst(column)))
+            .filter(column ->
+                fronts.contains(column) || stretch.collar(survey.stationFromFirst(column)))
             .collect(Collectors.toCollection(LinkedHashSet::new));
     approach = TunnelApproach.of(site(context, survey), layout.mouths());
     List<Position> wayIn =
@@ -748,6 +755,19 @@ final class TunnelStructure extends StructureDesign {
             cover);
     emptied = Stream.concat(bore.stream(), wayIn.stream()).distinct().toList();
     survey.requireUnbuilt(context.subject(), emptied);
+  }
+
+  /// The columns, at height 0, of the fronts of slanted mouths and of what joins them to the walked
+  /// lining. They are of the portals and need no cover, as a collar doesn't.
+  private static Set<Position> fronts(List<TunnelMouth> mouths) {
+    var found = new LinkedHashSet<Position>();
+    mouths.stream()
+        .flatMap(mouth -> mouth.slant().flatMap(TunnelMouth.Slant::front).stream())
+        .forEach(front -> {
+          found.addAll(front.face().keySet());
+          found.addAll(front.behind().keySet());
+        });
+    return found;
   }
 
   /// The stations left to the approach with air under the carried road's deck. The tunnel answers
@@ -891,6 +911,7 @@ final class TunnelStructure extends StructureDesign {
         + (felled.isEmpty() ? "" : " Trees felled: " + felled.size() + ".")
         + (cover.any() ? covering() : "")
         + portalsTold()
+        + shapesTold(layout.mouths())
         + hangingTold()
         + guard.map(box -> TunnelGuard.told(problem.element().name(), box)).orElse("")
         + " Cover by station: "
@@ -915,6 +936,28 @@ final class TunnelStructure extends StructureDesign {
         + endTold("far", line.last(), written.last() - line.last(), stretch.ends().far())
         + neighborTold("from", line.first(), written.first(), -1)
         + neighborTold("up to", line.last(), written.last(), 1);
+  }
+
+  /// Which shape each mouth on a slant took, and why where there was no room for another.
+  private static String shapesTold(List<TunnelMouth> mouths) {
+    return mouths.stream()
+        .flatMap(mouth -> mouth.slant().map(slant -> shapeTold(mouth.sign(), slant)).stream())
+        .collect(Collectors.joining());
+  }
+
+  private static String shapeTold(int sign, TunnelMouth.Slant slant) {
+    String mouth = " The " + (sign < 0 ? "near" : "far") + " mouth is on a slant and ";
+    var front = slant.front();
+    if (front.isEmpty()) {
+      return mouth
+          + "keeps the front that follows the stations, since a frame of even width would "
+          + slant.lack().orElseThrow()
+          + ".";
+    }
+    return mouth
+        + (front.get().square() ? "gets a square face" : "gets a frame of even width")
+        + slant.lack().map(why -> ", since a square face would " + why).orElse("")
+        + ".";
   }
 
   /// That stations lie open between this tunnel and one that its design lets it meet. A solve

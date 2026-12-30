@@ -57,12 +57,15 @@ record TunnelPortalShape(Position at, long dx, long dz, int sign) {
   }
 
   /// The columns of an even frame, with the parameters of [#squareFace] other than the front.
-  Map<Position, Boolean> evenFrame(long left, long right, Offsets open) {
+  ///
+  /// @param shift how far into the tunnel from the station's cell the frame stands, in blocks along
+  ///   the nearer axis
+  Map<Position, Boolean> evenFrame(long shift, long left, long right, Offsets open) {
     var face = new LinkedHashMap<Position, Boolean>();
-    long reach = Math.max(-left, right) + 1;
-    long origin = alongX() ? at.z() : at.x();
+    long reach = 2 * (Math.max(-left, right) + Math.abs(shift)) + 2;
+    long origin = row(at);
     for (long row = origin - reach; row <= origin + reach; row++) {
-      add(face, column(square(row), row), left, right, open);
+      add(face, column(square(row) + inward() * shift, row), left, right, open);
     }
     return face;
   }
@@ -78,18 +81,54 @@ record TunnelPortalShape(Position at, long dx, long dz, int sign) {
   }
 
   /// Whether a column is no further to a side than half a block past the outermost offset there.
-  private boolean within(Position column, long left, long right) {
+  boolean within(Position column, long left, long right) {
     long across = 2 * sign * (dx * (column.z() - at.z()) - dz * (column.x() - at.x()));
     long half = across < 0 ? 1 - 2 * left : 2 * right + 1;
     return across * across <= half * half * (dx * dx + dz * dz);
+  }
+
+  /// Whether a column is no further into the tunnel than the edge of what the station lays: the
+  /// lining of a station reaches square to the line, and jagged by up to the diagonal of a block.
+  boolean unreached(Position column) {
+    long ahead = dx * (column.x() - at.x()) + dz * (column.z() - at.z());
+    return ahead >= 0 || ahead * ahead <= 2 * (dx * dx + dz * dz);
   }
 
   private boolean alongX() {
     return Math.abs(dx) >= Math.abs(dz);
   }
 
-  private Position column(long along, long row) {
+  Position column(long along, long row) {
     return alongX() ? new Position(along, 0, row) : new Position(row, 0, along);
+  }
+
+  /// The coordinate of a column on the nearer axis.
+  long along(Position column) {
+    return alongX() ? column.x() : column.z();
+  }
+
+  /// The row of a column, which is its coordinate on the other axis.
+  long row(Position column) {
+    return alongX() ? column.z() : column.x();
+  }
+
+  /// 1 where the tunnel goes on from the mouth toward higher coordinates of the nearer axis.
+  long inward() {
+    return -Long.signum(alongX() ? dx : dz);
+  }
+
+  /// A step from the mouth into the open, along the nearer axis.
+  Position out() {
+    return column(-inward(), 0);
+  }
+
+  /// The offset nearest to the line that a column is within, negative to the left.
+  long offset(Position column) {
+    long reach = 0;
+    while (!within(column, -reach, reach)) {
+      reach++;
+    }
+    return within(column, 0, reach) ? reach : -reach;
   }
 
   /// The row where the line crosses a face at a coordinate on its nearer axis.
@@ -100,7 +139,7 @@ record TunnelPortalShape(Position at, long dx, long dz, int sign) {
   }
 
   /// The coordinate, on the nearer axis, of the plane square to the line in one row.
-  private long square(long row) {
+  long square(long row) {
     return alongX()
         ? at.x() - nearest((row - at.z()) * dz, dx)
         : at.z() - nearest((row - at.x()) * dx, dz);

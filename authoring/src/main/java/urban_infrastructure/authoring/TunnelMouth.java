@@ -18,6 +18,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param mouth the cells of the clear space at the station and a block out of it, none of which
 ///   the portal may take
 /// @param entrance the stations and clear space just past the portal, absent at an end of the line
+/// @param slant what a headwall or collar does at a mouth on a slant, absent at one along x or z
 record TunnelMouth(
     int station,
     int sign,
@@ -27,7 +28,8 @@ record TunnelMouth(
     long portalRight,
     long roof,
     Set<Position> mouth,
-    Optional<Way> entrance) {
+    Optional<Way> entrance,
+    Optional<Slant> slant) {
   TunnelMouth {
     mouth = Collections.unmodifiableSet(new LinkedHashSet<>(mouth));
   }
@@ -38,6 +40,12 @@ record TunnelMouth(
       cells = Collections.unmodifiableSet(new LinkedHashSet<>(cells));
     }
   }
+
+  /// The front of a mouth on a slant.
+  ///
+  /// @param front the shape it has, none where it follows the walked stations in steps
+  /// @param lack why it has not the shape that its slant asks for, as what that would reach
+  record Slant(Optional<TunnelFront> front, Optional<String> lack) {}
 
   /// The clear cells on the line just past the portal that nothing of the tunnel takes.
   Set<Position> way() {

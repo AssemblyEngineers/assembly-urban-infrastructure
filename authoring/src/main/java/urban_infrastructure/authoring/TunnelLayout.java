@@ -16,6 +16,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Form;
@@ -50,7 +51,8 @@ final class TunnelLayout {
   /// Lining that can show at the feet of the jambs, without changing the sweep.
   private final Map<Position, Part> jambs = new LinkedHashMap<>();
 
-  private record Sill(Position column, int station, boolean over, Part part, Position inward) {}
+  private record Sill(
+      Position column, int station, boolean over, Part part, Position inward, boolean lined) {}
 
   /// The actual floor and roof courses at each mouth, before the sweep gives up any cells.
   private final Map<Integer, List<Columns.Span>> courses = new TreeMap<>();
@@ -73,12 +75,27 @@ final class TunnelLayout {
   /// @param inside the outermost offsets of the lining
   /// @param across the outermost offsets of the portal
   /// @param top the height of its highest block
-  private record Built(int station, int sign, Around inside, Around across, long top) {}
+  /// @param slant the front it has where the line leaves it at a slant
+  private record Built(
+      int station,
+      int sign,
+      Around inside,
+      Around across,
+      long top,
+      Optional<TunnelMouth.Slant> slant) {
+    Optional<TunnelFront> front() {
+      return slant.flatMap(TunnelMouth.Slant::front);
+    }
+  }
 
   /// A rectangle of a cross-section, with heights from the line's.
   private record Around(long left, long right, long bottom, long top) {}
 
-  private TunnelLayout(Frame frame, long height, long deep, TunnelEnds ends) {
+  /// What a front of its own shape may not reach into.
+  private final TunnelRoom room;
+
+  private TunnelLayout(Frame frame, long height, long deep, TunnelEnds ends, TunnelRoom room) {
+    this.room = room;
     this.frame = frame;
     this.tunnel = frame.spec.requiredTunnel();
     this.height = height;
@@ -93,7 +110,8 @@ final class TunnelLayout {
   /// of a carried deck.
   ///
   /// @param ends the ends that get the type's portal
-  static TunnelLayout of(Frame frame, TunnelEnds ends) {
+  /// @param room what stands round the mouths
+  static TunnelLayout of(Frame frame, TunnelEnds ends, TunnelRoom room) {
     TypeSpec.Tunnel tunnel = frame.spec.requiredTunnel();
     long deep = 0;
     OptionalLong width = tunnel.clearWidth();
@@ -121,7 +139,7 @@ final class TunnelLayout {
               + " of the deck it carries. Widen it, or leave clear_width out so that it takes the"
               + " deck's width");
     }
-    return new TunnelLayout(frame, tunnel.clearHeight(), deep, ends);
+    return new TunnelLayout(frame, tunnel.clearHeight(), deep, ends, room);
   }
 
   /// Whether a deck of an odd width, centered on the line, sticks out of a space on either side.
@@ -201,6 +219,7 @@ final class TunnelLayout {
     int first = Math.min(station + sign, end);
     int last = Math.max(station + sign, end);
     var cells = new LinkedHashSet<>(space(first, last));
+    front(sign).ifPresent(front -> openAhead(front, station, reach, cells));
     cells.removeAll(taken);
     frame.reserved.addAll(cells);
     return new TunnelMouth.Way(new StretchEnds.Stations(first, last), cells);
@@ -240,12 +259,10 @@ final class TunnelLayout {
               outer.bottom(),
               outer.top() + tunnel.portalUp());
       if (ends.near()) {
-        portal(frame.first, -1, outer, across, part);
-        built.add(new Built(frame.first, -1, outer, across, across.top()));
+        built.add(mouthPortal(frame.first, -1, outer, across, part));
       }
       if (ends.far()) {
-        portal(frame.last(), 1, outer, across, part);
-        built.add(new Built(frame.last(), 1, outer, across, across.top()));
+        built.add(mouthPortal(frame.last(), 1, outer, across, part));
       }
     }
     ribs();
@@ -286,10 +303,10 @@ final class TunnelLayout {
   /// Takes note of the open ends of a flush type, which builds nothing there but has an approach.
   private void mouthsAlone(Around outer) {
     if (ends.near()) {
-      built.add(new Built(frame.first, -1, outer, outer, outer.top()));
+      built.add(new Built(frame.first, -1, outer, outer, outer.top(), Optional.empty()));
     }
     if (ends.far()) {
-      built.add(new Built(frame.last(), 1, outer, outer, outer.top()));
+      built.add(new Built(frame.last(), 1, outer, outer, outer.top(), Optional.empty()));
     }
   }
 
@@ -309,6 +326,7 @@ final class TunnelLayout {
           }
         }
       }
+      portal.front().ifPresent(front -> mouthOf(front, portal.station(), mouth, true));
       mouths.add(
           new TunnelMouth(
               portal.station(),
@@ -319,7 +337,8 @@ final class TunnelLayout {
               portal.across().right(),
               portal.inside().top(),
               mouth,
-              portal.sign() < 0 ? nearWay : farWay));
+              portal.sign() < 0 ? nearWay : farWay,
+              portal.slant()));
     }
     return mouths;
   }
@@ -604,6 +623,213 @@ final class TunnelLayout {
     }
   }
 
+  private Built mouthPortal(int station, int sign, Around outer, Around across, Part part) {
+    var slant = slant(station, sign, outer, across);
+    var built = new Built(station, sign, outer, across, across.top(), slant);
+    if (built.front().isPresent()) {
+      stand(station, outer, across, part, built.front().get());
+    } else {
+      portal(station, sign, outer, across, part);
+    }
+    return built;
+  }
+
+  /// The front of a mouth on a slant: a square face for a slight one where it has room, or else a
+  /// frame of even width where that has, or else none of its own.
+  private Optional<TunnelMouth.Slant> slant(int station, int sign, Around outer, Around across) {
+    int inner =
+        TunnelFront.inner(station, sign, frame.right - frame.left + 1, frame.first, frame.last());
+    var shape = TunnelFront.slant(frame.request.line(), station, inner, sign);
+    if (shape.isEmpty()) {
+      return Optional.empty();
+    }
+    var reach =
+        new TunnelFront.Reach(
+            station,
+            inner,
+            new TunnelPortalShape.Offsets(outer.left(), outer.right()),
+            new TunnelPortalShape.Offsets(across.left(), across.right()),
+            new TunnelPortalShape.Offsets(frame.left, frame.right));
+    Optional<String> lack = Optional.empty();
+    if (shape.get().square()) {
+      var square = TunnelFront.of(shape.get(), true, frame.walk, reach, _ -> false);
+      lack = joinedAt(sign).or(() -> met(square, station, sign, outer, across));
+      if (lack.isEmpty()) {
+        return Optional.of(new TunnelMouth.Slant(Optional.of(square), lack));
+      }
+    }
+    var even = TunnelFront.of(shape.get(), false, frame.walk, reach, frame.joined::theirs);
+    var none = met(even, station, sign, outer, across);
+    return Optional.of(
+        none.isPresent()
+            ? new TunnelMouth.Slant(Optional.empty(), none)
+            : new TunnelMouth.Slant(Optional.of(even), lack));
+  }
+
+  /// Whatever begins or ends at a mouth, which a square face would stand across.
+  private Optional<String> joinedAt(int sign) {
+    return frame.request.joints().stream()
+        .filter(joint -> joint.lower() == sign > 0)
+        .map(joint -> "reach into " + joint.other())
+        .findFirst();
+  }
+
+  private Optional<String> met(
+      TunnelFront front, int station, int sign, Around outer, Around across) {
+    if (room.neighbored(station, sign, Closing.reach(frame.right - frame.left + 1))) {
+      return Optional.of("reach into another tunnel");
+    }
+    var columns = new ArrayList<>(front.face().keySet());
+    columns.addAll(front.behind().keySet());
+    long line = frame.line(station);
+    return room.met(
+        frame.request,
+        columns,
+        frame.world(line + outer.bottom()),
+        frame.world(line + across.top()));
+  }
+
+  /// Sets the columns of a front and of the lining behind it one by one, since no section of the
+  /// sweep reaches ahead of the end of its line.
+  private void stand(int station, Around outer, Around across, Part part, TunnelFront front) {
+    long line = frame.line(station);
+    front
+        .behind()
+        .forEach((column, offset) -> {
+          for (Columns.Span span : lining(offset, station)) {
+            for (long up = span.bottom(); up <= span.top(); up++) {
+              hold(column, up, PartClasses.LINING, offset, span.part());
+            }
+          }
+        });
+
+    frame.fronted.addAll(front.face().keySet());
+    front
+        .face()
+        .forEach((column, over) -> frontColumn(station, outer, across, part, front, column, over));
+    if (frame.request.deck() instanceof TypeDeck.Bare) {
+      // A wing beside the lining has nothing behind it, and a course run inward from there would
+      // cross open ground to reach the lining.
+      sill(
+          station,
+          front.shape().out(),
+          front.face(),
+          part,
+          column -> {
+            long offset = front.shape().offset(column);
+            return offset >= outer.left() && offset <= outer.right();
+          });
+    }
+  }
+
+  /// Sets one column of a front, but for the opening where it is `over` it.
+  private void frontColumn(
+      int station,
+      Around outer,
+      Around across,
+      Part part,
+      TunnelFront front,
+      Position column,
+      boolean over) {
+    long line = frame.line(station);
+    long offset = front.shape().offset(column);
+    List<Columns.Span> spans =
+        offset < outer.left() || offset > outer.right() ? List.of() : lining(offset, station);
+    long bottom = line + outer.bottom();
+    if (tunnel.portalForm() == TypeSpec.Portal.HEADWALL) {
+      bottom = founded(column, station, bottom, "the headwall");
+    }
+    // The lintel of a frame is of the portal's part over its whole height.
+    long roofed = !front.square() && over ? crown(station) : Long.MAX_VALUE;
+    for (long up = bottom; up <= line + across.top(); up++) {
+      if (over && up >= floor(station) && up <= crown(station)) {
+        continue;
+      }
+      hold(column, up, PartClasses.RIB + 1, offset, up > roofed ? part : at(spans, up, part));
+    }
+    if (over) {
+      rim.add(new Position(column.x(), frame.world(line), column.z()));
+    }
+    for (long up = over ? crown(station) + 1 : line; up <= line + across.top(); up++) {
+      rim.add(new Position(column.x(), frame.world(up), column.z()));
+    }
+  }
+
+  private List<Columns.Span> lining(long across, int station) {
+    return frame.columns.at(across, station).stream()
+        .filter(span -> span.rank() <= PartClasses.LINING && span.rank() > PartClasses.PORTAL)
+        .toList();
+  }
+
+  private static Part at(List<Columns.Span> spans, long up, Part otherwise) {
+    return spans.stream()
+        .filter(span -> span.bottom() <= up && up <= span.top())
+        .map(Columns.Span::part)
+        .findFirst()
+        .orElse(otherwise);
+  }
+
+  private void hold(Position column, long up, int rank, long across, Part part) {
+    var at = new Position(column.x(), frame.world(up), column.z());
+    frame.loose.put(at, new Spare.Held(rank, across, part));
+  }
+
+  private Optional<TunnelFront> front(int sign) {
+    return built.stream().filter(portal -> portal.sign() == sign).findFirst().flatMap(Built::front);
+  }
+
+  /// The clear space with what the fronts add to it, ahead of the stations of the line.
+  ///
+  /// @param clear the blocks of the clear space of the stations
+  List<Position> withTheFronts(List<Position> clear) {
+    if (built.stream().allMatch(portal -> portal.front().isEmpty())) {
+      return clear;
+    }
+    var all = new LinkedHashSet<>(clear);
+    for (Built portal : built) {
+      portal.front().ifPresent(front -> mouthOf(front, portal.station(), all, false));
+    }
+    return List.copyOf(all);
+  }
+
+  /// The clear cells that a front adds, with a block out of each of its opening where `out`.
+  private void mouthOf(TunnelFront front, int station, Set<Position> cells, boolean out) {
+    var columns = new LinkedHashSet<>(front.behind().keySet());
+    columns.addAll(front.face().keySet());
+    Position step = front.shape().out();
+    for (Position column : columns) {
+      boolean open = front.shape().within(column, frame.left, frame.right);
+      for (long up = floor(station); open && up <= crown(station); up++) {
+        long y = frame.world(up);
+        cells.add(new Position(column.x(), y, column.z()));
+        if (out && front.face().containsKey(column)) {
+          cells.add(new Position(column.x() + step.x(), y, column.z() + step.z()));
+        }
+      }
+    }
+  }
+
+  /// Makes the way in to a front of its own shape: what the stations past the end reach behind it
+  /// is none of the way, and what lies straight out of its opening is.
+  private void openAhead(TunnelFront front, int station, int reach, Set<Position> cells) {
+    cells.removeIf(at -> !front.ahead(new Position(at.x(), 0, at.z())));
+    Position step = front.shape().out();
+    front
+        .face()
+        .forEach((column, over) -> {
+          for (long out = 1; over && out <= reach; out++) {
+            for (long up = floor(station); up <= crown(station); up++) {
+              var at =
+                  new Position(
+                      column.x() + out * step.x(), frame.world(up), column.z() + out * step.z());
+              if (room.site().isEmpty() || HostLine.contains(room.site().get(), at)) {
+                cells.add(at);
+              }
+            }
+          }
+        });
+  }
+
   /// A headwall or a collar across the mouth. The sweep holds whole stretches. Where the face cuts
   /// a stretch short, the remaining columns are set separately after the sweep.
   private void portal(int station, int sign, Around outer, Around portal, Part part) {
@@ -645,7 +871,9 @@ final class TunnelLayout {
       }
     });
     if (frame.request.deck() instanceof TypeDeck.Bare) {
-      sill(station, sign, columns, part);
+      Position step = Walk.step(frame.walk.facing(station));
+      var out = new Position(sign * step.x(), 0, sign * step.z());
+      sill(station, out, columns, part, _ -> true);
     }
   }
 
@@ -654,18 +882,25 @@ final class TunnelLayout {
   }
 
   /// Only the front block in each row of the opening takes the portal's material.
-  private void sill(int station, int sign, Map<Position, Boolean> columns, Part part) {
+  ///
+  /// @param out a step along x or z from the face into the open
+  /// @param lined whether the courses of the lining may run on behind a column
+  private void sill(
+      int station,
+      Position out,
+      Map<Position, Boolean> columns,
+      Part part,
+      Predicate<Position> lined) {
     courses.put(
         station,
         frame.columns.at(0, station).stream()
             .filter(span -> span.rank() <= PartClasses.LINING && span.rank() > PartClasses.PORTAL)
             .toList());
-    Position step = Walk.step(frame.walk.facing(station));
-    var inward = new Position(-sign * step.x(), 0, -sign * step.z());
+    var inward = new Position(-out.x(), 0, -out.z());
     columns.forEach((column, over) -> {
-      var ahead = new Position(column.x() + sign * step.x(), 0, column.z() + sign * step.z());
+      var ahead = new Position(column.x() + out.x(), 0, column.z() + out.z());
       if (!columns.containsKey(ahead)) {
-        sills.add(new Sill(column, station, over, part, inward));
+        sills.add(new Sill(column, station, over, part, inward, lined.test(column)));
       }
     });
   }
@@ -759,7 +994,7 @@ final class TunnelLayout {
     Position column = sill.column();
     Position step = sill.inward();
     long floor = frame.world(frame.line(sill.station()));
-    if (!frame.loose.containsKey(new Position(column.x(), floor, column.z()))) {
+    if (!sill.lined() || !frame.loose.containsKey(new Position(column.x(), floor, column.z()))) {
       return;
     }
     int reach = Closing.reach(frame.right - frame.left + 1);
@@ -825,7 +1060,8 @@ final class TunnelLayout {
       right = Math.max(right, cell.across());
       top = Math.max(top, cell.toUp());
     }
-    return new Built(station, sign, outer, new Around(left, right, outer.bottom(), top), top);
+    return new Built(
+        station, sign, outer, new Around(left, right, outer.bottom(), top), top, Optional.empty());
   }
 
   /// The drawn portal at one station. Its feet are founded before it is drawn, so that they take

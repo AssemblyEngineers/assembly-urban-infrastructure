@@ -220,7 +220,7 @@ final class TunnelCover {
       }
       var roof = new Position(column.x(), requireNonNull(roofs.get(column)), column.z());
       Fit fit = fit(survey, roof, highest[station], minCover);
-      if (fit.cover() < cover[station]) {
+      if (fit.cover() < cover[station] && !survey.exempted(column)) {
         cover[station] = fit.cover();
         at[station] = roof;
         under[station] = fit.under();

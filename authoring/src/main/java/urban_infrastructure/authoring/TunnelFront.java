@@ -1,0 +1,206 @@
+package urban_infrastructure.authoring;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+import org.assemblyengine.extension.api.space.Position;
+
+/// Where a headwall or a collar stands at a mouth on a slant, and the columns behind it, back to
+/// the lining that the walked stations lay. Columns are at height 0.
+///
+/// The front is a square face, flat across the axis nearer to the line, or a frame of even width,
+/// which follows the plane square to the line. Either stands where it touches the frontmost column
+/// of the walked lining, so that the walked lining is behind it everywhere. The sweep cannot lay
+/// what lies between the two, since no station of a line reaches ahead of its end, so those columns
+/// are set one by one.
+///
+/// @param shape the way out of the mouth
+/// @param square whether the front is a square face
+/// @param shift how far into the tunnel the front stands, in blocks along the nearer axis, from
+///   coordinate 0 for a square face and from the station's cell for a frame
+/// @param face the columns of the front, each with whether it is over the opening
+/// @param behind the columns within the lining that are ahead of the walked lining, those of the
+///   front among them, each with its offset from the line
+record TunnelFront(
+    TunnelPortalShape shape,
+    boolean square,
+    long shift,
+    Map<Position, Boolean> face,
+    Map<Position, Long> behind) {
+
+  private static final List<Position> SIDES =
+      List.of(
+          new Position(-1, 0, 0),
+          new Position(1, 0, 0),
+          new Position(0, 0, -1),
+          new Position(0, 0, 1));
+
+  /// The offsets of the lining, the portal and the opening, and the stations that are walked.
+  ///
+  /// @param station the station of the mouth
+  /// @param inner the station furthest into the tunnel whose lining can reach the front
+  record Reach(
+      int station,
+      int inner,
+      TunnelPortalShape.Offsets lining,
+      TunnelPortalShape.Offsets portal,
+      TunnelPortalShape.Offsets open) {
+    /// How many blocks the front can be from the walked lining, and more.
+    private long depth() {
+      return 2 * Math.max(-portal.left(), portal.right()) + 2;
+    }
+  }
+
+  /// The stations of a mouth whose lining the front is measured against, away from the mouth.
+  static int inner(int station, int sign, long width, int first, int last) {
+    return Math.toIntExact(Math.clamp(station - sign * (width + 2), first, last));
+  }
+
+  /// The way out of a mouth, where the line leaves it at a slant and is straight as far as `inner`.
+  /// On a bend the front keeps following the walked stations.
+  static Optional<TunnelPortalShape> slant(StructureLine line, int station, int inner, int sign) {
+    Closing.End end = Closing.end(line, station, sign);
+    var shape = new TunnelPortalShape(end.at(), end.dx(), end.dz(), sign);
+    if (!shape.slanted()) {
+      return Optional.empty();
+    }
+    long length = end.dx() * end.dx() + end.dz() * end.dz();
+    for (int at = Math.min(station, inner); at <= Math.max(station, inner); at++) {
+      Position cell = line.stations().get(at);
+      long aside = end.dx() * (cell.z() - end.at().z()) - end.dz() * (cell.x() - end.at().x());
+      // A walked line strays from its own direction by up to the diagonal of a block.
+      if (aside * aside > 2 * length) {
+        return Optional.empty();
+      }
+    }
+    return Optional.of(shape);
+  }
+
+  /// The front of one shape.
+  ///
+  /// @param theirs the columns that belong to a structure this one meets, which the front leaves
+  static TunnelFront of(
+      TunnelPortalShape shape,
+      boolean square,
+      Supports.Walked walk,
+      Reach reach,
+      Predicate<Position> theirs) {
+    Set<Position> walked = walked(walk, reach);
+    long shift = walked.stream().mapToLong(column -> depth(shape, square, column)).min().orElse(0);
+    var nearest = new HashMap<Long, Long>();
+    for (Position column : walked) {
+      nearest.merge(shape.row(column), depth(shape, square, column) - shift, Math::min);
+    }
+    var face =
+        new LinkedHashMap<>(
+            square
+                ? shape.squareFace(
+                    shape.inward() * shift,
+                    reach.portal().left(),
+                    reach.portal().right(),
+                    reach.open())
+                : shape.evenFrame(
+                    shift, reach.portal().left(), reach.portal().right(), reach.open()));
+    var front = new TunnelFront(shape, square, shift, face, new LinkedHashMap<>());
+    if (!square) {
+      front.joinCorners(reach);
+    }
+    front.reachBack(reach, nearest);
+    face.keySet().removeIf(theirs);
+    front.behind().keySet().removeIf(theirs);
+    walked.removeIf(theirs);
+    front.dropCutOff(walked);
+    return front;
+  }
+
+  /// Where a structure beside takes columns, what is left of the front past them may hang on
+  /// nothing, and goes too.
+  private void dropCutOff(Set<Position> walked) {
+    var left = new LinkedHashSet<>(face.keySet());
+    left.addAll(behind.keySet());
+    left.removeAll(walked);
+    var reached = new ArrayList<>(walked);
+    for (int i = 0; i < reached.size(); i++) {
+      Position at = reached.get(i);
+      for (Position step : SIDES) {
+        var next = new Position(at.x() + step.x(), 0, at.z() + step.z());
+        if (left.remove(next)) {
+          reached.add(next);
+        }
+      }
+    }
+    face.keySet().removeAll(left);
+    behind.keySet().removeAll(left);
+  }
+
+  private static Set<Position> walked(Supports.Walked walk, Reach reach) {
+    var walked = new LinkedHashSet<Position>();
+    int first = Math.min(reach.station(), reach.inner());
+    int last = Math.max(reach.station(), reach.inner());
+    for (int station = first; station <= last; station++) {
+      for (long across = reach.lining().left(); across <= reach.lining().right(); across++) {
+        for (Position at : walk.stretch(across, station)) {
+          walked.add(new Position(at.x(), 0, at.z()));
+        }
+      }
+    }
+    return walked;
+  }
+
+  /// How far into the tunnel a column is from a front that has no shift.
+  private static long depth(TunnelPortalShape shape, boolean square, Position column) {
+    long base = square ? 0 : shape.square(shape.row(column));
+    return shape.inward() * (shape.along(column) - base);
+  }
+
+  /// Whether a column is ahead of the front, in the open.
+  boolean ahead(Position column) {
+    return depth(shape, square, column) < shift;
+  }
+
+  /// The column of a row some blocks behind the front.
+  private Position column(long row, long back) {
+    long base = square ? 0 : shape.square(row);
+    return shape.column(base + shape.inward() * (shift + back), row);
+  }
+
+  /// Where the frame steps back from one row to the next, its two columns touch at a corner alone.
+  /// A column behind the forward one joins them.
+  private void joinCorners(Reach reach) {
+    var rows = new HashMap<Long, Position>();
+    face.keySet().forEach(column -> rows.put(shape.row(column), column));
+    for (var entry : rows.entrySet()) {
+      Position next = rows.get(entry.getKey() + 1);
+      if (next == null || shape.along(next) == shape.along(entry.getValue())) {
+        continue;
+      }
+      boolean first = shape.inward() * (shape.along(next) - shape.along(entry.getValue())) > 0;
+      long row = first ? entry.getKey() : entry.getKey() + 1;
+      Position joint = column(row, 1);
+      if (shape.within(joint, reach.portal().left(), reach.portal().right())) {
+        face.put(joint, shape.within(joint, reach.open().left(), reach.open().right()));
+      }
+    }
+  }
+
+  private void reachBack(Reach reach, Map<Long, Long> nearest) {
+    long rows = reach.depth() + 2 * Math.abs(square ? 0 : shift);
+    long middle = shape.row(shape.at());
+    for (long row = middle - rows; row <= middle + rows; row++) {
+      long stop = Math.min(reach.depth(), nearest.getOrDefault(row, reach.depth()));
+      for (long back = 0; back < stop; back++) {
+        Position column = column(row, back);
+        if (shape.unreached(column)
+            && shape.within(column, reach.lining().left(), reach.lining().right())) {
+          behind.put(column, shape.offset(column));
+        }
+      }
+    }
+  }
+}
