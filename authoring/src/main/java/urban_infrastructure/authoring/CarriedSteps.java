@@ -61,6 +61,10 @@ final class CarriedSteps {
   /// The blocks that the bridge sets.
   private final Set<Position> built;
 
+  /// The blocks of the underside among `built`. They count as the deck that lies on them: they hold
+  /// none of it, and are held as it is.
+  private final Set<Position> underside;
+
   /// Those of `built` that can hold the deck: all but the legs that end in the air, which hang from
   /// what is over them.
   private final Set<Position> holding;
@@ -99,7 +103,11 @@ final class CarriedSteps {
     this.firm = SupportWorld.firmBlocks(design.ground());
     this.closes = layout.closes();
     var inTheAir = inTheAir(layout.members().supports());
-    this.holding = built.stream().filter(at -> !inTheAir.contains(at)).collect(Collectors.toSet());
+    this.underside = underside(design, lowered);
+    this.holding =
+        built.stream()
+            .filter(at -> !inTheAir.contains(at) && !underside.contains(at))
+            .collect(Collectors.toSet());
     this.ground =
         design.hostGround().stream().collect(Collectors.toMap(CarriedSteps::column, Position::y));
     this.grounded = design.hostGrounded();
@@ -111,6 +119,27 @@ final class CarriedSteps {
     for (Position at : design.carried().whole()) {
       columns.computeIfAbsent(column(at), _ -> new ArrayList<>()).add(at);
     }
+  }
+
+  /// The blocks of a type's underside. Under a carried deck, no other block has a part of a deck.
+  private static Set<Position> underside(BridgeDesign design, Lowered lowered) {
+    if (design.type().spec().underside().isEmpty()) {
+      return Set.of();
+    }
+    Set<String> tags = TypeLayout.ownDeckTags();
+    return lowered.cells().entrySet().stream()
+        .filter(
+            cell -> cell.getValue().part().filter(part -> tags.contains(part.tag())).isPresent())
+        .map(Map.Entry::getKey)
+        .collect(Collectors.toSet());
+  }
+
+  /// The blocks of the deck along the stretch, with the underside's and these.
+  private Set<Position> slab(Set<Position> closing) {
+    var all = new HashSet<>(stretch);
+    all.addAll(underside);
+    all.addAll(closing);
+    return all;
   }
 
   /// The cells of the supports that may end in the air and do, so that they hang.
@@ -147,9 +176,9 @@ final class CarriedSteps {
     }
     var steps = new CarriedSteps(design, layout, lowered, clearing);
     var loose = new ArrayList<Position>();
-    for (List<Position> piece : pieces(steps.stretch)) {
+    for (List<Position> piece : pieces(steps.slab(Set.of()))) {
       if (!steps.held(piece, Set.of(), true)) {
-        loose.addAll(piece);
+        piece.stream().filter(steps.stretch::contains).forEach(loose::add);
       }
     }
     if (loose.isEmpty()) {
@@ -195,10 +224,8 @@ final class CarriedSteps {
 
   /// Stops on the first stretch that still hangs free with these blocks set.
   private void requireHeld(List<Position> loose, Set<Position> closing) {
-    var all = new HashSet<>(stretch);
-    all.addAll(closing);
     Set<Position> hanging = new HashSet<>();
-    pieces(all).stream()
+    pieces(slab(closing)).stream()
         .filter(
             piece -> !held(piece, closing, false) && piece.stream().noneMatch(grounded::contains))
         .forEach(hanging::addAll);

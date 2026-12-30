@@ -426,6 +426,7 @@ final class SupportRows {
       for (Position at : carried(width)) {
         lowest.put(new Position(at.x(), 0, at.z()), at.y() - deep + 1);
       }
+      frame.underside.forEach((column, height) -> lowest.merge(column, height, Math::min));
       // On a bend an abutment stands in columns that are nearest to a station past the stretch, and
       // it needs their ground.
       for (int station : new int[] {frame.first, frame.last()}) {

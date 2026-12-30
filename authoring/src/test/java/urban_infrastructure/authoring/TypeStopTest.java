@@ -196,6 +196,14 @@ final class TypeStopTest {
                 field("guides", 0, "share")),
             bridge("max_span = 0", "max_span is 0, outside 1 to 4096", member("max_span")),
             bridge(
+                "underside_deep = 2",
+                "underside_deep is written, which belongs only with underside",
+                member("underside_deep")),
+            bridge(
+                "underside = stone underside_deep = 17",
+                "underside_deep is 17, outside 1 to 16",
+                member("underside_deep")),
+            bridge(
                 "guides = [{ name = a side = both }]"
                     + " braces = [{ brace = x from = a to = a to_side = opposite every = 4"
                     + " clear_over_deck = -1 }]",

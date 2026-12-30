@@ -102,7 +102,8 @@ final class DeckLayout {
         add(shape, section, s);
       }
     }
-    shape.join();
+    drop -= Underside.deep(frame);
+    join(shape);
     // A gap has the deck's width and depth about it, and none of its blocks. The deck is drawn as
     // without one, and a cell whose blocks are all in a gap goes here. One with some of its blocks
     // in a gap stays until the layout is done, and then DeckGaps cuts it.
@@ -115,6 +116,17 @@ final class DeckLayout {
     shape.claim(frame.columns, PartClasses.DECK, null, 0);
   }
 
+  private void join(Shape shape) {
+    if (frame.spec.underside().isEmpty()) {
+      shape.join();
+      return;
+    }
+    shape.joinThicker(
+        Underside.deep(frame),
+        Underside.part(frame),
+        (across, station, top) -> Underside.overRock(frame, across, station, top));
+  }
+
   /// Splits a run at the surface, since what stands on the deck and what carries it are of other
   /// classes than the surface.
   private void add(Shape shape, Section section, int station) {
@@ -125,7 +137,7 @@ final class DeckLayout {
     if (frame.walk.fitsAt(across)) {
       frame.walk.stretch(across, station).stream()
           .filter(at -> !frame.gapped(at))
-          .forEach(at -> floor(at, line + section.up()));
+          .forEach(at -> floor(at, line + section.up() - Underside.deep(frame)));
     }
     if (section.up() < 0) {
       Part under = frame.part(PartClasses.Kind.STRUCTURE, PartClasses.DECK, state);
@@ -180,9 +192,12 @@ final class DeckLayout {
   private void carried(TypeDeck.Carried carried) {
     frame.right = carried.width() / 2;
     frame.left = -frame.right;
-    drop = 1 - carried.deep();
+    drop = 1 - carried.deep() - Underside.deep(frame);
     reserveHost(frame, carried);
     frame.hostDeck.forEach(at -> floor(at, at.y() - frame.base));
+    if (frame.spec.underside().isPresent()) {
+      Underside.carried(frame, carried.width(), carried.deep());
+    }
   }
 
   private void floor(Position at, long height) {

@@ -411,7 +411,7 @@ public final class TypeLayout {
   /// settled. The unbroken deck used to lay out a gap has its own supports.
   private static TypeLayout supportedDeck(Frame frame) {
     TypeLayout layout = bridge(frame);
-    if (!(frame.request.deck() instanceof TypeDeck.Own)) {
+    if (!(frame.request.deck() instanceof TypeDeck.Own) && frame.spec.underside().isEmpty()) {
       return layout;
     }
     List<SolvedCell> doubled = DeckSlabs.overSupports(frame, layout);

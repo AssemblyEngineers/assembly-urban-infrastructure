@@ -98,7 +98,7 @@ the line.
 | Kind | `base` | Height 0 |
 | --- | --- | --- |
 | `bridge_type` | `deck` | The surface block of the deck |
-| `bridge_type` | `soffit` | The lowest cell of the deck. -1 is directly under it |
+| `bridge_type` | `soffit` | The lowest cell of the deck, or of its [underside](#undersides). -1 is directly under it |
 | `wall_type` | `top` | The highest block of the wall, not counting its coping |
 | `wall_type` | `foot` | The lowest block of the wall's front, not counting its footing. With a batter it is the one in the column that stands furthest out |
 | `tunnel_type` | `floor` | The lowest clear cell |
@@ -177,7 +177,8 @@ a leg, cap or abutment takes `type=double` where the block has that state. It ke
 states except that it holds no water. A bottom slab, a full block and a block with no double form
 stay as they are. The cell immediately below has to be part of the bridge's support. A guide,
 brace or the ground alone does not close the slab. This rule applies to level and climbing decks
-alike and leaves a carried deck to its owner.
+alike and leaves a carried deck to its owner. The [underside](#undersides) under a carried deck is the
+bridge's own, and takes it too.
 
 The Engine works out the connections of neighboring blocks from these finished faces. For
 example, an iron bar beside a double slab can now join it.
@@ -251,6 +252,8 @@ every 6 blocks.
 | `abutment_bearing` | `rock`, `ground` | What the first support stands on, or rock | What the abutments stand on |
 | `floating` | `no`, `yes` | `no` | Whether blocks may stand with no path to the ground |
 | `clear_over_deck` | Integer, 0 to 384 | 4 | The blocks over the deck that nothing beside it may take, 0 for none |
+| `underside` | Role, kit | None | The block that [covers the deck from below](#undersides) |
+| `underside_deep` | Integer, 1 to 16 | 1 | How many blocks deep the underside is. Only with `underside` |
 
 The bridge and the ground decide the size of an abutment, so a type gives only its role and what it
 stands on. `start` is the end at the structure's first station. An end without an abutment is open:
@@ -272,6 +275,47 @@ it asks stays.
 A guide or a support beside the deck may not stand over it within `clear_over_deck` blocks above it,
 its outermost column apart, and nor may a brace from them. A gantry beam lower than that needs a
 lower value on the type, or on its [own record](#braces).
+
+### Undersides
+
+A deck is often one block thick, so its surface and its markings show from below. `underside` names
+a role of the kit that covers it, `underside_deep` blocks deep. It lies directly under the lowest
+cell of the deck in every column of the deck: the host's columns under a carried deck, and the
+type's own under a deck of its own. It is therefore as wide as the deck under it, and a gap in the
+deck stays open below too. Where the deck steps, the underside fills the step as the deck does: from
+one station to the next under a deck of its own, and between columns that share a side under a
+carried deck. Where rock already stands in its place, it sets nothing there, as a cap does. It is a
+setting of the type and works under any host.
+
+With an underside, the [soffit](#heights) is its lowest cell. Guides with `base = soffit`, supports,
+caps, abutments, the rows for an earthwork and the clearance over a road or water all count from
+there, so they move down together and a type needs no other change. A guide that counts from `deck`
+keeps its height: an arch rib under the deck stays where it is and passes through the underside as
+it passes through the deck.
+
+The underside counts as the deck where two parts [reach one cell](#which-cell-wins). A guide,
+section or slot that counts from `deck` and lies where the underside is gives way to it, as it would
+to a thicker deck. To hang something under it, count from `soffit`.
+
+This type is `std_piers` with two layers of the kit's `beam` under the deck:
+
+```text
+bridge_type lined_piers {
+  underside = beam
+  underside_deep = 2
+  guides = [
+    { name = edge side = both }
+  ]
+  supports = [
+    { part = pier every = 8 footing = footing }
+  ]
+  slots = [
+    { name = parapet follows = edge up = 1 }
+  ]
+}
+```
+
+Without `underside`, nothing is added under the deck. None of the shipped types has one.
 
 ### Supports
 
@@ -937,7 +981,7 @@ A part that binds with `on` and `slot` gets those, and
 
 Where two parts of one structure reach the same cell, the first of these that has the cell keeps it:
 
-1. The deck
+1. The deck, with its underside
 2. Guides, in the order they are written
 3. Sections, in the order they are written
 4. Caps, columns and footings, in the order the supports are written
@@ -1615,7 +1659,7 @@ digest, refuses with `stale_solution` when it differs, and otherwise turns the f
 without deciding anything.
 
 These are read by the solver alone and leave nothing in the file but their results: `max_span`,
-`abutments`, `abutment_bearing`, `floating`, `clear_over_deck`, `bearing`, `down`, `least`, `within`, `over`, `top`, `top_up`, `top_height`, `returns`, `method`, `min_cover`, every
+`abutments`, `abutment_bearing`, `floating`, `clear_over_deck`, `underside_deep`, `bearing`, `down`, `least`, `within`, `over`, `top`, `top_up`, `top_height`, `returns`, `method`, `min_cover`, every
 `share`, `points`, `join` and `where`. `faces`, `holds` and the footing also go into the formation that Earthworks
 reads.
 

@@ -26,7 +26,7 @@ final class TypePicture {
   private static final double DEPTH = 24;
 
   /// The deck line is the surface, so its block's underside is one below.
-  private static final double SOFFIT = -1;
+  private static final double DECK = -1;
 
   private static final double ABUTMENT = 3;
   private static final String MUTED = "text-muted";
@@ -62,6 +62,10 @@ final class TypePicture {
   private record Through(double at, double height) {}
 
   private final DesignText.Fields type;
+
+  /// Under the deck, and under its underside where the type has one.
+  private final double soffit;
+
   private final Map<String, Guide> guides = new HashMap<>();
   private final Map<String, List<Column>> supports = new HashMap<>();
   private final List<Column> columns = new ArrayList<>();
@@ -69,6 +73,8 @@ final class TypePicture {
 
   private TypePicture(DesignText.Fields type) {
     this.type = type;
+    boolean covered = type.word("underside").isPresent();
+    this.soffit = DECK - (covered ? number(type, "underside_deep", 1) : 0);
   }
 
   /// The picture of a bridge type, or empty for one that has nothing to draw or that says something
@@ -158,7 +164,7 @@ final class TypePicture {
     double rise = number(support, "rise", 0) + number(support, "share_rise", 0) * LENGTH;
     Optional<Double> held = support.word("to").map(guides::get).flatMap(guide -> guide.height(at));
     if (held.isPresent()) return held.get() + rise;
-    return rise == 0 ? SOFFIT : rise;
+    return rise == 0 ? soffit : rise;
   }
 
   // Guides
@@ -179,7 +185,7 @@ final class TypePicture {
     double length = last - first;
     double from = first + number(guide, "from", 0) * length;
     double to = first + number(guide, "to", 1) * length;
-    double base = guide.word("base").filter("soffit"::equals).isPresent() ? SOFFIT : 0;
+    double base = guide.word("base").filter("soffit"::equals).isPresent() ? soffit : 0;
     double up = number(guide, "up", 0);
     double share = number(guide, "share", 0);
     List<Through> points = points(guide, base + up + share * length, length);
@@ -373,10 +379,10 @@ final class TypePicture {
     strokes.add(new Stroke(List.of(new Point(0, lowest), new Point(LENGTH, lowest)), false, MUTED));
     String ends = type.word("abutments").orElse("both");
     if (ends.equals("both") || ends.equals("start")) {
-      strokes.add(box(0, ABUTMENT, lowest, SOFFIT));
+      strokes.add(box(0, ABUTMENT, lowest, soffit));
     }
     if (ends.equals("both") || ends.equals("end")) {
-      strokes.add(box(LENGTH - ABUTMENT, LENGTH, lowest, SOFFIT));
+      strokes.add(box(LENGTH - ABUTMENT, LENGTH, lowest, soffit));
     }
     for (Column column : columns) {
       // A leg that hangs further than the picture reaches is cut off at its edge.
@@ -384,7 +390,7 @@ final class TypePicture {
       double half = column.width() / 2;
       strokes.add(box(column.at() - half, column.at() + half, foot, column.top()));
     }
-    strokes.add(box(0, LENGTH, SOFFIT, 0));
+    strokes.add(box(0, LENGTH, soffit, 0));
     strokes.addAll(lines);
     return new Picture(
         LENGTH, highest - lowest, strokes.stream().map(stroke -> raised(stroke, -lowest)).toList());

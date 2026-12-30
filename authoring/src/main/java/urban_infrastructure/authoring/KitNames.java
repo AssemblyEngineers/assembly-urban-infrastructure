@@ -37,6 +37,7 @@ final class KitNames {
     sections();
     supports();
     spec.abutment().ifPresent(abutment -> role(abutment, "abutment", -1, "abutment"));
+    spec.underside().ifPresent(underside -> role(underside, "underside", -1, "underside"));
     // A carried deck's edge is the road's own, so only a deck of the bridge's own has step roles.
     if (frame.request.deck() instanceof TypeDeck.Own) {
       StepBlocks.require(frame, roles);

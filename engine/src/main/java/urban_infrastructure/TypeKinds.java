@@ -115,7 +115,21 @@ final class TypeKinds {
                     .defaultValue(4)
                     .group(SHAPE),
                 0,
-                384)),
+                384),
+            role(
+                "underside",
+                facts(
+                        "Underside",
+                        "The role that covers the deck from below. Left out, the deck is not covered.")
+                    .group(SHAPE)),
+            integer(
+                "underside_deep",
+                facts("Underside depth", "How many blocks deep the underside is.")
+                    .unit(BLOCKS)
+                    .defaultValue(1)
+                    .group(SHAPE),
+                1,
+                16)),
         List.of(new Group(SHAPE, "Shape"), new Group(ENDS, "Ends")));
   }
 

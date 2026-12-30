@@ -79,6 +79,10 @@ final class Frame {
   /// column at height 0.
   final Map<Position, Long> deckFloors = new HashMap<>();
 
+  /// The height in the world of the lowest block of the underside of a carried deck, in each of its
+  /// columns by the column at height 0.
+  final Map<Position, Long> underside = new HashMap<>();
+
   /// The structures of the road that this one shares the columns at its ends with.
   final JoinedEnds joined;
 

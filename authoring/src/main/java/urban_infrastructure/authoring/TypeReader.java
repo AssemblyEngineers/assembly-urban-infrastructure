@@ -55,11 +55,16 @@ final class TypeReader {
     Optional<Name> abutment = Optional.empty();
     TypeSpec.Ends abutments = TypeSpec.Ends.BOTH;
     Supports.Bearing abutmentBearing = Supports.Bearing.ROCK;
+    Optional<Name> underside = Optional.empty();
+    long undersideDeep = 1;
     if (bridge) {
       maxSpan = type.integer("max_span", 1, SPACING);
       abutments = TypeSpec.Ends.values()[type.choice("abutments", 0)];
       abutment = abutment(type, supports, abutments);
       abutmentBearing = abutmentBearing(type, supports, abutments);
+      underside = type.name("underside");
+      type.only("underside_deep", underside.isPresent(), "underside");
+      undersideDeep = type.integer("underside_deep", 1, 1, 16);
     }
 
     var spec =
@@ -77,6 +82,8 @@ final class TypeReader {
             abutmentBearing,
             bridge && type.choice("floating", 0) == 1,
             bridge ? type.integer("clear_over_deck", 4, 0, UP) : 4,
+            underside,
+            undersideDeep,
             wall,
             tunnel);
     requireBraceEnds(type, spec);

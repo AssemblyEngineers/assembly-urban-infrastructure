@@ -95,6 +95,48 @@ final class Shape {
     columns.forEach((across, stations) -> joinColumn(stations));
   }
 
+  /// The lowest height that a column may take at a station.
+  interface Lowest {
+    /// @param top the height of the highest cell that would be added there
+    long at(long across, int station, long top);
+  }
+
+  /// Joins the climb as [#join] does, and adds the cells that the thing would have in addition if
+  /// the lowest run of every column reached further down: what lies under it then steps with it.
+  ///
+  /// @param deep how many cells further down
+  /// @param part the part of the added cells
+  void joinThicker(int deep, Part part, Lowest lowest) {
+    var thicker = new TreeMap<Long, NavigableMap<Integer, List<Run>>>();
+    columns.forEach((across, stations) -> {
+      var copy = new TreeMap<Integer, List<Run>>();
+      stations.forEach((station, runs) -> {
+        int bottom = unbroken(runs).getFirst().bottom();
+        var deeper = new ArrayList<>(runs);
+        deeper.add(new Run(bottom - deep, bottom - 1, part));
+        copy.put(station, deeper);
+      });
+      joinColumn(copy);
+      thicker.put(across, copy);
+    });
+
+    join();
+
+    columns.forEach((across, stations) ->
+        stations.forEach((station, runs) -> {
+          long from = lowest.at(across, station, unbroken(runs).getFirst().bottom() - 1L);
+          var added = new ArrayList<Run>();
+          for (Run run :
+              unbroken(requireNonNull(requireNonNull(thicker.get(across)).get(station)))) {
+            if (run.top() >= from) {
+              int bottom = Math.toIntExact(Math.max(run.bottom(), from));
+              added.addAll(empty(new Run(bottom, run.top(), part), runs));
+            }
+          }
+          runs.addAll(added);
+        }));
+  }
+
   private static void joinColumn(NavigableMap<Integer, List<Run>> stations) {
     var fills = new ArrayList<Map.Entry<Integer, Run>>();
     for (Map.Entry<Integer, List<Run>> entry : stations.entrySet()) {

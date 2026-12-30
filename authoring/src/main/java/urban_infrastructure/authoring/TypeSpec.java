@@ -18,6 +18,8 @@ import org.jspecify.annotations.Nullable;
 /// @param abutmentBearing what a bridge's abutments stand on
 /// @param floating whether a bridge's cells need no path to the ground
 /// @param clearOverDeck the blocks over a bridge's deck that nothing beside it may take
+/// @param underside the role that covers a bridge's deck from below, or empty
+/// @param undersideDeep how many blocks deep the underside is
 /// @param wall what only a wall type says, or null
 /// @param tunnel what only a tunnel type says, or null
 record TypeSpec(
@@ -34,6 +36,8 @@ record TypeSpec(
     Supports.Bearing abutmentBearing,
     boolean floating,
     long clearOverDeck,
+    Optional<Name> underside,
+    long undersideDeep,
     @Nullable Wall wall,
     @Nullable Tunnel tunnel) {
   TypeSpec {
@@ -380,6 +384,8 @@ record TypeSpec(
         abutmentBearing,
         floating,
         clearOverDeck,
+        underside,
+        undersideDeep,
         wall,
         other);
   }

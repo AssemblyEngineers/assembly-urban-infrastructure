@@ -59,6 +59,24 @@ final class BridgeFormationTest {
         heights(rows.get(10)));
   }
 
+  @Test
+  void keepsTheAirUpToTheSoffitThatAnUndersideLowers() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.types =
+        TypeSources.library()
+            .replaceFirst(
+                "(?m)^bridge_type std_piers \\{", "$0\n  underside = belly\n  underside_deep = 3");
+    site.ground = (x, _) -> x <= 0 || x >= 40 ? 70 : 40;
+
+    var rows = rows(site.solved());
+
+    assertEquals(
+        List.of("-1 at 60 clear 12", "0 at 60 clear 12", "1 at 60 clear 12"), heights(rows.get(0)));
+    assertEquals(
+        List.of("-1 at 40 clear 20", "0 at 40 clear 20", "1 at 40 clear 20", "2 at 40 clear 20"),
+        heights(rows.get(10)));
+  }
+
   /// A valley with the spur of a hill, which rises 1 in 2 toward the low z and stands `over` blocks
   /// over the deck beside its left edge, from x 40 to 50.
   private static BridgeSite besideASpur(long over) {

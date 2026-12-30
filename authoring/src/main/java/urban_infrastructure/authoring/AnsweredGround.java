@@ -18,7 +18,8 @@ record AnsweredGround(
     Map<Position, Long> firm,
     Set<Integer> rested,
     Supports.Question question,
-    SupportColumns columns)
+    SupportColumns columns,
+    SupportColumns rock)
     implements Ground {
   static AnsweredGround of(Supports.Question question, Supports.Answer.Placed answer) {
     var stands = new HashMap<List<Integer>, Ground.Stand>();
@@ -35,7 +36,8 @@ record AnsweredGround(
         answer.ground(),
         answer.rested(),
         question,
-        new SupportColumns(question.world(), true));
+        new SupportColumns(question.world(), true),
+        new SupportColumns(question.world()));
   }
 
   @Override
@@ -62,6 +64,20 @@ record AnsweredGround(
     }
     try {
       return columns.below(x, z, from).bearing();
+    } catch (SupportColumns.Uncaptured uncaptured) {
+      return OptionalLong.empty();
+    }
+  }
+
+  /// Rock at or under a height. The columns that the supports were judged on are read from the
+  /// lowest block of the structure down, so they do not show rock that stands higher.
+  @Override
+  public OptionalLong bearing(long x, long z, Supports.Bearing bearing, long height) {
+    if (bearing != Supports.Bearing.ROCK) {
+      return bearing(x, z, bearing);
+    }
+    try {
+      return rock.below(x, z, height).bearing();
     } catch (SupportColumns.Uncaptured uncaptured) {
       return OptionalLong.empty();
     }
