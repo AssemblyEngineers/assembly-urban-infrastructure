@@ -117,8 +117,9 @@ final class BridgeWaterTest {
 
     Solved solved = solve(site);
 
-    assertFalse(cells(site, solved, FOOTING, "false").isEmpty());
-    assertFalse(solved.cells().stream().anyMatch(cell -> cell.at().equals(POOL_UNDER_FOOTING)));
+    Set<Position> footing = cells(site, solved, FOOTING, "false");
+    assertFalse(footing.isEmpty());
+    assertFalse(footing.contains(POOL_UNDER_FOOTING));
     assertEquals(TypeSupports.place(site.design()).outcome().answer(), site.trial().answer());
   }
 
