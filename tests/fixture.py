@@ -46,6 +46,7 @@ from fixture_tunnel_guard import TUNNEL_GUARD_CHECKS
 from fixture_tunnel_moves import MOVED_TUNNEL_CHECKS
 from fixture_tunnel_decks import DECK_CHECKS
 from fixture_tunnel_roads import ROAD_TUNNEL_CHECKS
+from fixture_tunnel_slants import TUNNEL_SLANT_CHECKS
 from fixture_tunnels import TUNNEL_CHECKS, verify_tunnel_types
 from fixture_tunnel_trial import TUNNEL_TRIAL_CHECKS
 from fixture_turned import TURNED_CHECKS
@@ -323,6 +324,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *ROAD_TUNNEL_CHECKS,
         *DECK_CHECKS,
         *MOVED_TUNNEL_CHECKS,
+        *TUNNEL_SLANT_CHECKS,
         *TUNNEL_GUARD_CHECKS,
         *WALL_WATER_CHECKS,
         *BURIED_CHECKS,
