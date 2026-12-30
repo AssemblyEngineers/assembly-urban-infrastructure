@@ -494,10 +494,10 @@ final class TunnelStructure extends StructureDesign {
 
   /// The cells where a block stands, before this tunnel, that it may not replace: one that somebody
   /// built or that is another element's. The road that it carries is none of them.
-  private Predicate<Position> built() {
+  private Predicate<Position> built(Set<Position> held) {
     var context = new StructureContext(problem, world, NaturalGround.read(problem), this);
     var road = new HashSet<>(context.carried());
-    road.addAll(HostBlocks.overDeck(context));
+    road.addAll(held);
     return at ->
         !road.contains(at)
             && context
@@ -519,13 +519,17 @@ final class TunnelStructure extends StructureDesign {
 
   @Override
   protected TypeLayout lay() {
+    Set<Position> held =
+        HostBlocks.overDeck(
+            new StructureContext(problem, world, NaturalGround.read(problem), this));
     var room =
         new TunnelRoom(
             Optional.of(problem.bounds()),
             crossed,
             TunnelNeighbors.of(problem, written),
-            built(),
-            liquid());
+            built(held),
+            liquid(),
+            held);
     layout = TypeLayout.lay(type, request, stretch.ends(), room);
     bore = layout.clear();
     emptied = bore;

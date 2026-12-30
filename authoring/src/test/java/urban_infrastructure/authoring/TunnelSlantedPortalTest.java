@@ -5,13 +5,19 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import earthworks.authoring.Formation;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -399,6 +405,41 @@ final class TunnelSlantedPortalTest {
               .summaryStatistics();
       assertEquals(rows.getMax() - rows.getMin() + 1, rows.getCount(), "side " + side);
     }
+  }
+
+  /// A walk that the road holds over its deck can lie in a column that is a side of the tunnel
+  /// behind a face. The wall there stands over it.
+  @Test
+  void theWallOfASideStandsOverAWalkThatTheRoadHolds() throws IOException {
+    var line = new Line(60, -22, 55, 13);
+    BridgeSite site = site("std_covered", line, false);
+    site.road.put("line", List.of(line.from(), line.to()));
+    site.road.put("width", 7L);
+    site.bridge.remove("path");
+    site.bridge.remove("clear_width");
+    site.bridge.put("carries", "road");
+    site.bridge.put("from", 5L);
+    site.bridge.put("to", 31L);
+    var walk = new LinkedHashSet<Position>();
+    var formation = Formation.builder();
+    var stone = new BlockState("minecraft:stone", Map.of());
+    for (int x = -10; x <= 70; x++) {
+      for (int z = -35; z <= 25; z++) {
+        var at = new Position(x, 65, z);
+        if (Math.abs(line.aside(at)) > 2 && Math.abs(line.aside(at)) < 3.5) {
+          walk.add(at);
+          formation.hold(x, z, 65, 65, stone);
+        }
+      }
+    }
+    var bytes = new ByteArrayOutputStream();
+    formation.writeTo(bytes);
+    site.roadFiles.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+
+    Solution solution = TunnelPortalSolveTest.solved(site);
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+
+    assertFalse(site.changes().keySet().stream().anyMatch(walk::contains), solution.summary());
   }
 
   /// In a short tunnel through a narrow ridge, portals that reach far to the sides leave no station

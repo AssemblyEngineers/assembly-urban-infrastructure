@@ -452,7 +452,7 @@ public final class TypeLayout {
             .lay(List.of(), Map.of());
     tunnel.build();
     List<Position> clear = tunnel.withTheFronts(withTheDeck(frame, tunnel.space()));
-    leaveTheRoad(frame, tunnel, clear);
+    leaveTheRoad(frame, tunnel, room.road(), clear);
     tunnel.leaveTheWayIn(clear);
     new SectionLayout(frame, guides, tunnel, new TreeSet<>(clear)).lay();
     return finish(frame, guides, List.of(), null, null, tunnel, clear, Map.of());
@@ -492,8 +492,9 @@ public final class TypeLayout {
   /// high as the clear space, is none of the tunnel's, so that a road that turns at an end gets
   /// out. A block of the deck is past an end when the station of the road nearest to it is, no
   /// further along the road than a mouth reaches. A column of the clear space stays the tunnel's,
-  /// and so does a side of it beside a front.
-  private static void leaveTheRoad(Frame frame, TunnelLayout tunnel, List<Position> clear) {
+  /// and so does a side of it beside a front, whose wall stands over what the road holds there.
+  private static void leaveTheRoad(
+      Frame frame, TunnelLayout tunnel, Set<Position> road, List<Position> clear) {
     if (!(frame.request.deck() instanceof TypeDeck.Carried deck)) {
       return;
     }
@@ -506,7 +507,11 @@ public final class TypeLayout {
                 line.stations(), band, Math.max(0, frame.first - reach), frame.first - 1));
     past.addAll(CarriedDeck.surface(line.stations(), band, frame.last() + 1, frame.last() + reach));
 
-    var cleared = new HashSet<Position>(tunnel.sides(past));
+    Set<Position> sides = tunnel.sides(past);
+    road.stream()
+        .filter(at -> sides.contains(new Position(at.x(), 0, at.z())))
+        .forEach(frame.reserved::add);
+    var cleared = new HashSet<Position>(sides);
     clear.forEach(at -> cleared.add(new Position(at.x(), 0, at.z())));
     for (Position at : past) {
       if (cleared.contains(new Position(at.x(), 0, at.z()))) {

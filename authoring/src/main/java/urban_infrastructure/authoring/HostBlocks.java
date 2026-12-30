@@ -81,7 +81,8 @@ final class HostBlocks {
   }
 
   /// The blocks that the host holds above its deck inside a tunnel's opening. The opening comes
-  /// from the laid section, so an upper storey of the road or a block past a mouth stays out.
+  /// from the laid section, so an upper storey of the road or a block past a mouth stays out. A
+  /// side that a front has beside the road past the last station takes in the host's blocks too.
   static Set<Position> above(StructureContext context, TypeLayout layout) {
     if (layout.clear().isEmpty() || context.carried().isEmpty()) {
       return Set.of();
@@ -101,8 +102,12 @@ final class HostBlocks {
     var way = new HashSet<Position>();
     layout.mouths().forEach(mouth -> way.addAll(mouth.way()));
     var blocks = raised(context, claims, floors);
-    blocks.removeIf(
-        at -> context.carried().contains(at) || !space.contains(at) && !way.contains(at));
+    Set<Position> sides = layout.sides();
+    blocks.removeIf(at ->
+        context.carried().contains(at)
+            || !space.contains(at)
+                && !way.contains(at)
+                && !sides.contains(new Position(at.x(), 0, at.z())));
     requireHeadroom(context.problem(), space, blocks);
     return blocks;
   }

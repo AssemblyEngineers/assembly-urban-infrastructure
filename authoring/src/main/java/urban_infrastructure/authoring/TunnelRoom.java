@@ -19,15 +19,22 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param built whether a block stood in a cell before the tunnel that it may not replace, one that
 ///   somebody built or that is another element's
 /// @param liquid whether water or lava stood in a cell before the tunnel
+/// @param road the cells over its deck that the carried road holds
 record TunnelRoom(
     Optional<Box> site,
     List<Supports.Below> crossed,
     TunnelNeighbors neighbors,
     Predicate<Position> built,
-    Predicate<Position> liquid) {
+    Predicate<Position> liquid,
+    Set<Position> road) {
   static final TunnelRoom OPEN =
       new TunnelRoom(
-          Optional.empty(), List.of(), new TunnelNeighbors(List.of()), _ -> false, _ -> false);
+          Optional.empty(),
+          List.of(),
+          new TunnelNeighbors(List.of()),
+          _ -> false,
+          _ -> false,
+          Set.of());
 
   /// What a front reaches that it may not, none where it has room. The answer comes from the
   /// design, from what it says stands there and from the ground before the tunnel, never from what
