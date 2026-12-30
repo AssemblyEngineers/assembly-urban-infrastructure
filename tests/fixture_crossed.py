@@ -252,18 +252,14 @@ CULVERT = crossing("culvert", STREET_Y - 5, a=10, b=28)
 SHALLOW = crossing("culvert", STREET_Y - 4, a=10, b=28)
 
 
-def banks_at(level):
+def banks_at(level, x, y, z):
     """Flat ground with water up to a level on each side of the road for a culvert to join."""
-
-    def ground(x, y, z):
-        if 15 <= z <= 17 and y > level - 3 and not 13 <= x <= 25:
-            return "water" if y <= level else "air"
-        return flat(x, y, z)
-
-    return ground
+    if 15 <= z <= 17 and y > level - 3 and not 13 <= x <= 25:
+        return "water" if y <= level else "air"
+    return flat(x, y, z)
 
 
-banks = banks_at(STREET_Y - 6)
+banks = functools.partial(banks_at, STREET_Y - 6)
 
 
 def declare(built, text):
@@ -361,7 +357,8 @@ CROSSED_CHECKS = (
     functools.partial(
         stops_alike, "conduit", drain(17), "walled", flat, "of road at [19, "),
     functools.partial(
-        stops_alike, "culvert", SHALLOW, "moated", banks_at(STREET_Y - 4),
+        stops_alike, "culvert", SHALLOW, "moated",
+        functools.partial(banks_at, STREET_Y - 4),
         "The bed under low changes by 2 blocks in one step"),
     # An end that comes out under a road's wall is under ground before the wall stands.
     functools.partial(
