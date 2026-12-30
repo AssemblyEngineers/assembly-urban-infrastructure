@@ -7,6 +7,7 @@ it, as it does over a pool that is dug.
 
 import json
 import re
+import shutil
 
 from fixture_ae import run
 from fixture_capture import AIR
@@ -343,6 +344,18 @@ def a_change_to_a_planned_pool_under_a_spillway(runtime, target):
             if after:
                 under_the_bed(label, case.now(), *after)
             take_out_the_rest(label, case, design, bare_ground)
+
+    with private_site(target) as site:
+        case, _ = one_plan(runtime, site, capture, box)
+        declare(case, removed(DESIGN, "spill"), earth(pool(0)))
+        settle(case)
+        declare(case, DESIGN.split("weir spill")[0], earth(pool(0), ("dam", "lake", "pool")))
+        for saved in (site / "data/solved").glob("spill.*"):
+            saved.unlink()
+        shutil.rmtree(site / "data/stores/urban_infrastructure/spill")
+        _, wrote = settle(case)
+        print(f"the weir's declaration deleted once it is gone: {wrote} cells written")
+        assert not wrote, wrote
 
     with private_site(target) as site:
         case, _ = one_plan(runtime, site, capture, box)
