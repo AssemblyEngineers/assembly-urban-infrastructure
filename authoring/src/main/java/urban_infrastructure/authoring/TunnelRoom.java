@@ -1,8 +1,8 @@
 package urban_infrastructure.authoring;
 
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 import org.assemblyengine.extension.api.space.Box;
@@ -28,16 +28,16 @@ record TunnelRoom(
   /// design, from what it says stands there and from the ground before the tunnel, never from what
   /// the tunnel has built.
   ///
-  /// @param columns the columns of the front and of the lining behind it
-  /// @param bottom the lowest world height of the lining in them
+  /// @param columns the columns of the front and of the lining behind it, each with the lowest
+  ///   world height of its blocks
   /// @param top the highest world height of the front
-  Optional<String> met(TypeRequest request, Collection<Position> columns, long bottom, long top) {
+  Optional<String> met(TypeRequest request, Map<Position, Long> columns, long top) {
     var at = new HashSet<Position>();
-    for (Position column : columns) {
+    columns.forEach((column, bottom) -> {
       for (long y = bottom; y <= top; y++) {
         at.add(new Position(column.x(), y, column.z()));
       }
-    }
+    });
     if (site.isPresent() && !at.stream().allMatch(cell -> HostLine.contains(site.get(), cell))) {
       return Optional.of("reach past the edge of the site");
     }
@@ -54,7 +54,7 @@ record TunnelRoom(
       return Optional.of("reach into a block that somebody built");
     }
     var ground = new HashSet<Position>();
-    columns.forEach(column -> ground.add(new Position(column.x(), 0, column.z())));
+    columns.keySet().forEach(column -> ground.add(new Position(column.x(), 0, column.z())));
     return crossed.stream()
         .filter(below ->
             below.cells().stream()

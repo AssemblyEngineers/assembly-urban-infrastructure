@@ -717,14 +717,20 @@ final class TunnelLayout {
     if (room.neighbored(station, sign, Closing.reach(frame.right - frame.left + 1))) {
       return Optional.of("reach into another tunnel");
     }
-    var columns = new ArrayList<>(front.face().keySet());
-    columns.addAll(front.behind().keySet());
     long line = frame.line(station);
-    return room.met(
-        frame.request,
-        columns,
-        frame.world(line + outer.bottom()),
-        frame.world(line + across.top()));
+    long bottom = line + outer.bottom();
+    var columns = new LinkedHashMap<Position, Long>();
+    front.behind().keySet().forEach(column -> columns.put(column, frame.world(bottom)));
+    // A headwall goes down to bearing, which in a dip is far under its floor.
+    for (Position column : front.face().keySet()) {
+      long foot = bottom;
+      if (tunnel.portalForm() == TypeSpec.Portal.HEADWALL) {
+        OptionalLong found = bearing(column, bottom);
+        foot = found.isPresent() ? Math.min(bottom, found.getAsLong() - frame.base + 1) : bottom;
+      }
+      columns.put(column, frame.world(foot));
+    }
+    return room.met(frame.request, columns, frame.world(line + across.top()));
   }
 
   /// Sets the columns of a front and of the lining behind it one by one, since no section of the
@@ -1227,15 +1233,19 @@ final class TunnelLayout {
 
   /// The bearing under a single column, including one which lies between walked offsets.
   private long founded(Position at, int station, long bottom, String what) {
-    OptionalLong found =
-        frame
-            .request
-            .ground()
-            .bearing(at.x(), at.z(), Supports.Bearing.ROCK, frame.world(bottom) - 1);
+    OptionalLong found = bearing(at, bottom);
     if (found.isEmpty()) {
       throw frame.ground(what, station);
     }
     return Math.min(bottom, found.getAsLong() - frame.base + 1);
+  }
+
+  /// The bearing under a column, below a height.
+  private OptionalLong bearing(Position at, long below) {
+    return frame
+        .request
+        .ground()
+        .bearing(at.x(), at.z(), Supports.Bearing.ROCK, frame.world(below) - 1);
   }
 
   /// Gives a portal the cells of a column between two heights that are not of the clear space.

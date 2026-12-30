@@ -187,6 +187,29 @@ final class TunnelSlantedPortalTest {
         solution.summary());
   }
 
+  /// A headwall goes down into a dip beside its mouth, so a box down there takes the room of the
+  /// side that would stand over it.
+  @Test
+  void aProtectedBoxUnderTheLongerSideInADipGivesWayToAnEvenFrame() {
+    Line line = new Line(0, 0, 40, 13);
+    BridgeSite site = site("std_bored", line, true);
+    Position under = edgeOfTheNearFace(line, 58);
+    var ground = site.ground;
+    site.ground = (x, z) -> x == under.x() && z == under.z() ? 57 : ground.applyAsLong(x, z);
+    site.protections.add(new Box(under, under));
+    Solution solution = TunnelPortalSolveTest.solved(site);
+
+    assertTrue(
+        solution
+            .summary()
+            .contains(
+                "The near mouth is on a slant and gets a frame of even width, since a square face"
+                    + " would reach into a protected box."),
+        solution.summary());
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+    assertTrue(!site.changes().containsKey(under), "a block in the protected box");
+  }
+
   /// The column of the near face of a bored tunnel that reaches furthest towards -z, at a height.
   private static Position edgeOfTheNearFace(Line line, long y) {
     BridgeSite open = site("std_bored", line, true);
