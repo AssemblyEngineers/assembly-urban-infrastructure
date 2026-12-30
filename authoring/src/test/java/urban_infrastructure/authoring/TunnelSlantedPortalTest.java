@@ -1,12 +1,14 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.extension.api.space.Box;
@@ -148,6 +150,54 @@ final class TunnelSlantedPortalTest {
     site.ground = (x, _) -> x >= 12 && x <= 28 ? 90 : 64;
 
     built(site, line, SQUARE);
+  }
+
+  /// One block at the far end takes both mouths across the limit. What was built at either shape
+  /// becomes what a new tunnel on the changed line is, and nothing of it stays when it is taken
+  /// out.
+  @Test
+  void aTunnelThatCrossesTheLimitIsBuiltAgainInOnePlan() {
+    Line slight = new Line(0, 0, 40, 13);
+    Line steep = new Line(0, 0, 40, 14);
+    for (String type : List.of("std_bored", "std_covered", "ringed", "ringed_cover")) {
+      changed(type, slight, steep, EVEN);
+      changed(type, steep, slight, SQUARE);
+    }
+  }
+
+  private static void changed(String type, Line from, Line to, String shape) {
+    BridgeSite site = onOneHill(type, from);
+    site.build(TunnelPortalSolveTest.accept(site, TunnelPortalSolveTest.solved(site)));
+    BridgeSite fresh = onOneHill(type, to);
+    fresh.build(TunnelPortalSolveTest.accept(fresh, TunnelPortalSolveTest.solved(fresh)));
+    assertNotEquals(fresh.changes(), site.changes(), type);
+
+    site.bridge.put("path", List.of(to.from(), to.to()));
+    Solution solution = TunnelPortalSolveTest.solved(site);
+    for (String mouth : List.of("near", "far")) {
+      assertTrue(
+          solution.summary().contains("The " + mouth + " mouth is on a slant and " + shape),
+          type + " " + solution.summary());
+    }
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+    assertEquals(fresh.changes(), site.changes(), type + " " + to);
+
+    site.build(TunnelPortalSolveTest.accept(site, TunnelPortalSolveTest.solved(site)));
+    assertEquals(fresh.changes(), site.changes(), type + " " + to);
+
+    site.bridge.put("remove", 1);
+    site.build(TunnelPortalSolveTest.accept(site, TunnelPortalSolveTest.solved(site)));
+    assertEquals(Map.of(), site.changes(), type + " " + to);
+  }
+
+  /// A tunnel on ground that does not move with the line: flat for a covered one, and for a bored
+  /// one high between two faces along z.
+  private static BridgeSite onOneHill(String type, Line line) {
+    BridgeSite site = site(type, line, false);
+    if (type.equals("std_bored") || type.equals("ringed")) {
+      site.ground = (x, _) -> x >= 12 && x <= 28 ? 90 : 64;
+    }
+    return site;
   }
 
   private static void bothShapes(String type, boolean buried) {
