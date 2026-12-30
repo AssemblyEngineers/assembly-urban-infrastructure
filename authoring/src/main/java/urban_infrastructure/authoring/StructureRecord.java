@@ -635,7 +635,7 @@ final class StructureRecord {
   }
 
   /// Whether a history still tracks a cell that holds a block, and finds nothing changed there.
-  private static boolean accounts(GroundHistory history, Position at, BlockState there) {
+  static boolean accounts(GroundHistory history, Position at, BlockState there) {
     try {
       // A cell that the history has let go reads as its own first block.
       if (history.originalBlock(at).equals(there.block())) {

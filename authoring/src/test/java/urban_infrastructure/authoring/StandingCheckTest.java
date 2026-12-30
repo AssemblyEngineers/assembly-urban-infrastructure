@@ -10,11 +10,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
@@ -26,8 +28,10 @@ import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.Conduit;
+import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.StructureMembers;
+import urban_infrastructure.StructureRoles;
 import urban_infrastructure.Wall;
 
 class StandingCheckTest {
@@ -129,6 +133,128 @@ class StandingCheckTest {
     assertTrue(after.contains(" was dropped, "), after);
   }
 
+  /// Kit A is built. Solves with two other kits are taken and not planned, so the last solved file
+  /// names none of the blocks that stand, and the Engine names none while a receipt is open. The
+  /// history still accounts for them.
+  @Test
+  void theHistoryKeepsTheStopAfterTwoKitsThatWereNotPlanned() {
+    BridgeSite site = wall();
+    List<Position> built = blocks(site);
+    for (String block : List.of("test:second", "test:third")) {
+      site.relaid = lowered -> BridgeRecordTest.of(lowered, new BlockState(block, Map.of()));
+      DroppedRecordTest.accept(Wall.KIND, site, Wall::inputs, WallStructure::read);
+    }
+    assertTrue(built.stream().noneMatch(at -> site.now(at).block().startsWith("test:third")));
+    site.receipts = false;
+    assertAccounted(true, site, built);
+    var unchanged = DroppedRecordTest.solve(Wall.KIND, site, WallStructure::read).get();
+    assertTrue(unchanged instanceof Solution, unchanged.toString());
+
+    site.put(built.getFirst(), new BlockState(BY_HAND, Map.of()));
+    var kept = (Stopped) DroppedRecordTest.solve(Wall.KIND, site, WallStructure::read).get();
+
+    assertFalse(kept.summary().contains(" was dropped, "), kept.summary());
+  }
+
+  @Test
+  void blocksThatTheHistoryDoesNotAccountForDoNotKeepTheStop() {
+    BridgeSite site = wall();
+    List<Position> built = blocks(site);
+    built.forEach(at -> site.put(at, new BlockState(BY_HAND, Map.of())));
+    site.receipts = false;
+    assertAccounted(false, site, built);
+
+    var after = DroppedRecordTest.solve(Wall.KIND, site, WallStructure::read).get().toString();
+
+    assertTrue(after.contains(" was dropped, "), after);
+  }
+
+  /// A solve reads the same history before it can stop at the record, so only a solver of the test
+  /// reaches a history that does not read.
+  @Test
+  void aHistoryThatCannotBeReadKeepsTheStop() {
+    BridgeSite site = wall();
+    List<Position> built = blocks(site);
+    built.forEach(at -> site.put(at, new BlockState(BY_HAND, Map.of())));
+    site.receipts = false;
+    var stop = recordStop(site, built.getFirst());
+
+    assertEquals(2, solves(site, stop));
+    site.stores.clear();
+    assertEquals(1, solves(site, stop));
+  }
+
+  @Test
+  void aStopThatIsNotOfTheRecordDropsNothing() {
+    BridgeSite site = wall();
+    List<Position> built = blocks(site);
+    built.forEach(at -> site.put(at, new BlockState(BY_HAND, Map.of())));
+    site.receipts = false;
+    Stop record = recordStop(site, built.getFirst()).stops().getFirst();
+    var width = new Stop("The width does not fit.", record.box(), Optional.empty());
+
+    assertEquals(1, solves(site, new Stopped(width.reason(), List.of(width))));
+  }
+
+  /// Water stands where the structure cleared a cell and where water was poured into it alike.
+  @Test
+  void waterThatThePlanWroteShowsNothing() {
+    BridgeSite site = wall();
+    List<Position> built = blocks(site);
+    built.forEach(at -> site.put(at, new BlockState(BY_HAND, Map.of())));
+    site.wroteAs(built.getFirst(), new BlockState("minecraft:water", Map.of()));
+
+    var after = DroppedRecordTest.solve(Wall.KIND, site, WallStructure::read).get().toString();
+
+    assertFalse(site.askedOwn.isEmpty());
+    assertTrue(after.contains(" was dropped, "), after);
+  }
+
+  /// The last solve clears the cell, so it is none of those that the structure changed. A plan of
+  /// an earlier solve wrote a block there, and only the Engine still knows it.
+  @Test
+  void theEngineIsAskedAboutEveryRecordedCell() {
+    BridgeSite site = conduit();
+    List<Position> built =
+        DroppedRecordTest.build(Conduit.KIND, site, Conduit::inputs, ConduitStructure::read);
+    Position cleared =
+        built.stream().filter(at -> site.now(at).block().equals(AIR)).findFirst().orElseThrow();
+    built.stream()
+        .filter(at -> !site.now(at).block().equals(AIR))
+        .forEach(at -> site.put(at, new BlockState(BY_HAND, Map.of())));
+    site.wroteAs(cleared, new BlockState(OTHER, Map.of()));
+
+    var kept = (Stopped) DroppedRecordTest.solve(Conduit.KIND, site, ConduitStructure::read).get();
+
+    assertFalse(kept.summary().contains(" was dropped, "), kept.summary());
+  }
+
+  /// A solve of a moved bridge fills cells that it leaves in water. That is ground given back, so
+  /// the water there is not the bridge standing.
+  @Test
+  void waterThatIsGivenBackIsNotTheStructures() {
+    BridgeSite site = BridgeRecordTest.movedInRisenWater();
+    Solved moved = site.accept(site.solved());
+    Map<Position, BlockState> given = new LinkedHashMap<>();
+    moved.cells().stream()
+        .filter(cell -> cell.part() != null)
+        .filter(cell -> cell.part().role().equals(StructureRoles.GROUND))
+        .forEach(cell -> given.put(cell.at(), cell.part().content()));
+    assertTrue(given.values().stream().anyMatch(state -> state.block().equals("minecraft:water")));
+    site.changes()
+        .forEach((at, block) -> {
+          if (!block.equals(AIR) && !block.equals("minecraft:water")) {
+            site.put(at, new BlockState(STONE, Map.of()));
+          }
+        });
+    given.forEach(site::put);
+    site.receipts = false;
+
+    var after = DroppedRecordTest.solve(Bridge.KIND, site, BridgeStructure::read).get().toString();
+
+    assertTrue(after.contains(" was dropped, "), after);
+  }
+
   /// The blocks that stand are other ones than the last solve names, as where that solve had
   /// another kit and its plan was not applied. One of them was changed by hand, and the rest still
   /// stand.
@@ -139,12 +265,7 @@ class StandingCheckTest {
 
   @Test
   void aConduitBuiltWithAnotherKitKeepsTheStop() {
-    var site = new BridgeSite();
-    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
-    site.bridge.put("type", "std_sewer");
-    site.bridge.put("clear_width", 3L);
-    site.ground = (_, _) -> 75;
-    keptWithOtherBlocks(Conduit.KIND, site, Conduit::inputs, ConduitStructure::read);
+    keptWithOtherBlocks(Conduit.KIND, conduit(), Conduit::inputs, ConduitStructure::read);
   }
 
   @Test
@@ -246,6 +367,46 @@ class StandingCheckTest {
             "Unknown cell at 16,40,0." + more),
         said.stops().stream().map(Stop::reason).toList());
     assertSame(alone, StandingCheck.solve(site.problem(), _ -> alone));
+  }
+
+  /// Builds the wall and gives the cells where it set a block.
+  private static List<Position> blocks(BridgeSite site) {
+    return DroppedRecordTest.build(Wall.KIND, site, Wall::inputs, WallStructure::read).stream()
+        .filter(at -> !site.now(at).block().equals(AIR))
+        .toList();
+  }
+
+  private static void assertAccounted(boolean expected, BridgeSite site, List<Position> cells) {
+    var history = StructureRecord.history(site.problem(), List.of());
+    cells.forEach(at ->
+        assertEquals(expected, StructureRecord.accounts(history, at, site.now(at)), at.toString()));
+  }
+
+  private static Stopped recordStop(BridgeSite site, Position at) {
+    var solved = new StopSubject(site.problem().element().name(), StructureMembers.SOLVED.name());
+    var stop = new Stop("This block changed.", new Box(at, at), Optional.of(solved));
+    return new Stopped(stop.reason(), List.of(stop));
+  }
+
+  /// How often the check runs a solver that gives this stop: twice where it drops the record.
+  private static int solves(BridgeSite site, Stopped stop) {
+    var solves = new AtomicInteger();
+    StandingCheck.solve(
+        site.problem(),
+        _ -> {
+          solves.incrementAndGet();
+          return stop;
+        });
+    return solves.get();
+  }
+
+  private static BridgeSite conduit() {
+    var site = new BridgeSite();
+    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
+    site.bridge.put("type", "std_sewer");
+    site.bridge.put("clear_width", 3L);
+    site.ground = (_, _) -> 75;
+    return site;
   }
 
   private static BridgeSite wall() {

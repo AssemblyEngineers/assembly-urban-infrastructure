@@ -1,6 +1,8 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Formation;
+import earthworks.authoring.GroundHistory;
+import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,6 +20,7 @@ import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.HostSlots;
@@ -109,7 +112,7 @@ final class StandingCheck {
     if (judged.verdict() == Verdict.GONE
         && stopped.stops().stream().anyMatch(stop -> atRecord(problem, stop, first.keySet()))
         && !builtByAnother(problem, judged.changed())
-        && !ownBlockStands(problem, first.keySet())) {
+        && !ownBlockStands(problem, first)) {
       return told(solver.apply(new Unrecorded(problem)), dropped(problem, judged));
     }
     return outcome;
@@ -123,18 +126,42 @@ final class StandingCheck {
         .anyMatch(builder -> !builder.element().equals(own));
   }
 
-  /// Whether the Engine still finds a block that a plan of the structure wrote at a recorded cell.
-  /// The last solved file can name other blocks than those that stand, as after a solve with
-  /// another kit whose plan was not applied. Air and water show nothing, since a cell that the
-  /// structure cleared holds the same when it was cleared by hand. No answer shows nothing either:
-  /// the Engine gives none where it cannot judge.
-  private static boolean ownBlockStands(Problem problem, Set<Position> recorded) {
-    return problem.ownBlocks(recorded.stream().sorted(FixtureChanges.ORDER).toList()).stream()
+  /// Whether a recorded cell still holds a block of the structure's own. The last solved file can
+  /// name other blocks than those that stand, as after a solve with another kit whose plan was not
+  /// applied. Two signs tell, and either keeps the stop: the structure's own ground history, and
+  /// the Engine's answer. The Engine gives none while any receipt of the site is open, also one of
+  /// another element, while the history is the structure's own file.
+  private static boolean ownBlockStands(Problem problem, Map<Position, String> first) {
+    var recorded = first.keySet().stream().sorted(FixtureChanges.ORDER).toList();
+    return historyStands(problem, recorded, first)
+        || problem.ownBlocks(recorded).stream().anyMatch(at -> held(problem, at).isPresent());
+  }
+
+  /// Whether the history accounts for a block that is not the first one of its cell. A history that
+  /// does not read cannot tell, which never counts as gone.
+  private static boolean historyStands(
+      Problem problem, List<Position> recorded, Map<Position, String> first) {
+    GroundHistory history;
+    try {
+      // No further blocks are replaceable here, since nothing is written.
+      history = StructureRecord.history(problem, List.of());
+    } catch (Refusal unreadable) {
+      return true;
+    }
+    return recorded.stream()
         .anyMatch(at ->
-            now(problem, at)
-                .filter(
-                    block -> !SupportBlocks.AIR.contains(block) && !block.equals("minecraft:water"))
+            held(problem, at)
+                .filter(there -> !there.block().equals(first.get(at)))
+                .filter(there -> StructureRecord.accounts(history, at, there))
                 .isPresent());
+  }
+
+  /// The block at a cell where it can show that something stands there. Air and water cannot, since
+  /// a cell that the structure cleared holds the same when it was cleared by hand.
+  private static Optional<BlockState> held(Problem problem, Position at) {
+    return StructureBlocks.block(problem.world(), at)
+        .filter(state ->
+            !SupportBlocks.AIR.contains(state.block()) && !state.block().equals("minecraft:water"));
   }
 
   /// Whether a stop is of the record: it names the solved file, and a cell that the record holds is

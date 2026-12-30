@@ -136,14 +136,13 @@ final class DroppedRecordTest {
     return () -> new StructureSolver(kind, read).solve(site.problem(), null);
   }
 
-  /// Solves, takes the answer and builds it, and gives the cells that it wrote.
-  static List<Position> build(
+  /// Solves and takes the answer, whose plan is not applied yet.
+  static Solved accept(
       Name kind,
       BridgeSite site,
       Function<Element, SolvedInputs> inputs,
       BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read) {
     var solution = (Solution) solve(kind, site, read).get();
-    var built = new ArrayList<Position>();
     try {
       Solved solved =
           Solved.read(
@@ -156,10 +155,20 @@ final class DroppedRecordTest {
       for (var store : solution.storeFiles()) {
         site.stores.put(store.name().filename(), store.data());
       }
-      site.build(solved, at -> built.add(at));
+      return solved;
     } catch (LoweringRefusal refused) {
       throw new AssertionError(refused);
     }
+  }
+
+  /// Solves, takes the answer and builds it, and gives the cells that it wrote.
+  static List<Position> build(
+      Name kind,
+      BridgeSite site,
+      Function<Element, SolvedInputs> inputs,
+      BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read) {
+    var built = new ArrayList<Position>();
+    site.build(accept(kind, site, inputs, read), at -> built.add(at));
     return built;
   }
 
