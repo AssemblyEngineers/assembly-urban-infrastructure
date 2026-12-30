@@ -22,6 +22,7 @@ from fixture_culverts import CULVERT_CHECKS
 from fixture_dependents import DEPENDENT_CHECKS
 from fixture_ends import ENDS_CHECKS
 from fixture_everything import EVERYTHING_CHECKS
+from fixture_falls import FALL_CHECKS
 from fixture_fixtures import FIXTURE_CHECKS
 from fixture_fixtures_earthwork import FIXTURE_EARTHWORK_CHECKS
 from fixture_first_bridge import FIRST_BRIDGE_CHECKS
@@ -308,6 +309,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *KIT_CHECKS,
         *BRIDGE_CHECKS,
         *BESIDE_CHECKS,
+        *FALL_CHECKS,
         *CROSSED_CHECKS,
         *STEP_CHECKS,
         *VIADUCT_CHECKS,
