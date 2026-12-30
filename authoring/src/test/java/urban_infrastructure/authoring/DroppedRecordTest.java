@@ -129,7 +129,7 @@ final class DroppedRecordTest {
     void put(Position at, BlockState state);
   }
 
-  private static Supplier<Outcome> solve(
+  static Supplier<Outcome> solve(
       Name kind,
       BridgeSite site,
       BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read) {
@@ -137,7 +137,7 @@ final class DroppedRecordTest {
   }
 
   /// Solves, takes the answer and builds it, and gives the cells that it wrote.
-  private static List<Position> build(
+  static List<Position> build(
       Name kind,
       BridgeSite site,
       Function<Element, SolvedInputs> inputs,
