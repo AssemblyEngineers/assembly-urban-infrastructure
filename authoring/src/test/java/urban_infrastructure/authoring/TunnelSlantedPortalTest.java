@@ -243,6 +243,18 @@ final class TunnelSlantedPortalTest {
     }
   }
 
+  /// Where the walked lining strays into the clear width behind a face, the way in from past the
+  /// end takes it, and the column beside it has to close the bore.
+  @Test
+  void theBoreStaysClosedWhereTheWayTakesAStrayedColumn() {
+    Line line = new Line(0, 0, 42, -2);
+    BridgeSite site = site("std_bored", line, false);
+    site.bridge.put("clear_width", 7L);
+    site.ground = (x, _) -> x >= 9 && x <= 33 ? 90 : 64;
+
+    built(site, line, SQUARE);
+  }
+
   /// The way of the far mouth reaches back to the near face of a tunnel that is four stations long,
   /// and counts a jamb of that face to its clear width. A tunnel that short has no bore to close.
   @Test

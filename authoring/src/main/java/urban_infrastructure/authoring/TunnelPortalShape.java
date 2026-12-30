@@ -97,6 +97,13 @@ record TunnelPortalShape(Position at, long dx, long dz, int sign) {
     return ahead >= 0 || ahead * ahead <= 2 * (dx * dx + dz * dz);
   }
 
+  /// Whether the way in from past the end can still take a column: it reaches no more than two
+  /// blocks into the tunnel.
+  boolean taken(Position column) {
+    long ahead = dx * (column.x() - at.x()) + dz * (column.z() - at.z());
+    return ahead >= 0 || ahead * ahead <= 4 * (dx * dx + dz * dz);
+  }
+
   /// Whether a cell is on the line that leaves the mouth, as far as a walked line strays from its
   /// own direction, which is up to the diagonal of a block.
   boolean on(Position cell) {

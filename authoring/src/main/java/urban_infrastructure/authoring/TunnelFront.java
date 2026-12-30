@@ -108,7 +108,7 @@ record TunnelFront(
     if (!square) {
       front.joinCorners(reach);
     }
-    front.reachBack(reach, nearest);
+    front.reachBack(reach, walked, nearest);
     face.keySet().removeIf(theirs);
     front.behind().keySet().removeIf(theirs);
     walked.removeIf(theirs);
@@ -204,18 +204,37 @@ record TunnelFront(
     }
   }
 
-  private void reachBack(Reach reach, Map<Long, Long> nearest) {
+  private void reachBack(Reach reach, Set<Position> walked, Map<Long, Long> nearest) {
     long rows = reach.depth() + 2 * Math.abs(square ? 0 : shift);
     long middle = shape.row(shape.at());
     for (long row = middle - rows; row <= middle + rows; row++) {
       long stop = Math.min(reach.depth(), nearest.getOrDefault(row, reach.depth()));
-      for (long back = 0; back < stop; back++) {
+      for (long back = 0; back < reach.depth(); back++) {
         Position column = column(row, back);
-        if (shape.unreached(column)
-            && shape.within(column, reach.lining().left(), reach.lining().right())) {
+        if (shape.within(column, reach.lining().left(), reach.lining().right())
+            && (back < stop && shape.unreached(column)
+                || standsFor(column, row, reach.open(), walked))) {
           behind.put(column, shape.offset(column));
         }
       }
     }
+  }
+
+  /// Where the walked lining strays into the clear width, the way in from past the end may take it,
+  /// and the column beside it has to close the bore in its place.
+  private boolean standsFor(
+      Position column, long row, TunnelPortalShape.Offsets open, Set<Position> walked) {
+    if (!shape.taken(column)
+        || walked.contains(column)
+        || shape.within(column, open.left(), open.right())) {
+      return false;
+    }
+    for (long beside = row - 1; beside <= row + 1; beside += 2) {
+      Position next = shape.column(shape.along(column), beside);
+      if (walked.contains(next) && shape.within(next, open.left(), open.right())) {
+        return true;
+      }
+    }
+    return false;
   }
 }
