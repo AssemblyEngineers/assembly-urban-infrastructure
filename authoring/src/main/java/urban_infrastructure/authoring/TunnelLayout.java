@@ -810,9 +810,17 @@ final class TunnelLayout {
   }
 
   /// Makes the way in to a front of its own shape: what the stations past the end reach behind it
-  /// is none of the way, and what lies straight out of its opening is.
+  /// and beside the clear width is none of the way, and what lies straight out of its opening is.
+  /// Within the clear width the way goes on behind the front, where the lining of the stations
+  /// inside would stand in it. Each station's cell strays from the line, so the far end of a short
+  /// tunnel may count a column beside the opening of the near one to its clear width.
   private void openAhead(TunnelFront front, int station, int reach, Set<Position> cells) {
-    cells.removeIf(at -> !front.ahead(new Position(at.x(), 0, at.z())));
+    Set<Position> jambs = jambs();
+    cells.removeIf(at -> {
+      var column = new Position(at.x(), 0, at.z());
+      return !front.ahead(column)
+          && (jambs.contains(column) || !front.shape().within(column, frame.left, frame.right));
+    });
     Position step = front.shape().out();
     front
         .face()
@@ -828,6 +836,23 @@ final class TunnelLayout {
             }
           }
         });
+  }
+
+  /// The columns of the fronts beside their openings.
+  private Set<Position> jambs() {
+    var jambs = new HashSet<Position>();
+    built.forEach(portal ->
+        portal
+            .front()
+            .ifPresent(front ->
+                front
+                    .face()
+                    .forEach((column, over) -> {
+                      if (!over) {
+                        jambs.add(column);
+                      }
+                    })));
+    return jambs;
   }
 
   /// A headwall or a collar across the mouth. The sweep holds whole stretches. Where the face cuts

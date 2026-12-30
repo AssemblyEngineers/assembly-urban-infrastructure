@@ -38,6 +38,12 @@ final class TunnelSlantedPortalTest {
           / length();
     }
 
+    /// How far to one side of the line a column is.
+    double aside(Position at) {
+      return ((at.z() - from.z()) * (to.x() - from.x()) - (at.x() - from.x()) * (to.z() - from.z()))
+          / length();
+    }
+
     /// The coordinate of a column along whichever of x and z is nearer to the line.
     long major(Position at) {
       return Math.abs(to.x() - from.x()) >= Math.abs(to.z() - from.z()) ? at.x() : at.z();
@@ -150,6 +156,62 @@ final class TunnelSlantedPortalTest {
     site.ground = (x, _) -> x >= 12 && x <= 28 ? 90 : 64;
 
     built(site, line, SQUARE);
+  }
+
+  /// The lining of the stations behind a face reaches into the columns right behind it, where the
+  /// walked line strays from the drawn one.
+  @Test
+  void theWayStaysClearRightBehindAFace() {
+    for (Line line : List.of(new Line(32, 0, -9, 11), new Line(32, 0, -5, 19))) {
+      BridgeSite site = underARidge("ringed", line, 7);
+      Solution solution = TunnelPortalSolveTest.solved(site);
+      site.build(TunnelPortalSolveTest.accept(site, solution));
+
+      assertNoBlockInTheWay(site, line, 7);
+    }
+  }
+
+  /// The way of the far mouth reaches back to the near face of a tunnel that is four stations long,
+  /// and counts a jamb of that face to its clear width. A tunnel that short has no bore to close.
+  @Test
+  void theWayOfOneEndTakesNothingFromTheFaceOfTheOther() {
+    Line line = new Line(32, 0, 91, 14);
+    BridgeSite site = site("ringed", line, false);
+    site.bridge.put("clear_width", 11L);
+    site.ground = (x, _) -> 64 + Math.round(Math.clamp((21 - Math.abs(x - 55)) * 0.75, 0, 24));
+
+    Solution solution = TunnelPortalSolveTest.solved(site);
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+    TunnelPortalSolveTest.cut(site, TunnelPortalSolveTest.formation(solution));
+
+    assertClear(site, line);
+    assertHeld(site, line);
+  }
+
+  /// A tunnel through a ridge that crosses the line and rises a block a block from four blocks
+  /// inside each end, so that both mouths stand in the middle of the line.
+  private static BridgeSite underARidge(String type, Line line, long width) {
+    BridgeSite site = site(type, line, false);
+    site.bridge.put("clear_width", width);
+    site.ground =
+        (x, z) -> {
+          double half = line.length() / 2;
+          double inside = half - 4 - Math.abs(line.along(new Position(x, 0, z)) - half);
+          return 64 + Math.round(Math.clamp(inside, 0, 24));
+        };
+    return site;
+  }
+
+  /// Nothing of the tunnel stands in the clear width, short of a block's jag at either side of it.
+  private static void assertNoBlockInTheWay(BridgeSite site, Line line, long width) {
+    var blocking =
+        site.changes().entrySet().stream()
+            .filter(cell -> cell.getValue().startsWith("test:"))
+            .map(Map.Entry::getKey)
+            .filter(at -> at.y() >= 65 && at.y() <= 67)
+            .filter(at -> Math.abs(line.aside(at)) < width / 2.0 - 0.75)
+            .toList();
+    assertEquals(List.of(), blocking, line.toString());
   }
 
   /// One block at the far end takes both mouths across the limit. What was built at either shape
