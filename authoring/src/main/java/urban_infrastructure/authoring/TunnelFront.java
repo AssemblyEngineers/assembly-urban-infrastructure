@@ -221,6 +221,10 @@ record TunnelFront(
     }
   }
 
+  /// The lining between the front and the stations behind it, and what closes the bore where the
+  /// way takes a strayed column. A line that shifts by two blocks can have a station in the front's
+  /// own row and skip the column right behind it, so a column that no station lays is laid here
+  /// also where its row has one nearer to the front.
   private void reachBack(Reach reach, Set<Position> walked, Map<Long, Long> nearest) {
     long rows = reach.depth() + 2 * Math.abs(square ? 0 : shift);
     long middle = shape.row(shape.at());
@@ -229,7 +233,7 @@ record TunnelFront(
       for (long back = 0; back < reach.depth(); back++) {
         Position column = column(row, back);
         if (shape.within(column, reach.lining().left(), reach.lining().right())
-            && (back < stop && shape.unreached(column)
+            && ((back < stop || !walked.contains(column)) && shape.unreached(column)
                 || standsFor(column, row, reach.open(), walked))) {
           behind.put(column, shape.offset(column));
         }

@@ -1305,7 +1305,8 @@ A headwall reaches `portal_out` past the lining on each side and `portal_up` ove
 columns beside the clear space go down to [bearing](#words) on `rock` with three courses or more, as
 the columns of a wall do, and its lintel lies on them. The mouth stays as wide and as high as the
 clear space. Past an end that carries a road, nothing of a portal stands over the deck up to the
-clear height. Where the line leaves a mouth at a slant to x and z, a headwall or collar takes one of
+clear height, except that the front of a slanted mouth can take a column or two at the deck's edge,
+beside the clear width. Where the line leaves a mouth at a slant to x and z, a headwall or collar takes one of
 [two shapes](../README.md#tunnel-portals). On a bend that is more than a shape allows, and on a
 slant where neither shape has room, its front follows the stations: where their offsets skip a column
 seen from the front, the portal fills it from the floor to the top of its face, or over the clear

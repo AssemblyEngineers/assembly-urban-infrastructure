@@ -261,6 +261,23 @@ final class TunnelSlantedPortalTest {
     built(site, line, SQUARE);
   }
 
+  /// A line that shifts by exactly two blocks lays a column in the row of the face and skips the
+  /// one behind it, which would leave the roof open to the sky there.
+  @Test
+  void theRoofStaysClosedRightBehindAFaceWhereTheLineShiftsByTwo() {
+    Line along = new Line(0, 0, -2, 37);
+    BridgeSite collar = site("ringed", along, false);
+    collar.bridge.put("clear_width", 4L);
+    collar.ground = (_, z) -> z >= 12 && z <= 25 ? 90 : 64;
+    built(collar, along, SQUARE);
+
+    Line across = new Line(0, 0, -24, 2);
+    BridgeSite headwall = site("std_bored", across, false);
+    headwall.bridge.put("clear_width", 6L);
+    headwall.ground = (x, _) -> x <= -8 && x >= -16 ? 90 : 64;
+    built(headwall, across, SQUARE);
+  }
+
   /// The way of the far mouth reaches back to the near face of a tunnel that is four stations long,
   /// and counts a jamb of that face to its clear width. A tunnel that short has no bore to close.
   @Test
