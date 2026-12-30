@@ -75,17 +75,17 @@ final class TunnelSlantedPortalTest {
       List.of(
           new Line(0, 0, 40, 5),
           new Line(0, 0, 40, 13),
-          new Line(0, 0, 39, 13),
-          new Line(39, 13, 0, 0),
+          new Line(0, 0, 40, 14),
+          new Line(40, 15, 0, 0),
           new Line(0, 0, 40, -13),
           new Line(0, 0, 13, 39));
 
   private static final List<Line> STEEP =
       List.of(
-          new Line(0, 0, 40, 14),
-          new Line(40, 14, 0, 0),
           new Line(0, 0, 40, 16),
-          new Line(0, 0, 14, 40),
+          new Line(40, 16, 0, 0),
+          new Line(0, 0, 40, 18),
+          new Line(0, 0, 16, 40),
           new Line(0, 0, 28, 28));
 
   private static BridgeSite site(String type, Line line, boolean buried) {
@@ -372,8 +372,8 @@ final class TunnelSlantedPortalTest {
   /// out.
   @Test
   void aTunnelThatCrossesTheLimitIsBuiltAgainInOnePlan() {
-    Line slight = new Line(0, 0, 40, 13);
-    Line steep = new Line(0, 0, 40, 14);
+    Line slight = new Line(0, 0, 40, 15);
+    Line steep = new Line(0, 0, 40, 16);
     for (String type : List.of("std_bored", "std_covered", "ringed", "ringed_cover")) {
       changed(type, slight, steep, EVEN);
       changed(type, steep, slight, SQUARE);

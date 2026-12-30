@@ -9,7 +9,7 @@ import org.assemblyengine.extension.api.space.Position;
 ///
 /// The way out of a mouth is a vector `(dx, dz)` of whole blocks. Its longer component names the
 /// axis nearer to the line, x where the two are equal, and the slant is the shorter over the
-/// longer. A square face, for a slant of up to 1 in 3, is one column thick across that axis. An
+/// longer. A square face, for a slant of up to 3 in 8, is one column thick across that axis. An
 /// even frame, for a steeper one, takes in each row across that axis the column nearest to the
 /// plane square to the line.
 ///
@@ -24,8 +24,11 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param dz the way out of the mouth along z
 /// @param sign 1 at the far end of the line, -1 at the near end
 record TunnelPortalShape(Position at, long dx, long dz, int sign) {
-  /// The steepest slant at a mouth that takes a square face is 1 in this.
-  private static final long STEEPEST_SQUARE = 3;
+  /// The steepest slant at a mouth that takes a square face is this much to the side in the next
+  /// much along.
+  private static final long SQUARE_ASIDE = 3;
+
+  private static final long SQUARE_ALONG = 8;
 
   /// Whether the line leaves the mouth at a slant. Along x or z there is neither shape.
   boolean slanted() {
@@ -36,7 +39,7 @@ record TunnelPortalShape(Position at, long dx, long dz, int sign) {
   boolean square() {
     long major = Math.max(Math.abs(dx), Math.abs(dz));
     long minor = Math.min(Math.abs(dx), Math.abs(dz));
-    return slanted() && minor * STEEPEST_SQUARE <= major;
+    return slanted() && minor * SQUARE_ALONG <= major * SQUARE_ASIDE;
   }
 
   /// The columns of a square face.

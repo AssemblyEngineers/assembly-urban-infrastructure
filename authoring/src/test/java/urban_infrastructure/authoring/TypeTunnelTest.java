@@ -164,7 +164,7 @@ final class TypeTunnelTest {
   void aTrialAgreesWithTheSolveAtASlantedMouth() {
     for (String type : List.of("std_bored", "std_covered")) {
       agrees(slanted(type, 13), "gets a square face.");
-      agrees(slanted(type, 14), "gets a frame of even width.");
+      agrees(slanted(type, 20), "gets a frame of even width.");
     }
   }
 

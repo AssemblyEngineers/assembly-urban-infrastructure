@@ -30,6 +30,9 @@ final class TunnelPortalShapeTest {
           way(1, -3),
           way(14, 5),
           way(-5, 14),
+          way(5, 2),
+          way(-2, 5),
+          way(-5, -2),
           way(1, 1),
           way(-1, 1),
           way(-1, -1));
@@ -43,12 +46,13 @@ final class TunnelPortalShapeTest {
   }
 
   @Test
-  void aSlantOfOneInThreeIsTheSteepestWithASquareFace() {
-    for (Position out : List.of(way(3, 1), way(-1, 3), way(300, -100), way(8, 1), way(40, 13))) {
+  void aSlantOfThreeInEightIsTheSteepestWithASquareFace() {
+    for (Position out :
+        List.of(
+            way(8, 3), way(-3, 8), way(800, -300), way(8, 1), way(3, 1), way(40, 15), way(14, 5))) {
       assertTrue(shape(out, 1).square(), out.toString());
     }
-    for (Position out :
-        List.of(way(299, 100), way(-100, 299), way(40, 14), way(14, 5), way(1, 1))) {
+    for (Position out : List.of(way(799, 300), way(-300, 799), way(40, 16), way(5, 2), way(1, 1))) {
       assertTrue(shape(out, 1).slanted(), out.toString());
       assertFalse(shape(out, 1).square(), out.toString());
     }
@@ -81,7 +85,7 @@ final class TunnelPortalShapeTest {
         assertWidths(out, shape(out, 1), face);
       }
     }
-    assertEquals(8, checked);
+    assertEquals(11, checked);
   }
 
   @Test
