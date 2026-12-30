@@ -353,6 +353,9 @@ final class TunnelLayout {
         }
       }
       portal.front().ifPresent(front -> mouthOf(front, portal.station(), mouth, true));
+      // The cross section of the station reaches into the jambs of a front, which are no opening.
+      Set<Position> jambs = jambs();
+      mouth.removeIf(at -> jambs.contains(new Position(at.x(), 0, at.z())));
       mouths.add(
           new TunnelMouth(
               portal.station(),
@@ -775,8 +778,9 @@ final class TunnelLayout {
     if (tunnel.portalForm() == TypeSpec.Portal.HEADWALL) {
       bottom = founded(column, station, bottom, "the headwall");
     }
-    // The lintel of a frame is of the portal's part over its whole height.
-    long roofed = !front.square() && over ? crown(station) : Long.MAX_VALUE;
+    // The lintel and the jambs of a frame are of the portal's part over their whole height. A
+    // square face shows the lining where it stands behind the opening.
+    long roofed = front.square() ? Long.MAX_VALUE : over ? crown(station) : floor(station) - 1;
     for (long up = bottom; up <= line + across.top(); up++) {
       if (over && up >= floor(station) && up <= crown(station)) {
         continue;

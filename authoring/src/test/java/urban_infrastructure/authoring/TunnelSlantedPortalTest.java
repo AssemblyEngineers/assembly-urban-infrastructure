@@ -491,8 +491,23 @@ final class TunnelSlantedPortalTest {
     }
     for (Line line : STEEP) {
       BridgeSite site = built(site(type, line, buried), line, EVEN);
-      assertEven(line, portal(site, line, true));
-      assertEven(line, portal(site, line, false));
+      for (boolean near : new boolean[] {true, false}) {
+        List<Position> face = portal(site, line, near);
+        assertEven(line, face);
+        assertFramed(site, face);
+      }
+    }
+  }
+
+  /// Beside its opening, too, a frame is of the portal's block.
+  private static void assertFramed(BridgeSite site, List<Position> face) {
+    for (Position column : face) {
+      for (long y = 65; y <= 67; y++) {
+        var at = new Position(column.x(), y, column.z());
+        String block = site.now(at).block();
+        assertTrue(
+            block.equals("test:portal") || block.equals("minecraft:air"), at + " is " + block);
+      }
     }
   }
 
