@@ -651,7 +651,7 @@ against the result.
 
 ### Publish a release
 
-GitHub Packages accepts each version once, so set a new `version` in `build.gradle` and in the file
+GitHub Packages accepts each version once, so set a new `releaseVersion` in `build.gradle` and in the file
 name of [Your first bridge](#your-first-bridge), and merge it to `main` first. Then run the [Publish
 API workflow](.github/workflows/publish-api.yml) on `main` from the repository's Actions page. It has
 no Engine runtime, so it stops unless Verify has passed on the same commit. It runs the checks that
@@ -665,6 +665,10 @@ already has. Check that both packages list the version.
 Tag the commit, and attach the component jar to the GitHub release as
 `urban-infrastructure-<version>.jar`. Builders download it there, because GitHub Packages asks for an
 account.
+
+To build against a commit that isn't released, stage its packages under a version of their own:
+`./gradlew publishAllPublicationsToStagingRepository -Pversion=0.0.0-<commit>` puts them in
+`build/api-repository`. Only the version in `build.gradle` can go to GitHub Packages.
 
 ## Provision the Engine runtime
 
