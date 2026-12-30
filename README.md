@@ -2224,11 +2224,11 @@ reaches nothing and stops the solve at `braces_reach_both_ends`.
 A bridge declares a box: the columns of its line or stretch, widened by how far its deck, guides,
 braces, supports and footings reach, and inside a sharp bend as far as those lie from the stretch,
 from the bottom of the world to 8 blocks over the highest of these, within the site. The solver
-reads no block outside it but where it follows a tree that reaches past it, or looks up what it
-recorded in a column, which it reads from the bottom of the world to the top. The check refuses a
-cell outside it that the bridge sets, and allows one that the plan clears, as part of a tree or a
-plant or as natural ground or a plant left on nothing, or gives back where the bridge stood before.
-Besides what the check holds it to, a bridge stops on:
+reads no block outside it but where it follows a tree that reaches past it, looks at where water
+under it would run to, or looks up what it recorded in a column, which it reads from the bottom of
+the world to the top. The check refuses a cell outside it that the bridge sets, and allows one that
+the plan clears, as part of a tree or a plant or as natural ground or a plant left on nothing, or
+gives back where the bridge stood before. Besides what the check holds it to, a bridge stops on:
 
 * a line of fewer than 2 stations
 * a deck too wide for a bend of its line, with the corner and the member that gives the line
