@@ -333,6 +333,19 @@ final class TurnedWaterTest {
     assertEquals(flowsInto(NORTH), turned());
   }
 
+  /// The full side of the stairs is toward the falling water, and their water runs round the corner
+  /// to it.
+  @Test
+  void followsAStreamRoundTheClosedFaceOfItsSource() {
+    hole(1);
+    before.put(EAST, wet("minecraft:stone_stairs", Map.of("facing", "west")));
+    before.put(new Position(1, 1, 1), water(1));
+    before.put(SOUTH, water(2));
+    before.put(WATER, water(3));
+
+    assertEquals(flowsInto(NORTH), turned());
+  }
+
   @Test
   void countsTheWaterOfAWaterloggedBlockThatThePlanClears() {
     before.put(NORTH, STONE);

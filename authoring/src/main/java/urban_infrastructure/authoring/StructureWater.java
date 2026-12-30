@@ -384,14 +384,16 @@ final class StructureWater {
       for (Position cell : reached) {
         for (Side side : Side.values()) {
           Position beside = side.of(cell);
-          if (!seen.add(beside)) {
+          if (seen.contains(beside)) {
             continue;
           }
           Optional<BlockState> held = after.apply(beside);
           if (held.isEmpty() || gives(held.get(), side.turned(2))) {
             return steps + 1;
           }
+          // Any other block may give water on another of its sides, so it can be asked again.
           if (held.get().block().equals(WATER_BLOCK)) {
+            seen.add(beside);
             next.add(beside);
           }
         }
