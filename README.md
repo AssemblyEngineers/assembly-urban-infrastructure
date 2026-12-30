@@ -2557,8 +2557,10 @@ rollback also took an earthwork's fill from under the bridge. A hole that you du
 then counts as ground too. While one of those blocks is left, or another element has built in one
 of those cells, the solve stops as before. It also stops while a block that a plan of the bridge
 wrote still stands in one of its cells, as when you solved it with another kit and haven't planned
-that yet. Where part of the bridge lies outside what you fetched, the stop says how far to capture.
-Walls, tunnels and the other structures are solved the same way.
+that yet. Where the ground that now shows is the same block as the bridge's, as stone under a stone
+wall, the solve can't tell the two apart and stops. Where part of the bridge lies outside what you
+fetched, the stop says how far to capture. Walls, tunnels and the other structures are solved the
+same way.
 
 A plan is only made of the elements in the design, so deleting a built bridge leaves its blocks.
 [Take it out](#taking-a-structure-out) first, which gives back the ground where it stood.
