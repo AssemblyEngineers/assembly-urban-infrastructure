@@ -586,7 +586,8 @@ final class TunnelStructure extends StructureDesign {
             minCover,
             planned,
             cover.columns().stream().map(TunnelStructure::covered).toList(),
-            new CheckBore.Road(line.stations(), line.first(), line.last(), Closing.reach(width)),
+            new CheckBore.Road(
+                line.stations(), line.first(), line.last(), Closing.reach(width), layout.sides()),
             uncovered,
             portals(layout),
             guard));

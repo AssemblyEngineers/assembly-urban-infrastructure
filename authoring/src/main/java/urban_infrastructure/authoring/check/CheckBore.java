@@ -210,13 +210,21 @@ public record CheckBore(
   /// @param first the tunnel's first station
   /// @param last the tunnel's last station
   /// @param reach how many stations past an end the carried deck is the road's alone
-  public record Road(List<Position> stations, long first, long last, long reach) {
+  /// @param sides the columns, at height 0, past an end that are the tunnel's sides all the same
+  public record Road(
+      List<Position> stations, long first, long last, long reach, Set<Position> sides) {
     /// A line without stations, which has nothing past an end.
     static final Road NONE = new Road(List.of(), 0, 0, 0);
 
-    /// Copies the stations.
+    /// Copies the stations and the sides.
     public Road {
       stations = List.copyOf(stations);
+      sides = Set.copyOf(sides);
+    }
+
+    /// A road with nothing past its ends but its own deck.
+    public Road(List<Position> stations, long first, long last, long reach) {
+      this(stations, first, last, reach, Set.of());
     }
   }
 

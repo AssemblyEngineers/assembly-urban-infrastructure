@@ -188,6 +188,35 @@ final class TunnelSlantedPortalTest {
     assertHeld(site, line);
   }
 
+  /// What a carried road has to itself past a mouth is reserved over its deck, which on a slant
+  /// reaches behind the face, where a side of the tunnel belongs.
+  @Test
+  void bothSidesStandBehindTheFacesWhereARoadIsCarried() {
+    var line = new Line(60, -22, 55, 13);
+    BridgeSite site = site("std_covered", line, false);
+    site.road.put("line", List.of(line.from(), line.to()));
+    site.road.put("width", 7L);
+    site.bridge.remove("path");
+    site.bridge.remove("clear_width");
+    site.bridge.put("carries", "road");
+    site.bridge.put("from", 5L);
+    site.bridge.put("to", 31L);
+    Solution solution = TunnelPortalSolveTest.solved(site);
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+
+    for (int side : new int[] {-1, 1}) {
+      var rows =
+          site.changes().entrySet().stream()
+              .filter(cell -> cell.getValue().startsWith("test:") && cell.getKey().y() == 66)
+              .map(Map.Entry::getKey)
+              .filter(at -> side * line.aside(at) > 3 && side * line.aside(at) < 5.7)
+              .mapToLong(line::major)
+              .distinct()
+              .summaryStatistics();
+      assertEquals(rows.getMax() - rows.getMin() + 1, rows.getCount(), "side " + side);
+    }
+  }
+
   /// A tunnel through a ridge that crosses the line and rises a block a block from four blocks
   /// inside each end, so that both mouths stand in the middle of the line.
   private static BridgeSite underARidge(String type, Line line, long width) {

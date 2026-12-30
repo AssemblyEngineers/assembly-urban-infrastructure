@@ -82,6 +82,8 @@ public final class TypeLayout {
   /// The portals of a tunnel.
   private final List<TunnelMouth> mouths;
 
+  private final Set<Position> sides;
+
   private TypeLayout(
       SolvedLine line,
       List<SolvedCell> cells,
@@ -97,7 +99,8 @@ public final class TypeLayout {
       long surfaceReach,
       @Nullable Part steps,
       Map<Position, BlockState> unstepped,
-      List<TunnelMouth> mouths) {
+      List<TunnelMouth> mouths,
+      Set<Position> sides) {
     this.line = line;
     this.cells = List.copyOf(cells);
     this.deckTags = Collections.unmodifiableSet(new TreeSet<>(deckTags));
@@ -118,6 +121,7 @@ public final class TypeLayout {
     this.steps = steps;
     this.unstepped = unstepped;
     this.mouths = List.copyOf(mouths);
+    this.sides = Set.copyOf(sides);
     this.grounded = supports == null ? List.of() : List.copyOf(supports.grounded());
   }
 
@@ -148,6 +152,7 @@ public final class TypeLayout {
     this.steps = null;
     this.unstepped = Map.of();
     this.mouths = List.of();
+    this.sides = Set.of();
   }
 
   private TypeLayout(SolvedLine line, List<SolvedCell> cells, List<Position> clear) {
@@ -172,6 +177,7 @@ public final class TypeLayout {
     this.steps = null;
     this.unstepped = Map.of();
     this.mouths = List.of();
+    this.sides = Set.of();
   }
 
   /// The layout of a structure whose blocks are all set one by one, along a line whose sweep sets
@@ -202,6 +208,7 @@ public final class TypeLayout {
     this.steps = from.steps;
     this.unstepped = from.unstepped;
     this.mouths = from.mouths;
+    this.sides = from.sides;
   }
 
   /// The block that each step block of the bridge's own deck stands in place of.
@@ -251,6 +258,11 @@ public final class TypeLayout {
       case WALL -> wall(frame);
       case TUNNEL -> tunnel(frame, ends, room);
     };
+  }
+
+  /// The columns past an end of a tunnel that carries a road which are still its sides.
+  Set<Position> sides() {
+    return sides;
   }
 
   /// The portals of a tunnel, none for any other structure.
@@ -440,7 +452,7 @@ public final class TypeLayout {
             .lay(List.of(), Map.of());
     tunnel.build();
     List<Position> clear = tunnel.withTheFronts(withTheDeck(frame, tunnel.space()));
-    leaveTheRoad(frame, clear);
+    leaveTheRoad(frame, tunnel, clear);
     tunnel.leaveTheWayIn(clear);
     new SectionLayout(frame, guides, tunnel, new TreeSet<>(clear)).lay();
     return finish(frame, guides, List.of(), null, null, tunnel, clear, Map.of());
@@ -479,8 +491,9 @@ public final class TypeLayout {
   /// Leaves a carried road its own past each end of a tunnel: what stands over its deck there, as
   /// high as the clear space, is none of the tunnel's, so that a road that turns at an end gets
   /// out. A block of the deck is past an end when the station of the road nearest to it is, no
-  /// further along the road than a mouth reaches. A column of the clear space stays the tunnel's.
-  private static void leaveTheRoad(Frame frame, List<Position> clear) {
+  /// further along the road than a mouth reaches. A column of the clear space stays the tunnel's,
+  /// and so does a side of it beside a front.
+  private static void leaveTheRoad(Frame frame, TunnelLayout tunnel, List<Position> clear) {
     if (!(frame.request.deck() instanceof TypeDeck.Carried deck)) {
       return;
     }
@@ -493,7 +506,7 @@ public final class TypeLayout {
                 line.stations(), band, Math.max(0, frame.first - reach), frame.first - 1));
     past.addAll(CarriedDeck.surface(line.stations(), band, frame.last() + 1, frame.last() + reach));
 
-    var cleared = new HashSet<Position>();
+    var cleared = new HashSet<Position>(tunnel.sides(past));
     clear.forEach(at -> cleared.add(new Position(at.x(), 0, at.z())));
     for (Position at : past) {
       if (cleared.contains(new Position(at.x(), 0, at.z()))) {
@@ -589,7 +602,8 @@ public final class TypeLayout {
         frame.surfaceReach(),
         stepPart(frame),
         unstepped,
-        tunnel == null ? List.of() : tunnel.mouths());
+        tunnel == null ? List.of() : tunnel.mouths(),
+        tunnel == null ? Set.of() : tunnel.sides());
   }
 
   /// Settles the blocks of the deck beside its gaps and at its steps. A deck with gaps takes each

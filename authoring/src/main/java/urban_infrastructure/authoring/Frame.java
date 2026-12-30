@@ -104,6 +104,9 @@ final class Frame {
   /// The columns, at height 0, of a front that stands apart from the stations of its mouth.
   final Set<Position> fronted = new HashSet<>();
 
+  /// Those fronts, by the sign of their end. The mouth of an end that has one is what lies ahead.
+  final Map<Integer, TunnelFront> fronts = new HashMap<>();
+
   private @Nullable LaidLine laid;
   private @Nullable List<Side> headings;
 

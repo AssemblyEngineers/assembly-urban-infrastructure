@@ -70,12 +70,8 @@ record TunnelFront(
     if (!shape.slanted()) {
       return Optional.empty();
     }
-    long length = end.dx() * end.dx() + end.dz() * end.dz();
     for (int at = Math.min(station, inner); at <= Math.max(station, inner); at++) {
-      Position cell = line.stations().get(at);
-      long aside = end.dx() * (cell.z() - end.at().z()) - end.dz() * (cell.x() - end.at().x());
-      // A walked line strays from its own direction by up to the diagonal of a block.
-      if (aside * aside > 2 * length) {
+      if (!shape.on(line.stations().get(at))) {
         return Optional.empty();
       }
     }
@@ -162,6 +158,13 @@ record TunnelFront(
   /// Whether a column is ahead of the front, in the open.
   boolean ahead(Position column) {
     return depth(shape, square, column) < shift;
+  }
+
+  /// Whether a column of a road that runs on past the mouth is a side of the tunnel all the same:
+  /// it is behind the front and beside the clear width, and the road's station nearest to it is
+  /// still on the line that leaves the mouth. A road that turns there keeps its way.
+  boolean side(Position column, Position station, TunnelPortalShape.Offsets open) {
+    return !ahead(column) && !shape.within(column, open.left(), open.right()) && shape.on(station);
   }
 
   /// The column of a row some blocks behind the front.

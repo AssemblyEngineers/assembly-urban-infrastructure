@@ -248,10 +248,10 @@ final class TunnelRows {
 
   /// The cells over the carried deck past each end, as high as the clear space: those over a block
   /// of the deck whose nearest station of the road lies past the end and within its reach along the
-  /// road, apart from the columns of the clear space.
+  /// road, apart from the columns of the clear space and the sides of the tunnel beside a front.
   private static Set<Position> pastTheEnds(CheckCells cells) {
     CheckBore.Road road = bore(cells).road();
-    var tunnel = new HashSet<Position>();
+    var tunnel = new HashSet<Position>(road.sides());
     bore(cells)
         .columns()
         .forEach(column -> tunnel.add(new Position(column.floor().x(), 0, column.floor().z())));

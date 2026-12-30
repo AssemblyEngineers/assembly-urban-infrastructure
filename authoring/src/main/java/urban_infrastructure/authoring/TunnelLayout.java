@@ -45,6 +45,8 @@ final class TunnelLayout {
 
   private final List<Gap> gaps = new ArrayList<>();
 
+  private final Set<Position> sides = new LinkedHashSet<>();
+
   /// The front of each opening, before the clear space and the way in give its floor height.
   private final List<Sill> sills = new ArrayList<>();
 
@@ -208,6 +210,30 @@ final class TunnelLayout {
       farWay = Optional.of(way(1, taken));
     }
     finishSills(taken);
+  }
+
+  /// Finds the columns of a carried road past the ends that are the tunnel's sides beside a front.
+  /// The reservation for the road and the check that it gets out both go by these.
+  ///
+  /// @param past the deck of the road just past each end, at the height of its nearest station
+  Set<Position> sides(List<Position> past) {
+    List<Position> stations = frame.request.line().stations();
+    var firstStations = HostLine.firstStations(stations, 0, stations.size() - 1);
+    var open = new TunnelPortalShape.Offsets(frame.left, frame.right);
+    for (Position at : past) {
+      var column = new Position(at.x(), 0, at.z());
+      int station = HostLine.nearest(column, firstStations);
+      var front = front(station < frame.first ? -1 : 1);
+      if (front.isPresent() && front.get().side(column, stations.get(station), open)) {
+        sides.add(column);
+      }
+    }
+    return sides;
+  }
+
+  /// The columns that [#sides] found, none before it ran.
+  Set<Position> sides() {
+    return sides;
   }
 
   /// Lay the way from the station just outside an open end to the limit of the clear width, clipped
@@ -704,6 +730,7 @@ final class TunnelLayout {
         });
 
     frame.fronted.addAll(front.face().keySet());
+    frame.fronts.put(front.shape().sign(), front);
     front
         .face()
         .forEach((column, over) -> frontColumn(station, outer, across, part, front, column, over));

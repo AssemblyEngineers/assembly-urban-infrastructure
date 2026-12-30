@@ -225,7 +225,9 @@ public final class TunnelTrial {
         type.method().equals("covered")
             ? covered(lowered, type.minCover())
             : List.<CheckBore.Covered>of();
-    var road = new CheckBore.Road(line.stations(), line.first(), line.last(), Closing.reach(width));
+    var road =
+        new CheckBore.Road(
+            line.stations(), line.first(), line.last(), Closing.reach(width), layout.sides());
     return new CheckBore(
         columns,
         tunnel.clearHeight(),

@@ -94,6 +94,13 @@ record TunnelPortalShape(Position at, long dx, long dz, int sign) {
     return ahead >= 0 || ahead * ahead <= 2 * (dx * dx + dz * dz);
   }
 
+  /// Whether a cell is on the line that leaves the mouth, as far as a walked line strays from its
+  /// own direction, which is up to the diagonal of a block.
+  boolean on(Position cell) {
+    long aside = dx * (cell.z() - at.z()) - dz * (cell.x() - at.x());
+    return aside * aside <= 2 * (dx * dx + dz * dz);
+  }
+
   private boolean alongX() {
     return Math.abs(dx) >= Math.abs(dz);
   }
