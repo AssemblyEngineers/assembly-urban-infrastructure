@@ -548,6 +548,33 @@ final class SupportHeadTest {
     headed.stopped();
   }
 
+  /// Water over the lower step only, which reaches past the one above: the step would turn it onto
+  /// dry ground.
+  @Test
+  void countsTheStepsInTheRuleAboutWaterTurnedOntoDryGround() {
+    var pier = "{ name = pier part = leg at = 1/2 side = center long = 1 wide = 1 within = 0 }";
+    var steps =
+        """
+        { support = pier part = neck out = 1 },
+        { support = pier part = flare out = 3 }
+        """;
+    BridgeSite plain = site(pier, "");
+    BridgeSite headed = site(pier, steps);
+    for (BridgeSite site : List.of(plain, headed)) {
+      site.plants.put(at(23, 63, 0), new BlockState("minecraft:water", Map.of("level", "1")));
+      site.blocks.put(at(24, 63, 0), "minecraft:water");
+      // The deck asks no height over this water, so only the support can be refused for it.
+      site.settings.put("clear_over_water", 0L);
+    }
+
+    assertInstanceOf(Supports.Answer.Placed.class, plain.trial().answer());
+    plain.solved();
+    var refused = assertInstanceOf(Supports.Answer.Refused.class, headed.trial().answer());
+    assertEquals("turns_water", refused.rejections().getFirst().reason());
+    var reason = headed.stopped().stops().getFirst().reason();
+    assertTrue(reason.contains("a support would turn the water"), reason);
+  }
+
   /// A support that repeats moves to a place where its steps are clear, and a trial finds that
   /// place too.
   @Test
