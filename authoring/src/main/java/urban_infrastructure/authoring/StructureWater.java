@@ -4,6 +4,7 @@ import static java.util.Objects.requireNonNull;
 
 import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,8 +38,20 @@ import urban_infrastructure.SolvedCell;
 ///
 /// A source that the plan makes where there was none may have no way out, since it could pour out
 /// of the pool it was taken from.
+///
+/// Falling and flowing water over a cell that water can go down through does not run to the sides.
+/// Where the plan puts a block or a source in that cell, it starts to, and may wet ground that was
+/// dry.
 final class StructureWater {
   private static final String WATERLOGGED = "waterlogged";
+
+  private static final String WATER_BLOCK = "minecraft:water";
+
+  /// How many steps past the cell beside it water looks for a way down, as the game has it.
+  private static final int DROP_SEARCH = 4;
+
+  /// The steps to a way down where the search finds none.
+  private static final int NO_DROP = Integer.MAX_VALUE;
 
   private static final BlockState AIR = new BlockState("minecraft:air", Map.of());
 
@@ -110,8 +123,13 @@ final class StructureWater {
   /// @param flooded the cells that the plan would empty and has to write as water
   /// @param filledParts the cells of parts that the game would fill
   /// @param spills the new sources that could pour out, the lowest first
+  /// @param turned the lowest water that the plan turns onto dry ground, if it turns any
   record Water(
-      List<SolvedCell> wet, Set<Position> flooded, Set<Position> filledParts, List<Spill> spills) {
+      List<SolvedCell> wet,
+      Set<Position> flooded,
+      Set<Position> filledParts,
+      List<Spill> spills,
+      Optional<Turned> turned) {
     /// The first new source that could pour out, if any could.
     Optional<Spill> spill() {
       return spills.stream().findFirst();
@@ -124,6 +142,26 @@ final class StructureWater {
   /// @param part whether the source is in a block that the structure sets, and not in a cell it
   ///   clears
   record Spill(Position at, Position into, boolean part) {}
+
+  /// Water that a plan turns aside.
+  ///
+  /// @param water the cell of the water, which the plan does not write
+  /// @param under the cell under it, where the plan puts a block or a source
+  /// @param into the first dry cell beside the water that it would then run into
+  /// @param falling whether the water falls, and does not only flow
+  record Turned(Position water, Position under, Position into, boolean falling) {
+    /// What the plan would do, as the rest of a sentence that begins with what would do it.
+    String told() {
+      return "turn the water that "
+          + (falling ? "falls" : "flows")
+          + " at "
+          + StructureBlocks.told(water)
+          + " into "
+          + StructureBlocks.told(into)
+          + ", which is dry now, with the block it puts at "
+          + StructureBlocks.told(under);
+    }
+  }
 
   private StructureWater() {}
 
@@ -223,7 +261,190 @@ final class StructureWater {
                     .map(into -> new Spill(at, into, parts.containsKey(at)))
                     .stream())
             .toList();
-    return new Water(cells, flooded, filledParts, spills);
+    Function<Position, Optional<BlockState>> built =
+        at -> {
+          if (!filled.contains(at)) {
+            return after.apply(at);
+          }
+          return Optional.of(
+              parts.containsKey(at) ? filled(requireNonNull(planned.get(at))) : WATER);
+        };
+    Optional<Turned> turned =
+        turned(before, built, planned.keySet().stream().sorted(ORDER).toList(), waterway);
+    return new Water(cells, flooded, filledParts, spills, turned);
+  }
+
+  /// The first water that a plan turns onto dry ground. The plan does not write the cells that the
+  /// water then gets to, so the next solve would refuse the ground, and the water would stay when
+  /// the plan is taken out. Water that only reaches cells which hold water already changes nothing.
+  ///
+  /// @param before the blocks of the world as it was before the element
+  /// @param after the blocks once the plan is built, empty where the site does not hold the cell
+  /// @param written the cells that the plan puts a block in, in the order to tell them
+  /// @param waterway the cells that water is meant to run into once the plan is built
+  static Optional<Turned> turned(
+      Function<Position, Optional<BlockState>> before,
+      Function<Position, Optional<BlockState>> after,
+      Iterable<Position> written,
+      Predicate<Position> waterway) {
+    for (Position under : written) {
+      var at = new Position(under.x(), under.y() + 1, under.z());
+      Optional<BlockState> water = after.apply(at).filter(StructureWater::spreads);
+      if (water.isEmpty()
+          || !goesDown(before, under)
+          || goesDown(after, under)
+          || !stays(after, at)) {
+        continue;
+      }
+      for (Position into : ways(after, at)) {
+        if (!waterway.test(into) && before.apply(into).filter(StructureWater::dry).isPresent()) {
+          return Optional.of(new Turned(at, under, into, level(water.get()) >= 8));
+        }
+      }
+    }
+    return Optional.empty();
+  }
+
+  /// Whether a block is water that runs on and is no source. At level 7 it ends where it is.
+  private static boolean spreads(BlockState state) {
+    return state.block().equals(WATER_BLOCK) && level(state) != 0 && level(state) != 7;
+  }
+
+  private static int level(BlockState water) {
+    return Integer.parseInt(water.property("level", "0"));
+  }
+
+  private static boolean dry(BlockState state) {
+    return !state.block().equals(WATER_BLOCK) && !SupportBlocks.holdsWater(state);
+  }
+
+  /// Whether water above a cell goes down into it, or ends on the water that it holds. In both
+  /// cases it does not run to the sides.
+  private static boolean goesDown(Function<Position, Optional<BlockState>> world, Position at) {
+    return world
+        .apply(at)
+        .filter(state ->
+            washes(state)
+                || state.block().equals(WATER_BLOCK)
+                || SupportBlocks.holdsWater(state) && !closedAbove(state))
+        .isPresent();
+  }
+
+  /// Whether a block that holds water stops water from above.
+  private static boolean closedAbove(BlockState state) {
+    String block = state.block();
+    if (block.endsWith("_slab")) {
+      return !state.property("type", "bottom").equals("bottom");
+    }
+    if (block.endsWith("_stairs")) {
+      return state.property("half", "bottom").equals("top");
+    }
+    if (block.endsWith("_trapdoor")) {
+      return state.property("half", "bottom").equals("top")
+          && state.property("open", "false").equals("false");
+    }
+    return VanillaTraits.leaves().contains(block) || block.equals("minecraft:mangrove_roots");
+  }
+
+  /// Whether water in a cell stays once the plan is built. A fall that the plan cuts off higher up
+  /// runs dry, and so does water that loses the cell which fed it.
+  private static boolean stays(Function<Position, Optional<BlockState>> after, Position at) {
+    Position top = at;
+    while (true) {
+      var up = new Position(top.x(), top.y() + 1, top.z());
+      Optional<BlockState> above = after.apply(up);
+      if (above.isEmpty() || above.filter(state -> source(state)).isPresent()) {
+        return true;
+      }
+      if (!above.get().block().equals(WATER_BLOCK)) {
+        break;
+      }
+      top = up;
+    }
+    int held = level(after.apply(top).orElseThrow());
+    if (held >= 8) {
+      return false;
+    }
+    for (Side side : Side.values()) {
+      Optional<BlockState> beside = after.apply(side.of(top));
+      if (beside.isEmpty() || beside.filter(state -> feeds(state, held)).isPresent()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Whether a block beside flowing water at a level keeps it flowing.
+  private static boolean feeds(BlockState beside, int level) {
+    if (source(beside)) {
+      return true;
+    }
+    return beside.block().equals(WATER_BLOCK) && (level(beside) >= 8 || level(beside) < level);
+  }
+
+  /// The cells beside water over a block that the water runs to, as the game has it: those with the
+  /// shortest way to a cell that it can go down through, and every open one where no such way is
+  /// near enough.
+  private static List<Position> ways(Function<Position, Optional<BlockState>> after, Position at) {
+    var ways = new ArrayList<Position>();
+    int best = NO_DROP;
+    for (Side side : Side.values()) {
+      Position beside = side.of(at);
+      if (!open(after, beside)) {
+        continue;
+      }
+      int far = drops(after, beside) ? 0 : toDrop(after, beside, side, 1);
+      if (far < best) {
+        best = far;
+        ways.clear();
+      }
+      if (far == best) {
+        ways.add(beside);
+      }
+    }
+    return ways;
+  }
+
+  /// The steps from the cell beside the water to the nearest way down, not going straight back.
+  private static int toDrop(
+      Function<Position, Optional<BlockState>> after, Position at, Side from, int steps) {
+    int best = NO_DROP;
+    for (Side side : Side.values()) {
+      Position next = side.of(at);
+      if (side == from.turned(2) || !open(after, next)) {
+        continue;
+      }
+      if (drops(after, next)) {
+        return steps;
+      }
+      if (steps < DROP_SEARCH) {
+        best = Math.min(best, toDrop(after, next, side, steps + 1));
+      }
+    }
+    return best;
+  }
+
+  private static boolean open(Function<Position, Optional<BlockState>> world, Position at) {
+    return world.apply(at).filter(StructureWater::washes).isPresent();
+  }
+
+  private static boolean drops(Function<Position, Optional<BlockState>> world, Position at) {
+    return goesDown(world, new Position(at.x(), at.y() - 1, at.z()));
+  }
+
+  /// Refuses a plan that would turn water onto dry ground.
+  ///
+  /// @throws earthworks.authoring.Refusal always, at the water
+  static void refuseTurned(StructureContext context, Turned turned) {
+    String reason =
+        context.subject()
+            + " would "
+            + turned.told()
+            + ". Move the "
+            + context.design().word()
+            + " or give the water a way.";
+    throw new Refusal(reason, new Box(turned.water(), turned.water()))
+        .at(context.design().source());
   }
 
   /// Refuses a plan that would make a water source with a way out.

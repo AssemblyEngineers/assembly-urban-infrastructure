@@ -374,6 +374,7 @@ public final class StructureSolver implements Solver {
     water.spills().stream()
         .findFirst()
         .ifPresent(spill -> StructureWater.refuseSpill(context, spill));
+    water.turned().ifPresent(turned -> StructureWater.refuseTurned(context, turned));
     design.protect(lowered);
     CheckReport report =
         StructureCheck.run(
