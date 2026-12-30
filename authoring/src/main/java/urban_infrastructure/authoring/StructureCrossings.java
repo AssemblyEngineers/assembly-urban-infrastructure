@@ -161,6 +161,8 @@ final class StructureCrossings {
   /// afterwards. Empty where the element keeps no solved file of the shared format that reads; the
   /// caller then knows its roadway alone.
   ///
+  /// The element must be one that the solving element names, because a peer has no files to read.
+  ///
   /// @param kind how the caller crosses the element, as its `Supports.Below` says: `ROADWAY` for
   ///   one with a roadway, whose surface, water and ground are not built, or `BUILT` for a
   ///   structure, every block of which is. The caller says it because a solve may ask the Engine
