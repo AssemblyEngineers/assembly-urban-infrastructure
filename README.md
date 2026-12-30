@@ -3144,10 +3144,39 @@ nothing for `flush`. [Types](docs/types.md#portals) says where a portal stands a
 of. The review names the station of the line at each portal and how many stations are left to the
 approach. A bored line may run well past the hill at both ends: what it leaves out there is the cut.
 A headwall or a collar reaches `portal_out` further to each side than the lining, so a line near the
-edge of the site needs that room. On a slant or a bend the face fills the gaps between neighboring
-columns of the sweep, so that the wings meet the lining on both sides.
-The front row of the floor across the opening is a sill of the same block as the headwall or
-collar. A road keeps its own floor.
+edge of the site needs that room. The front row of the floor across the opening is a sill of the same
+block as the headwall or collar. A road keeps its own floor.
+
+Where the line leaves a mouth at a slant to x and z, a headwall or collar takes one of two shapes.
+The slant is measured against the nearer of the two axes: at 1 in 8, the line moves one block aside
+for every eight along.
+
+* Up to and including 1 in 3, a square face. It is flat along x or z, so the opening, the frame, the
+  lintel and the sill run straight, and the lining is carried forward to it.
+* Steeper than that, a frame of even width. It follows the slant of the line, is equally wide on both
+  sides of the line when measured along its face, and its lintel is of the `portal` block over its
+  whole height.
+
+Each mouth is decided by itself. A square face needs more room than a frame. Where it would reach
+into a bridge or tunnel that goes on from that end, into a structure that the tunnel crosses, into a
+keep box or a protected box, or past the edge of the site, the mouth gets the frame of even width.
+Where the frame has no room either, the mouth keeps the front that follows the stations, which fills
+the gaps between neighboring columns of the sweep so that the wings meet the lining on both sides.
+A mouth gets neither shape where another tunnel carries the same road on within the clear width and
+one station past it.
+
+The summary says which shape each mouth on a slant got, with the reason where it is not the one that
+the slant asks for:
+
+```text
+The near mouth is on a slant and gets a frame of even width, since a square face would reach into a protected box. The far mouth is on a slant and gets a square face.
+```
+
+A shape needs the line to be straight from the portal over the clear width and two stations into the
+tunnel. Where it curves there, the front follows the stations as on any bend, and the summary says
+nothing about a shape. The columns that a shape adds are part of the portal and need no cover. A slot
+of the type, such as one for lamps, has no places at the stations that a front stands in. A drawn
+`portal_section` and a `flush` end have neither shape.
 
 Here a tunnel goes through a ridge 16 blocks high that rises a block for every three, with one
 earthwork over the whole of it:
@@ -3178,7 +3207,7 @@ The default slopes of 1/3 ask two things of the site:
 The tunnel's `formation` asks an earthwork that lists it in `fits` for:
 
 * The ground over each portal and behind it as it is, as wide as the portal, so that nothing there is
-  cut. On a slant, that takes in the columns behind each step of the headwall.
+  cut. On a slant, that takes in the columns between the front of the portal and the lining.
 * The floor level over the approach, and two stations past a portal where no station was left out. It
   is the line for a path of its own and a block under the deck for a carried road. The earthwork cuts
   down to it, or fills up to it where the ground lies lower, so a line that runs out over a valley
