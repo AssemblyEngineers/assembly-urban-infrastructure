@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,6 +13,8 @@ import earthworks.authoring.Refusal;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -155,6 +158,92 @@ final class TypeTunnelTest {
     assertTrue(stopped.summary().contains("minecraft:stone_bricks"), stopped.summary());
     assertEquals(10, assertInstanceOf(TypeTunnel.Fits.class, shifted).first());
     assertTrue(solution.summary().contains("near portal stands at station 11"), solution.summary());
+  }
+
+  @Test
+  void aTrialAgreesWithTheSolveAtASlantedMouth() {
+    for (String type : List.of("std_bored", "std_covered")) {
+      agrees(slanted(type, 13), "gets a square face.");
+      agrees(slanted(type, 14), "gets a frame of even width.");
+    }
+  }
+
+  @Test
+  void aTrialAgreesWithTheSolveWhereASquareFaceHasNoRoom() {
+    for (String type : List.of("std_bored", "std_covered")) {
+      BridgeSite open = slanted(type, 13);
+      BridgeSite built = slanted(type, 13);
+      built.build(TunnelPortalSolveTest.accept(built, solve(built)));
+      // The near face, and what it reaches furthest on the side that the road runs away from.
+      var face =
+          built.changes().entrySet().stream()
+              .filter(one -> one.getValue().equals("test:portal") && one.getKey().x() < 20)
+              .map(Map.Entry::getKey)
+              .toList();
+      long edge = face.stream().mapToLong(Position::z).min().orElseThrow();
+      long flat = face.getFirst().x();
+      BridgeSite site = slanted(type, 13);
+      var kept = new Box(new Position(flat, 60, edge), new Position(flat, 80, edge));
+      site.protections.add(kept);
+      site.newProtections.add(kept);
+
+      var clear =
+          agrees(
+              site,
+              "The near mouth is on a slant and gets a frame of even width, since a square face"
+                  + " would reach into a protected box.");
+      // The trial sees the box too: without it, it keeps the cells of a square face clear.
+      var square = assertInstanceOf(TypeTunnel.Fits.class, trial(open, Set.of()));
+      assertNotEquals(square.clear(), clear, type);
+    }
+  }
+
+  /// A road that climbs away from the x axis, over ground that is high between x 12 and 28 for a
+  /// bored tunnel.
+  private static BridgeSite slanted(String type, long aside) {
+    BridgeSite site = site(type);
+    site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 64, aside)));
+    site.ground = type.equals("std_bored") ? (x, _) -> x >= 12 && x <= 28 ? 90 : 64 : (_, _) -> 64;
+    return site;
+  }
+
+  /// The trial keeps clear what the solve keeps open and the way in, which follows the face: no
+  /// block of the built tunnel is in it, and the road is in it over its width through both faces.
+  private static Set<Position> agrees(BridgeSite site, String told) {
+    var solution = solve(site);
+    assertTrue(solution.summary().contains(told), solution.summary());
+    var fit = assertInstanceOf(TypeTunnel.Fits.class, trial(site, Set.of()));
+    assertTrue(fit.clear().containsAll(opening(solution)), solution.summary());
+
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+    long aside = ((Position) ((List<?>) site.road.get("line")).getLast()).z();
+    double length = Math.hypot(40, aside);
+    var portal = new ArrayList<Double>();
+    site.changes()
+        .forEach((at, block) -> {
+          if (block.startsWith("test:")) {
+            assertFalse(fit.clear().contains(at), block + " " + at);
+          }
+          if (block.equals("test:portal")) {
+            portal.add((at.x() * 40 + at.z() * aside) / length);
+          }
+        });
+    // A block out of each face, and no further than the ends of the line.
+    double from = Math.max(0, Collections.min(portal) - 1);
+    double to = Math.min(length, Collections.max(portal) + 1);
+    for (double along = from; along <= to; along += 0.25) {
+      for (double right = -1.5; right <= 1.5; right += 0.25) {
+        for (long y = 65; y <= 67; y++) {
+          var at =
+              new Position(
+                  Math.round((along * 40 - right * aside) / length),
+                  y,
+                  Math.round((along * aside + right * 40) / length));
+          assertTrue(fit.clear().contains(at), solution.summary() + " " + at);
+        }
+      }
+    }
+    return fit.clear();
   }
 
   private static Part water() {
