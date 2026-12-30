@@ -289,9 +289,14 @@ setting of the type and works under any host.
 
 With an underside, the [soffit](#heights) is its lowest cell. Guides with `base = soffit`, supports,
 caps, abutments, the rows for an earthwork and the clearance over a road or water all count from
-there, so they move down together and a type needs no other change. A guide that counts from `deck`
-keeps its height: an arch rib under the deck stays where it is and passes through the underside as
-it passes through the deck.
+there, so they move down together. A guide that counts from `deck` keeps its height: an arch rib
+under the deck stays where it is and passes through the underside as it passes through the deck.
+
+Most types need no other change. The exception is a brace beside the deck, outside its columns, whose
+end counts from the soffit and is held only at the height it has without an underside, as a post's
+end may be on a guide with no part of its own. The underside covers no column outside the deck, so
+the end moves down past what held it and the solve stops with `braces_reach_both_ends`. Raising the
+end by the underside's depth, with `from_up` or `to_up`, closes the gap.
 
 The underside counts as the deck where two parts [reach one cell](#which-cell-wins). A guide,
 section or slot that counts from `deck` and lies where the underside is gives way to it, as it would

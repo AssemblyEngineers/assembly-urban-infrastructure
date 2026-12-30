@@ -359,6 +359,37 @@ final class UndersideTest {
     assertTrue(said.contains("would hang free"), said);
   }
 
+  /// An end beside the deck that counts from the soffit moves down with it, and the underside
+  /// covers no column there, so what held the end is out of its reach until it is raised by as
+  /// much.
+  @Test
+  void stopsABraceThatEndsBesideTheDeckUntilItsEndIsRaised() {
+    var line = List.of(at(0, 64, 0), at(40, 64, 0));
+    var deck = new Deck("straight", line, List.of(), 5, true);
+    String type =
+        """
+        bridge_type lined {
+          max_span = 96
+          abutments = none
+          guides = [
+            { name = edge side = both },
+            { name = low side = both across = 1 base = soffit up = -4 part = beam },
+            { name = under side = both across = 1 base = soffit up = -1 }
+          ]
+          supports = [ { part = leg every = 8 } ]
+          braces = [ { brace = post from = low to = under every = 4 } ]
+          slots = [ { name = parapet follows = edge up = 1 } ]
+        }
+        """;
+    built(site(deck, type));
+    BridgeSite lined = site(deck, underside(type, 1));
+
+    String said = lined.stopped().summary();
+
+    assertTrue(said.contains("braces_reach_both_ends"), said);
+    built(site(deck, underside(type.replace("to = under ", "to = under to_up = 1 "), 1)));
+  }
+
   @ParameterizedTest
   @MethodSource("lifecycles")
   void movesAPlaceDownOnlyWhereItsGuideStandsAtTheSoffit(boolean carried) {
