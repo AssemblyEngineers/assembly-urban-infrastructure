@@ -1,21 +1,26 @@
-"""Structures whose saved record names blocks that the world no longer holds: after a rollback of
-everything in an earthwork's fill, after a person cleared them and in a capture of a part."""
+"""Structures whose saved record names blocks that the world doesn't hold: after a rollback of
+everything in an earthwork's fill, after a person cleared them, in a capture of a part and after a
+solve with another kit whose plan wasn't applied."""
 
+import re
 from functools import partial
 
 import fixture_apply
 import fixture_beside
+import shipped_kits
 from fixture_acceptance import STRUCTURE_FILES, accept_solution
 from fixture_ae import run, solve_stale
 from fixture_bridge import selectors
 from fixture_capture import AIR, planned_cells
 from fixture_fixtures_earthwork import earthwork
-from fixture_kits import with_hand_built
+from fixture_kits import hand_built, with_hand_built
 from fixture_publication import private_site
 
 FLOOR = fixture_beside.FLOOR
 AREA = ((0, -62, 0), (47, -40, 47))
 CHANGED = "This block changed since the Saved solution was accepted."
+SHIPPED = "urban_infrastructure:kits/{}.aekit"
+PLAIN, MODERN = SHIPPED.format("plain_stone"), SHIPPED.format("modern_concrete")
 
 
 def grade(level=None):
@@ -41,6 +46,22 @@ FILLS = {
         FLOOR + 4,
     ),
     "a wall": ({"dyke": wall()}, FLOOR + 3),
+}
+
+
+def lamps():
+    return (
+        f"fixtures lamps {{\n  path = [[8, {FLOOR}, 16], [39, {FLOOR}, 16]]\n"
+        "  part = lamp_single\n  every = 8\n}\n"
+    )
+
+
+# The element, its design, its solver, the kit that builds it before the design gets another, which
+# of its blocks somebody changes and to what.
+KIT_CHANGES = {
+    "lamps": ("lamps", lamps(), "fixtures", PLAIN, max, hand_built("minecraft:spruce_planks")),
+    "a wall": ("dyke", wall(), "wall", "kits/stone.aekit", min, AIR),
+    "a bridge": ("viaduct_bridge", bridge("viaduct_bridge", 16), "bridge", PLAIN, min, AIR),
 }
 
 
@@ -80,9 +101,9 @@ class Site(fixture_beside.Built):
         self.receipts = []
         assert not self.standing(), list(self.standing().items())[:5]
 
-    def stopped(self, world):
-        """Solve the wall in `world`, which has to stop, and give the report."""
-        args = ("solve", "dyke", "--component", "urban_infrastructure", "--solver", "wall")
+    def stopped(self, world, name="dyke", solver="wall"):
+        """Solve `name` in `world`, which has to stop, and give the report."""
+        args = ("solve", name, "--component", "urban_infrastructure", "--solver", solver)
         result = run(self.ae, self.site, *args, *world, expect=1)[-1]["result"]
         assert result["outcome"] == "stopped" and result["files"] == [], result
         return result["report"]
@@ -171,8 +192,65 @@ def captured_in_part(runtime, target):
         print(f"{case}, {len(far)} cells outside the capture: {report['summary']}")
 
 
+def stone_kit(site):
+    """A site's own kit, kits/stone.aekit, which builds a wall of plain stone."""
+    text = (shipped_kits.KITS / "plain_stone.aekit").read_text()
+    text = re.sub(r"(?m)^kit \w+ \{", "kit stone {", text)
+    for role in ("wall", "band", "plinth", "coping", "footing"):
+        text = re.sub(rf'(?m)^    {role} = ".*"$', f'    {role} = "minecraft:stone"', text)
+    (site / "data/kits").mkdir(parents=True, exist_ok=True)
+    (site / "data/kits/stone.aekit").write_text(text)
+
+
+def with_kit(design, kit):
+    return design[: design.rindex("}")] + f'  kit = "{kit}"\n}}\n'
+
+
+def kit_changed(case, runtime, target):
+    """A solve with another kit whose plan isn't applied leaves a solved file that names blocks
+    which were never written. With one block changed by hand the solve stops as it did, since the
+    Engine still finds the others as the plan wrote them."""
+    name, design, solver, old, pick, by_hand = KIT_CHANGES[case]
+    with private_site(target) as site:
+        built = Site(runtime, site)
+        stone_kit(site)
+        built.put(name, with_kit(design, old))
+        built.build()
+        built.put(name, with_kit(design, MODERN))
+        for one, result in solve_stale(built.ae, site, built.world()).items():
+            built.accept(one, result)
+        own = [at for at, block in built.standing().items() if block != AIR]
+        spot = pick(own, key=lambda at: (at[1], at))
+        built.placed[spot] = by_hand
+        report = built.stopped(built.world(), name, solver)
+    assert CHANGED in report["summary"] and "was dropped" not in report["summary"], report
+    cell = {"min": list(spot), "max": list(spot)}
+    assert any(stop["box"] == cell for stop in report["stops"]), (spot, report)
+    print(f"{case} of another kit, {list(spot)} changed, {len(own)} blocks: {report['summary']}")
+
+
+def kit_applied(case, runtime, target):
+    """Here the other kit's plan is applied to a structure in a fill, and everything is rolled back.
+    No block of either kit is left, and the record is dropped."""
+    name, design, _, old, _, _ = KIT_CHANGES[case]
+    with private_site(target) as site:
+        built = Site(runtime, site)
+        stone_kit(site)
+        built.put(name, with_kit(design, old))
+        built.put("grade", grade(FILLS[case][1]), "solved")
+        built.build()
+        built.build()
+        built.put(name, with_kit(design, MODERN))
+        built.build()
+        built.roll_back()
+        summary = built.build()[name]
+    print(f"{case} of the other kit in a fill, rolled back: {dropped(name, summary)}")
+
+
 ROLLED_BACK_CHECKS = (
     *(partial(rolled_back, case) for case in FILLS),
     cleared_by_hand,
     captured_in_part,
+    *(partial(kit_changed, case) for case in KIT_CHANGES),
+    *(partial(kit_applied, case) for case in KIT_CHANGES if case in FILLS),
 )
