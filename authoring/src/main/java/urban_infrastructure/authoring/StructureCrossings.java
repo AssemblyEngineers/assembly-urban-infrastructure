@@ -148,16 +148,16 @@ final class StructureCrossings {
   /// What an element's solved file says of its blocks.
   ///
   /// @param shown what a solve reads at each cell that the element writes or clears, built or not
-  /// @param built the cells that a bridge keeps clear of, in order of x, then z, then y: every cell
-  ///   that a structure fills, and of any other element those off its roadway that hold neither
-  ///   air, water nor ground
+  /// @param built the cells that a structure crossing the element keeps clear of, in order of x,
+  ///   then z, then y: every cell that a structure fills, and of any other element those off its
+  ///   roadway that hold neither air, water nor ground
   record Blocks(Map<Position, BlockState> shown, List<Position> built) {}
 
-  /// Reads the blocks of an element that the caller has in `crosses`. A bridge's own solve reads
-  /// them here, so a caller that reads the world through the shown blocks and keeps clear of the
-  /// built ones finds before the element is built what the bridge finds afterwards. Empty where the
-  /// element keeps no solved file of the shared format that reads; the caller then knows its
-  /// roadway alone.
+  /// Reads the blocks of an element that the caller has in `crosses`. The solve of a structure that
+  /// crosses it reads them here, so a caller that reads the world through the shown blocks and
+  /// keeps clear of the built ones finds before the element is built what that solve finds
+  /// afterwards. Empty where the element keeps no solved file of the shared format that reads; the
+  /// caller then knows its roadway alone.
   ///
   /// @param kind how the caller crosses the element, as its `Supports.Below` says: `ROADWAY` for
   ///   one with a roadway, whose surface, water and ground are not built, or `BUILT` for a
@@ -199,9 +199,9 @@ final class StructureCrossings {
         });
   }
 
-  /// Whether a bridge takes every block of the element as built: a tunnel's, whose water and ground
-  /// are its lining. The peer query identifies a component's kind, even when the element carries a
-  /// road.
+  /// Whether a crossing takes every block of the element as built: a tunnel's, whose water and
+  /// ground are its lining. The peer query identifies a component's kind, even when the element
+  /// carries a road.
   private static boolean structure(Problem problem, Name element) {
     return problem.peers(Tunnel.KIND).stream().anyMatch(peer -> peer.name().equals(element));
   }
