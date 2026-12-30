@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Comparator;
@@ -45,6 +46,30 @@ final class BridgeWaterTest {
     return site;
   }
 
+  /// A pool one block deep over the bed, which a footing takes the place of.
+  private static BridgeSite shallowPool() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (x, _) -> x <= 0 || x >= 40 ? 63 : 35;
+    for (long x = 1; x <= 39; x++) {
+      for (long z = -6; z <= 6; z++) {
+        site.blocks.put(new Position(x, 36, z), "minecraft:water");
+      }
+    }
+    site.bridge.put("in_water", 1);
+    return site;
+  }
+
+  /// Water that falls from `top` onto whatever is under `bottom`.
+  private static void fall(BridgeSite site, long x, long z, long bottom, long top) {
+    for (long y = bottom; y < top; y++) {
+      site.plants.put(new Position(x, y, z), water(8));
+    }
+    site.plants.put(new Position(x, top, z), water(0));
+  }
+
+  /// A cell of the pool that a footing takes, beside the columns of its pier.
+  private static final Position POOL_UNDER_FOOTING = new Position(7, 36, -1);
+
   private static BlockState water(int level) {
     return new BlockState("minecraft:water", Map.of("level", Integer.toString(level)));
   }
@@ -81,6 +106,67 @@ final class BridgeWaterTest {
                 .thenComparingLong(Position::x)
                 .thenComparingLong(Position::z))
         .orElseThrow();
+  }
+
+  @Test
+  void movesASupportOffAPlaceWhereItWouldTurnAFallOntoDryGround() {
+    BridgeSite without = shallowPool();
+    assertTrue(cells(without, solve(without), FOOTING, "false").contains(POOL_UNDER_FOOTING));
+    BridgeSite site = shallowPool();
+    fall(site, 7, -1, 37, 45);
+
+    Solved solved = solve(site);
+
+    assertFalse(cells(site, solved, FOOTING, "false").isEmpty());
+    assertFalse(solved.cells().stream().anyMatch(cell -> cell.at().equals(POOL_UNDER_FOOTING)));
+    assertEquals(TypeSupports.place(site.design()).outcome().answer(), site.trial().answer());
+  }
+
+  @Test
+  void stopsWhereEveryPlaceOfASupportWouldTurnAFallOntoDryGround() {
+    BridgeSite site = shallowPool();
+    for (long x = 1; x <= 39; x += 2) {
+      fall(site, x, -1, 37, 45);
+    }
+
+    var stop = site.stopped().stops().getFirst();
+    var refused = assertInstanceOf(Supports.Answer.Refused.class, site.trial().answer());
+
+    assertTrue(
+        stop.reason()
+            .contains(
+                "a support would turn the water that falls at [7, 37, -1] into [7, 37, -2], which"
+                    + " is dry now, with the block it puts at [7, 36, -1]."
+                    + " Move the support or give the water a way."),
+        stop.reason());
+    assertEquals("turns_water", refused.rejections().getFirst().reason());
+    assertEquals(stop.box(), refused.rejections().getFirst().box());
+  }
+
+  @Test
+  void stopsADeckThatWouldTurnAFallOntoDryGroundAndSaysSoInATrial() {
+    BridgeSite site = shallowPool();
+    fall(site, 20, 0, 65, 75);
+
+    var stop = site.stopped().stops().getFirst();
+    var refused = assertInstanceOf(Supports.Answer.Refused.class, site.trial().answer());
+
+    assertTrue(stop.reason().contains("turn the water that falls at [20, 65, 0]"), stop.reason());
+    assertEquals("turns_water", refused.rejections().getFirst().reason());
+    assertEquals(stop.box(), refused.rejections().getFirst().box());
+  }
+
+  @Test
+  void solvesToTheSameFileOnceASupportThatMovedForAFallStands() {
+    BridgeSite site = shallowPool();
+    fall(site, 7, -1, 37, 45);
+    Solution first = site.solved();
+    site.build(site.accept(first));
+
+    Solution again = site.solved();
+
+    assertEquals(first.data(), again.data());
+    assertEquals(first.summary(), again.summary());
   }
 
   @Test
