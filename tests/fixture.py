@@ -38,6 +38,7 @@ from fixture_runtime import ROOT, RuntimeRefused, sha, validate_runtime
 from fixture_staleness import STALENESS_CHECKS
 from fixture_steps import STEP_CHECKS
 from fixture_structure import STRUCTURE_CHECKS
+from fixture_support_trials import TRIAL_CHECKS
 from fixture_survey import COPY_STYLE_CHECKS
 from fixture_take_out import TAKE_OUT_CHECKS
 from fixture_tunnel_guard import TUNNEL_GUARD_CHECKS
@@ -331,6 +332,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *JOIN_CHECKS,
         *LIBRARY_CHECKS,
         *DEPENDENT_CHECKS,
+        *TRIAL_CHECKS,
         *UNPLANNED_CHECKS,
         *FIRST_BRIDGE_CHECKS,
         verify_solve_and_plan,

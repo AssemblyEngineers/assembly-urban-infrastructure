@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
@@ -34,6 +35,28 @@ final class BridgeCheck {
 
   private BridgeCheck() {}
 
+  /// The look under the deck passes over another bridge until the laid blocks show whether this one
+  /// would take its cell. Use the same test for a trial and the bridge's own solve.
+  static Optional<SupportPlacement.Stopping> builtStop(
+      SupportRounds.Outcome placed, SupportPlacement.Underground underground, Lowered lowered) {
+    Supports.Question question = placed.question();
+    var met = new TreeSet<Position>(SupportJudge.FIRST);
+    met.addAll(builtUnder(question, underground.ground(), lowered));
+    met.addAll(placed.passedOver());
+    Set<Position> others = underground.otherBridges().apply(List.copyOf(met));
+    met.removeIf(at -> others.contains(at) && !sets(lowered, at));
+    if (met.isEmpty()) {
+      return Optional.empty();
+    }
+
+    Position first = met.getFirst();
+    int station = question.first() + SupportPlacement.station(question, first);
+    var rejection =
+        new Supports.Rejection("unnamed", SupportJudge.around(met), station, Optional.empty());
+    return Optional.of(
+        new SupportPlacement.Stopping(rejection, "", Optional.empty(), Optional.of(first)));
+  }
+
   /// What somebody built that the laid bridge goes into, or leaves no natural ground over, where it
   /// lays something lower than its deck: a cap, a rib or a brace. The look under the deck stops at
   /// the deck's own lowest blocks, so it can let such a block be. A block that nothing natural lies
@@ -43,11 +66,8 @@ final class BridgeCheck {
   /// which one of them is told.
   ///
   /// @param ground whether the block at a cell is natural ground itself
-  static List<Position> builtUnder(
-      BridgeDesign design,
-      Supports.Question question,
-      Predicate<Position> ground,
-      Lowered lowered) {
+  private static List<Position> builtUnder(
+      Supports.Question question, Predicate<Position> ground, Lowered lowered) {
     var lowest = new HashMap<Position, Long>();
     var passed = new HashSet<Position>();
     var laid = new HashSet<Position>();
@@ -64,7 +84,7 @@ final class BridgeCheck {
                   }
                 }));
     var named = new HashSet<Position>();
-    for (Supports.Below below : design.crossed()) {
+    for (Supports.Below below : question.below()) {
       if (below.kind() == Supports.Below.Kind.ROADWAY) {
         below.cells().forEach(at -> passed.add(SupportJudge.column(at)));
       } else {
@@ -72,7 +92,7 @@ final class BridgeCheck {
       }
     }
 
-    var columns = new SupportColumns(design.supportWorld());
+    var columns = new SupportColumns(question.world());
     var found = new ArrayList<Position>();
     lowest.forEach((column, low) -> {
       long deck = deckOver(question, column);
@@ -88,7 +108,7 @@ final class BridgeCheck {
   }
 
   /// Whether a part of the bridge is laid in the cell. Ground that it gives back is none.
-  static boolean sets(Lowered lowered, Position at) {
+  private static boolean sets(Lowered lowered, Position at) {
     LoweredCell cell = lowered.cells().get(at);
     return cell != null
         && cell.part().filter(part -> !part.role().equals(StructureRoles.GROUND)).isPresent();
@@ -182,9 +202,24 @@ final class BridgeCheck {
   }
 
   /// An abutment's column may not stand over a tunnel. A brace may pass over it, but must leave its
-  /// blocks alone. So must every part for the blocks that stand off a road. Check the finished
-  /// layout, including the parts outside the deck.
-  static void requireOffStructures(BridgeDesign design, Lowered lowered) {
+  /// blocks alone. Check the finished layout, including the parts outside the deck.
+  static void requireOffStructures(
+      BridgeDesign design, Supports.Question question, Lowered lowered) {
+    structureStop(question, lowered)
+        .ifPresent(stop -> {
+          var rejection = stop.rejection();
+          var name = rejection.crossed().orElseThrow();
+          var subject =
+              design.crossed().get(stop.index()).kind() == Supports.Below.Kind.BESIDE
+                  ? design.inBeside(name).orElseThrow()
+                  : design.inCrosses(name).orElseThrow();
+          throw new Refusal(rejection.reason(), rejection.box()).at(subject);
+        });
+  }
+
+  /// A tunnel bars a whole abutment column. A road's off-surface blocks bar only their cells.
+  /// Beside a bridge only the parts that hold the deck up must stay clear.
+  static Optional<CrossingStop> structureStop(Supports.Question question, Lowered lowered) {
     var abutments = new HashSet<Position>();
     lowered
         .cells()
@@ -193,47 +228,42 @@ final class BridgeCheck {
             abutments.add(SupportJudge.column(at));
           }
         });
-    for (Supports.Below below : design.crossed()) {
-      if (below.kind() == Supports.Below.Kind.BESIDE) {
-        requireHoldingOff(design, below, lowered);
-        continue;
-      }
-      if (below.kind() != Supports.Below.Kind.BUILT && below.kind() != Supports.Below.Kind.BLOCKS) {
+    for (int i = 0; i < question.below().size(); i++) {
+      Supports.Below below = question.below().get(i);
+      if (below.kind() != Supports.Below.Kind.BUILT
+          && below.kind() != Supports.Below.Kind.BESIDE
+          && below.kind() != Supports.Below.Kind.BLOCKS) {
         continue;
       }
       boolean wholeColumns = below.kind() == Supports.Below.Kind.BUILT;
       for (Position at : below.cells()) {
-        if (lowered.cells().containsKey(at)
-            || wholeColumns && abutments.contains(SupportJudge.column(at))) {
+        LoweredCell cell = lowered.cells().get(at);
+        boolean beside = below.kind() == Supports.Below.Kind.BESIDE;
+        boolean meets =
+            beside
+                ? cell != null && cell.part().filter(BridgeCheck::holding).isPresent()
+                : cell != null || wholeColumns && abutments.contains(SupportJudge.column(at));
+        if (meets) {
           String reason =
-              "The bridge would stand in the way of "
-                  + below.name().text()
-                  + " at "
-                  + told(at)
-                  + ". Move the bridge or raise its line.";
-          throw new Refusal(reason, new Box(at, at))
-              .at(design.inCrosses(below.name()).orElseThrow());
+              beside
+                  ? "A support of the bridge would stand in "
+                      + below.name().text()
+                      + " at "
+                      + told(at)
+                      + ". Move the bridge or the support."
+                  : "The bridge would stand in the way of "
+                      + below.name().text()
+                      + " at "
+                      + told(at)
+                      + ". Move the bridge or raise its line.";
+          int station = question.first() + SupportPlacement.station(question, at);
+          var rejection =
+              new Supports.Rejection(reason, new Box(at, at), station, Optional.of(below.name()));
+          return Optional.of(new CrossingStop(i, rejection));
         }
       }
     }
-  }
-
-  /// A support, cap, footing or abutment may not take a cell of a bridge beside. Where the other
-  /// parts of two bridges want one cell, the plan refuses it.
-  private static void requireHoldingOff(
-      BridgeDesign design, Supports.Below beside, Lowered lowered) {
-    for (Position at : beside.cells()) {
-      LoweredCell cell = lowered.cells().get(at);
-      if (cell != null && cell.part().filter(BridgeCheck::holding).isPresent()) {
-        String reason =
-            "A support of the bridge would stand in "
-                + beside.name().text()
-                + " at "
-                + told(at)
-                + ". Move the bridge or the support.";
-        throw new Refusal(reason, new Box(at, at)).at(design.inBeside(beside.name()).orElseThrow());
-      }
-    }
+    return Optional.empty();
   }
 
   /// Refuses an abutment in a roadway below, or in the clear height over it. The check would refuse
@@ -241,17 +271,44 @@ final class BridgeCheck {
   ///
   /// @throws Refusal at the first such cell in order of x, then z, then y
   static void requireAbutmentsOffRoads(BridgeDesign design, Lowered lowered) {
+    Name element = design.problem().element().name();
+    abutmentStop(
+            design.line(),
+            design.crossed(),
+            design.clearOverRoad(),
+            element,
+            design::carries,
+            lowered)
+        .ifPresent(stop -> {
+          var rejection = stop.rejection();
+          var subject =
+              design.carries(design.crossed().get(stop.index()).name())
+                  ? design.line().source()
+                  : new StopSubject(element, Bridge.CROSSES.name(), stop.index());
+          throw new Refusal(rejection.reason(), rejection.box()).at(subject);
+        });
+  }
+
+  /// The crossed record and the exact cell and station of the bridge that meet it.
+  record CrossingStop(int index, Supports.Rejection rejection) {}
+
+  /// The first abutment in a crossed road or its clearance, in the order the bridge checks them.
+  static Optional<CrossingStop> abutmentStop(
+      StructureLine line,
+      List<Supports.Below> crossed,
+      long clear,
+      Name element,
+      Predicate<Name> carries,
+      Lowered lowered) {
     List<Position> abutments =
         lowered.cells().entrySet().stream()
             .filter(cell -> cell.getValue().part().filter(BridgeCheck::abutment).isPresent())
             .map(Map.Entry::getKey)
             .sorted(ORDER)
             .toList();
-    StructureLine line = design.line();
-    Name element = design.problem().element().name();
     for (Position at : abutments) {
-      for (int i = 0; i < design.crossed().size(); i++) {
-        Supports.Below road = design.crossed().get(i);
+      for (int i = 0; i < crossed.size(); i++) {
+        Supports.Below road = crossed.get(i);
         if (road.kind() != Supports.Below.Kind.ROADWAY) {
           continue;
         }
@@ -259,7 +316,7 @@ final class BridgeCheck {
           if (deck.x() != at.x()
               || deck.z() != at.z()
               || at.y() < deck.y()
-              || at.y() > deck.y() + design.clearOverRoad()) {
+              || at.y() > deck.y() + clear) {
             continue;
           }
           int station =
@@ -267,7 +324,7 @@ final class BridgeCheck {
                       <= apart(at, line.stations().get(line.last()))
                   ? line.first()
                   : line.last();
-          boolean carried = design.carries(road.name());
+          boolean carried = carries.test(road.name());
           String reason =
               "The bridge "
                   + element.text()
@@ -278,11 +335,13 @@ final class BridgeCheck {
                   + (carried ? ", which it carries, at " + told(at) : ", which crosses names")
                   + ": it stands in the roadway or in the clear height over"
                   + " it. Move that end of the bridge off the road.";
-          throw new Refusal(reason, new Box(at, at))
-              .at(carried ? line.source() : new StopSubject(element, Bridge.CROSSES.name(), i));
+          var rejection =
+              new Supports.Rejection(reason, new Box(at, at), station, Optional.of(road.name()));
+          return Optional.of(new CrossingStop(i, rejection));
         }
       }
     }
+    return Optional.empty();
   }
 
   private static long apart(Position at, Position station) {

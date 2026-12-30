@@ -4,6 +4,8 @@ import earthworks.authoring.Line;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
@@ -80,6 +82,36 @@ record LaidLine(
   /// @param start the station the run starts at
   /// @param end the station it ends at
   record Run(int corner, int start, int end) {}
+
+  /// A drawn leg and the part of it that the stretch uses.
+  record Steep(Run run, int enters, int leaves, BigInteger climbed, BigInteger length) {}
+
+  /// Judge the whole drawn leg wherever the stretch uses at least one step of it.
+  Optional<Steep> tooSteep(int first, int last, Rational limit) {
+    for (Run run : legs) {
+      int enters = Math.max(run.start(), first);
+      int leaves = Math.min(run.end(), last);
+      if (enters >= leaves) {
+        continue;
+      }
+
+      // The grade is that of the leg as drawn, wherever its steps are placed.
+      BigInteger climbed =
+          BigInteger.valueOf(corners.get(run.corner()).y())
+              .subtract(BigInteger.valueOf(corners.get(run.corner() - 1).y()));
+      BigInteger rise = climbed.abs();
+      BigInteger length = BigInteger.valueOf(run.end() - run.start());
+      // Cross-multiplied, so the comparison is exact.
+      BigInteger steepness = rise.multiply(BigInteger.valueOf(limit.denominator()));
+      BigInteger allowed = length.multiply(BigInteger.valueOf(limit.numerator()));
+      if (rise.signum() == 0 || steepness.compareTo(allowed) <= 0) {
+        continue;
+      }
+
+      return Optional.of(new Steep(run, enters, leaves, climbed, length));
+    }
+    return Optional.empty();
+  }
 
   /// Corners that no line can be made of. The caller says so in its own terms.
   static final class Unlayable extends RuntimeException {

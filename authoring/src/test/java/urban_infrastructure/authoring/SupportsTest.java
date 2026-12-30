@@ -148,6 +148,29 @@ class SupportsTest {
   }
 
   @Test
+  void keepsABridgeBesideOutOfTheCapAndFootingButNotTheirWholeColumns() {
+    var neighbor = new Name("other");
+    var clear = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();
+    clear.below.add(
+        new Supports.Below(
+            neighbor,
+            Supports.Below.Kind.BESIDE,
+            List.of(new Position(25, 61, 0), new Position(25, 49, 3))));
+
+    assertEquals(0, place(clear.placed(), 25).move());
+    for (Position at : List.of(new Position(25, 62, 0), new Position(25, 52, 3))) {
+      var hit = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();
+      hit.below.add(new Supports.Below(neighbor, Supports.Below.Kind.BESIDE, List.of(at)));
+
+      var moved = place(hit.placed(), 25);
+
+      assertTrue(moved.move() != 0);
+      assertEquals("built", moved.reason());
+      assertEquals(Optional.of(neighbor), moved.crossed());
+    }
+  }
+
+  @Test
   void endsNoFootingAtTheSurfaceOfARoad() {
     // A footing's highest block is at 52. At 20 one of them would end in the road at that height.
     var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();

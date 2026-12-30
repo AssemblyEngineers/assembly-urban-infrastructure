@@ -579,55 +579,38 @@ public record StructureLine(
   private static void requireGrades(
       Element structure, boolean own, Stretch stretch, Rational limit) {
     LaidLine laid = stretch.laid();
-    for (LaidLine.Run run : laid.legs()) {
-      int enters = Math.max(run.start(), stretch.first());
-      int leaves = Math.min(run.end(), stretch.last());
-      if (enters >= leaves) {
-        continue;
-      }
-
-      // The grade is that of the leg as drawn, wherever its steps are placed.
-      List<Position> corners = laid.corners();
-      BigInteger climbed =
-          BigInteger.valueOf(corners.get(run.corner()).y())
-              .subtract(BigInteger.valueOf(corners.get(run.corner() - 1).y()));
-      BigInteger rise = climbed.abs();
-      BigInteger length = BigInteger.valueOf(run.end() - run.start());
-      // Cross-multiplied, so the comparison is exact.
-      BigInteger steepness = rise.multiply(BigInteger.valueOf(limit.denominator()));
-      BigInteger allowed = length.multiply(BigInteger.valueOf(limit.numerator()));
-      if (rise.signum() == 0 || steepness.compareTo(allowed) <= 0) {
-        continue;
-      }
-
-      String name = structure.name().text();
-      String line =
-          own
-              ? "The path of " + name
-              : "The line of "
-                  + structure.element(CARRIES).text()
-                  + ", which "
-                  + name
-                  + " carries,";
-      String most =
-          limit.numerator() > 0
-              ? "the limit of "
-                  + grade(
-                      BigInteger.valueOf(limit.numerator()),
-                      BigInteger.valueOf(limit.denominator()))
-              : "the limit, which allows no climb";
-      throw new Refusal(
-              line
-                  + (climbed.signum() > 0 ? " climbs " : " falls ")
-                  + grade(rise, length)
-                  + " from station "
-                  + enters
-                  + ", steeper than "
-                  + most
-                  + ".",
-              around(laid.stations().subList(enters, leaves + 1)))
-          .at(own ? subject(structure, PATH, run.corner()) : subject(structure, CARRIES));
+    var steep = laid.tooSteep(stretch.first(), stretch.last(), limit);
+    if (steep.isEmpty()) {
+      return;
     }
+    LaidLine.Steep leg = steep.get();
+    String name = structure.name().text();
+    String line =
+        own
+            ? "The path of " + name
+            : "The line of " + structure.element(CARRIES).text() + ", which " + name + " carries,";
+    throw new Refusal(
+            gradeReason(line, leg, limit),
+            around(laid.stations().subList(leg.enters(), leg.leaves() + 1)))
+        .at(own ? subject(structure, PATH, leg.run().corner()) : subject(structure, CARRIES));
+  }
+
+  /// The wording of a grade stop, using the rise and run of the entire leg.
+  static String gradeReason(String line, LaidLine.Steep leg, Rational limit) {
+    String most =
+        limit.numerator() > 0
+            ? "the limit of "
+                + grade(
+                    BigInteger.valueOf(limit.numerator()), BigInteger.valueOf(limit.denominator()))
+            : "the limit, which allows no climb";
+    return line
+        + (leg.climbed().signum() > 0 ? " climbs " : " falls ")
+        + grade(leg.climbed().abs(), leg.length())
+        + " from station "
+        + leg.enters()
+        + ", steeper than "
+        + most
+        + ".";
   }
 
   /// A grade as "1 in N" when it is one, and as the rise in the run otherwise.
@@ -908,6 +891,25 @@ public record StructureLine(
   }
 
   private void requireSteps(Collection<Position> deck, long most, String what, String remedy) {
+    step(deck, most, what, remedy)
+        .ifPresent(failure -> {
+          throw failure.refusal();
+        });
+  }
+
+  /// A lowered step has a station before its two cells are put into a box.
+  record Step(int station, Refusal refusal) {}
+
+  /// The same check for a proposed layout, preserving the station on the walked line.
+  Optional<Step> deckStep(Collection<Position> deck, long most) {
+    return step(
+        deck,
+        most,
+        "The deck of ",
+        "turn less sharply or narrow the deck. Or set max_step higher.");
+  }
+
+  private Optional<Step> step(Collection<Position> deck, long most, String what, String remedy) {
     Map<Position, Long> tops = highest(deck);
 
     Map<Position, Integer> passed = HostLine.firstStations(stations, first, last);
@@ -919,28 +921,31 @@ public record StructureLine(
                     .thenComparingLong(Position::x)
                     .thenComparingLong(Position::z));
     if (earliest.isEmpty()) {
-      return;
+      return Optional.empty();
     }
 
     Position column = earliest.get();
     Position beside = stepBeside(column, tops, most).orElseThrow();
     Position here = new Position(column.x(), requireNonNull(tops.get(column)), column.z());
     Position there = new Position(beside.x(), requireNonNull(tops.get(beside)), beside.z());
-    throw new Refusal(
-            what
-                + source.element().text()
-                + " steps "
-                + Math.abs(there.y() - here.y())
-                + " blocks at station "
-                + HostLine.nearest(column, passed)
-                + ", from "
-                + described(here)
-                + " to "
-                + described(there)
-                + " beside it. Climb over a longer run, "
-                + remedy,
-            around(List.of(here, there)))
-        .at(source);
+    int station = HostLine.nearest(column, passed);
+    var refusal =
+        new Refusal(
+                what
+                    + source.element().text()
+                    + " steps "
+                    + Math.abs(there.y() - here.y())
+                    + " blocks at station "
+                    + station
+                    + ", from "
+                    + described(here)
+                    + " to "
+                    + described(there)
+                    + " beside it. Climb over a longer run, "
+                    + remedy,
+                around(List.of(here, there)))
+            .at(source);
+    return Optional.of(new Step(station, refusal));
   }
 
   /// The first column beside one whose highest cell is two blocks or more above or below its own.

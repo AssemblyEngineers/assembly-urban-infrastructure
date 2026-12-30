@@ -1,7 +1,9 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.Refusal;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Function;
@@ -47,11 +49,32 @@ final class SupportRounds {
       Function<Map<Integer, Integer>, Supports.Question> question,
       Function<Map<Integer, Integer>, Map<Ratio, Integer>> felt,
       SupportPlacement.Underground underground) {
+    return place(question, felt, underground, false);
+  }
+
+  /// A trial keeps the current question even when the walk cannot lay a leg. The full solve
+  /// propagates the original refusal with its source.
+  static Outcome place(
+      Function<Map<Integer, Integer>, Supports.Question> question,
+      Function<Map<Integer, Integer>, Map<Ratio, Integer>> felt,
+      SupportPlacement.Underground underground,
+      boolean trial) {
     Map<Integer, Integer> known = Map.of();
     for (int round = 1; ; round++) {
       Supports.Question asked = question.apply(known);
       var placement = new SupportPlacement(asked, underground);
-      Supports.Answer answer = placement.answer();
+      Supports.Answer answer;
+      try {
+        answer = placement.answer();
+      } catch (Refusal refusal) {
+        if (!trial) {
+          throw refusal;
+        }
+        var stop = refusal.stopped().stops().getFirst();
+        int station = asked.first() + SupportPlacement.station(asked, stop.box().min());
+        return refused(
+            asked, new Supports.Rejection(stop.reason(), stop.box(), station, Optional.empty()));
+      }
       Map<Integer, Integer> found = placement.moves();
       boolean settled = felt.apply(found).equals(felt.apply(known));
       if (!settled && round < MOST) {
@@ -71,6 +94,18 @@ final class SupportRounds {
           placement.unnamed(),
           placement.passedOver());
     }
+  }
+
+  /// A stop before the placement can give its own answer.
+  static Outcome refused(Supports.Question question, Supports.Rejection rejection) {
+    return new Outcome(
+        question,
+        new Supports.Answer.Refused(List.of(rejection)),
+        List.of(),
+        OptionalLong.empty(),
+        List.of(),
+        Set.of(),
+        Set.of());
   }
 
   /// The first row whose support did not stay where it was taken to be.

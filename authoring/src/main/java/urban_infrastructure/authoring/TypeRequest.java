@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.function.Function;
 import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.Position;
@@ -118,6 +119,12 @@ public record TypeRequest(
         line, lower, kit, ground, roles, deck, choices, kitPath, keepOut, joints, theirs);
   }
 
+  /// The same request over the ground given by the placement of the supports.
+  TypeRequest over(Ground placed) {
+    return new TypeRequest(
+        line, lower, kit, placed, roles, deck, choices, kitPath, keepOut, joints, walls);
+  }
+
   /// This request with no gap, for the bridge that a gapped deck is held to.
   TypeRequest withoutGaps() {
     var without =
@@ -128,6 +135,7 @@ public record TypeRequest(
             choices.topHeight(),
             choices.returns(),
             choices.lining(),
+            choices.maxGrade(),
             choices.maxStep(),
             List.of());
     return new TypeRequest(
@@ -206,6 +214,7 @@ public record TypeRequest(
   /// @param topHeight a wall's `top_height`
   /// @param returns a wall's `returns`
   /// @param lining a tunnel's `section`, the kit section that draws its lining
+  /// @param maxGrade a bridge’s max_grade, the most a drawn leg may rise or fall per station
   /// @param maxStep a bridge's `max_step`, the largest step of its deck
   /// @param gaps a bridge's `gaps`
   public record Choices(
@@ -215,6 +224,7 @@ public record TypeRequest(
       OptionalLong topHeight,
       OptionalLong returns,
       Optional<Name> lining,
+      Rational maxGrade,
       long maxStep,
       List<Gap> gaps) {
     /// Checks the values.
@@ -225,11 +235,27 @@ public record TypeRequest(
         throw new IllegalArgumentException(
             "span is " + span.getAsLong() + ", and it has to be at least 1");
       }
+      if (maxGrade.numerator() < 0) {
+        throw new IllegalArgumentException("max_grade must be zero or greater");
+      }
       if (maxStep < 1) {
         throw new IllegalArgumentException(
             "max_step is " + maxStep + ", and it has to be at least 1");
       }
       gaps = List.copyOf(gaps);
+    }
+
+    /// A bridge with the default grade limit of 1 in 6.
+    public Choices(
+        OptionalLong span,
+        Optional<String> top,
+        OptionalLong topUp,
+        OptionalLong topHeight,
+        OptionalLong returns,
+        Optional<Name> lining,
+        long maxStep,
+        List<Gap> gaps) {
+      this(span, top, topUp, topHeight, returns, lining, new Rational(1, 6), maxStep, gaps);
     }
 
     /// The choices of a structure whose deck, if it has one, steps one block at most and has no

@@ -10,11 +10,13 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
@@ -41,6 +43,7 @@ import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
+import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.StructureForms;
 import urban_infrastructure.StructureRoles;
 
@@ -60,8 +63,11 @@ final class BridgeSite {
 
   String laneName = "lane";
 
-  /// The members of the other elements of the bridge's kind, by name.
+  /// The members of the other elements of the structure's kind, by name.
   final Map<String, Map<String, Object>> peers = new java.util.TreeMap<>();
+
+  /// Tunnels named in crosses, independent of bridges beside.
+  final List<String> tunnels = new ArrayList<>();
 
   /// How the forms of a solve become cells. The stand-in lays level straight lines only.
   Function<List<Form>, Lowering> engine = BridgeSite::lower;
@@ -127,6 +133,9 @@ final class BridgeSite {
   final Map<String, ByteBuffer> laneFiles = new HashMap<>();
 
   final List<Box> protections = new ArrayList<>();
+
+  /// The boxes that hold for a new element, even those that let the target through.
+  final List<Box> newProtections = new ArrayList<>();
 
   /// The cells of the world that a solve has read.
   final Set<Position> read = new HashSet<>();
@@ -301,7 +310,40 @@ final class BridgeSite {
     return BridgeDesign.read(problem, problem.world());
   }
 
+  /// A crossing whose roadway is known but which writes no blocks off it.
+  static ByteBuffer emptyRoadway(String name) {
+    var inputs = new SolvedInputs(new Name(name), SolvedExample.digest(1));
+    return SolvedWriter.write(1, inputs, null, null, List.of());
+  }
+
+  /// Try the same design as a new bridge, with its own keep boxes supplied by the caller.
+  TypeSupports.Settled trial() {
+    BridgeDesign design = design();
+    var named =
+        design.crossed().stream()
+            .filter(one -> !design.carries(one.name()) && one.kind() != Supports.Below.Kind.BLOCKS)
+            .toList();
+    return TypeSupports.of(design.type(), design.request())
+        .settle(
+            design.problem(),
+            design.problem().world(),
+            design.hostSet(),
+            named,
+            design.inWater(),
+            peers.keySet().stream().map(Name::new).collect(Collectors.toSet()),
+            Optional.empty());
+  }
+
   Problem problem() {
+    return problem(false);
+  }
+
+  /// The road can name a bridge but cannot ask for its kind's peers.
+  Problem roadProblem() {
+    return problem(true);
+  }
+
+  private Problem problem(boolean roadCaller) {
     Map<String, Element> named = TypeText.read(types);
     Element structure = element("arch", bridge, files);
     Element host = element("road", road, roadFiles);
@@ -311,7 +353,7 @@ final class BridgeSite {
         Problem.class,
         (name, arguments) ->
             switch (name) {
-              case "element" -> structure;
+              case "element" -> roadCaller ? host : structure;
               case "named" -> {
                 String wanted = ((Name) arguments[0]).text();
                 yield switch (wanted) {
@@ -319,12 +361,20 @@ final class BridgeSite {
                   default -> wanted.equals(laneName) ? other : named.get(wanted);
                 };
               }
-              case "peers" ->
-                  ((Name) arguments[0]).text().equals("tunnel_type")
-                      ? List.copyOf(named.values())
-                      : peers.entrySet().stream()
-                          .map(peer -> element(peer.getKey(), peer.getValue(), Map.of()))
+              case "peers" -> {
+                if (roadCaller) {
+                  throw new AssertionError("The road cannot ask for structure peers");
+                }
+                yield switch (((Name) arguments[0]).text()) {
+                  case "tunnel_type" -> List.copyOf(named.values());
+                  case "tunnel" ->
+                      Stream.concat(
+                              peerElements().filter(peer -> !tunnels.contains(peer.name().text())),
+                              tunnels.stream().map(tunnel -> tunnel.equals("road") ? host : other))
                           .toList();
+                  default -> peerElements().toList();
+                };
+              }
               case "bounds" -> bounds;
               case "stranded" ->
                   stranded.apply(
@@ -336,6 +386,7 @@ final class BridgeSite {
               // As on a host without a registry, which Earthworks' history allows.
               case "defaultBlockState" -> throw new UnsupportedOperationException(name);
               case "protections" -> protections;
+              case "protectionsForNewElement" -> newProtections;
               case "setting" -> {
                 String asked = ((Name) arguments[1]).text();
                 if (asked.equals("extra_natural")) {
@@ -389,6 +440,10 @@ final class BridgeSite {
     return cells.stream()
         .filter(at -> receipts && state(at).equals(wrote.get(at)))
         .collect(Collectors.toCollection(LinkedHashSet::new));
+  }
+
+  private Stream<Element> peerElements() {
+    return peers.entrySet().stream().map(peer -> element(peer.getKey(), peer.getValue(), Map.of()));
   }
 
   @SuppressWarnings("unchecked")
@@ -451,6 +506,14 @@ final class BridgeSite {
       return new Lowered(
           Map.of(anchor.position(), new LoweredCell(part.content(), java.util.Optional.of(part))),
           Map.of());
+    }
+    if (forms.getFirst() instanceof Form.Cells cells) {
+      var lowered = new LinkedHashMap<Position, LoweredCell>();
+      cells
+          .parts()
+          .forEach((at, part) ->
+              lowered.put(at, new LoweredCell(part.content(), java.util.Optional.of(part))));
+      return new Lowered(lowered, Map.of());
     }
     var sweep = (Form.Sweep) forms.getFirst();
     Function<List<Form>, Lowering> engine = TypeSite.engine();

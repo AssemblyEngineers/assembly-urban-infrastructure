@@ -55,27 +55,9 @@ final class BridgeStructure extends StructureDesign {
 
   BridgeStructure(BridgeDesign design) {
     this.design = design;
-    Supports.Walked walk =
-        Supports.walked(design.line(), design.problem()::lower, design.request().roles());
-    SupportRows asked = design.asked();
-    Map<Position, Long> ungapped = asked.ungapped();
-    Set<Position> resting = resting(ungapped, at -> grounded(design, at));
-    Set<Integer> lying = lying(design.line(), asked, walk, ungapped, resting);
-    this.underground =
-        new SupportPlacement.Underground(
-            at -> buries(design, at),
-            abutted(design, walk),
-            design.crossed().stream()
-                .filter(below -> below.kind() == Supports.Below.Kind.BUILT)
-                .map(Supports.Below::name)
-                .collect(Collectors.toSet()),
-            cells -> design.bridgeBlocks(cells).keySet(),
-            design.walls());
-    this.placed =
-        SupportRounds.place(
-            moves -> question(design, walk, asked.rows(moves), lying, resting),
-            asked::felt,
-            underground);
+    TypeSupports.Placement placement = TypeSupports.place(design);
+    this.underground = placement.underground();
+    this.placed = placement.outcome();
   }
 
   /// Reads the bridge that the solve is of, over the world as it was before it.
@@ -125,27 +107,12 @@ final class BridgeStructure extends StructureDesign {
   /// The same stop as that of the look under the deck, for what only the laid bridge shows.
   @Override
   Optional<Stopped> stoppedAsLaid(Lowered lowered) {
-    Supports.Question question = placed.question();
-    var met = new TreeSet<Position>(SupportJudge.FIRST);
-    met.addAll(BridgeCheck.builtUnder(design, question, underground.ground(), lowered));
-    met.addAll(placed.passedOver());
-    // What another bridge built where this one sets nothing is no matter of this one's.
-    Set<Position> others = design.bridgeBlocks(met).keySet();
-    met.removeIf(at -> others.contains(at) && !BridgeCheck.sets(lowered, at));
+    var met = BridgeCheck.builtStop(placed, underground, lowered);
     if (met.isEmpty()) {
       return Optional.empty();
     }
 
-    Position first = met.getFirst();
-    var rejection =
-        new Supports.Rejection(
-            "unnamed",
-            SupportJudge.around(met),
-            question.first() + SupportPlacement.station(question, first),
-            Optional.empty());
-    var stopping =
-        new SupportPlacement.Stopping(rejection, "", Optional.empty(), Optional.of(first));
-    return Optional.of(BridgeWords.refused(design, List.of(stopping), OptionalLong.empty()));
+    return Optional.of(BridgeWords.refused(design, List.of(met.get()), OptionalLong.empty()));
   }
 
   @Override
@@ -216,7 +183,7 @@ final class BridgeStructure extends StructureDesign {
   @Override
   protected void require(TypeLayout layout, Lowered lowered) {
     BridgeCheck.requireAbutmentsOffRoads(design, lowered);
-    BridgeCheck.requireOffStructures(design, lowered);
+    BridgeCheck.requireOffStructures(design, placed.question(), lowered);
   }
 
   @Override
@@ -426,82 +393,9 @@ final class BridgeStructure extends StructureDesign {
     return borne;
   }
 
-  private static boolean grounded(BridgeDesign design, Position at) {
-    return soilOrRock(design.ground(), BridgeCheck.block(design, at));
-  }
-
   /// Whether a block, empty where none was captured, is ground that holds a deck lying on it.
   static boolean soilOrRock(NaturalGround ground, Optional<BlockState> block) {
     NaturalGround.Kind kind = block.map(ground::kindOf).orElse(NaturalGround.Kind.NONE);
     return kind == NaturalGround.Kind.ROCK || kind == NaturalGround.Kind.SOIL;
-  }
-
-  /// Whether a block is natural ground itself, so that what is built under it is buried: bedrock,
-  /// and the rock and soil that Earthworks knows, sand and gravel among them. Plants, leaves,
-  /// layers of snow and water are not.
-  private static boolean buries(BridgeDesign design, Position at) {
-    return grounded(design, at)
-        || BridgeCheck.block(design, at)
-            .filter(state -> state.block().equals(SupportBlocks.BEDROCK))
-            .isPresent();
-  }
-
-  /// The columns, at height 0, that the abutments stand in: those of the deck at the stations of
-  /// each abutment that the type gives.
-  private static Set<Position> abutted(BridgeDesign design, Supports.Walked walk) {
-    StructureLine line = design.line();
-    SupportRows asked = design.asked();
-    TypeSpec.Ends ends = design.type().spec().abutments();
-    int thick = Math.min(ABUTMENT, line.last() - line.first() + 1);
-    var stations = new ArrayList<Integer>();
-    for (int k = 0; k < thick; k++) {
-      if (ends.atStart()) {
-        stations.add(line.first() + k);
-      }
-      if (ends.atEnd()) {
-        stations.add(line.last() - k);
-      }
-    }
-    var columns = new HashSet<Position>();
-    for (int station : stations) {
-      for (long across = asked.left(); across <= asked.right(); across++) {
-        for (Position at : walk.stretch(across, station)) {
-          columns.add(new Position(at.x(), 0, at.z()));
-        }
-      }
-    }
-    return columns;
-  }
-
-  /// The question of where the supports go, with the guides where `rows` has them.
-  private static Supports.Question question(
-      BridgeDesign design,
-      Supports.Walked walk,
-      List<Supports.Row> rows,
-      Set<Integer> lying,
-      Set<Position> resting) {
-    StructureLine line = design.line();
-    SupportRows asked = design.asked();
-    return new Supports.Question(
-        walk,
-        line.first(),
-        line.last(),
-        rows,
-        asked.deck(),
-        design.type().spec().maxSpan(),
-        design.request().choices().span(),
-        design.type().spec().abutments().atStart() ? ABUTMENT : 0,
-        design.type().spec().abutments().atEnd() ? ABUTMENT : 0,
-        asked.lowest(),
-        asked.highest(),
-        design.clearOverRoad(),
-        design.clearOverWater(),
-        design.inWater(),
-        design.crossed(),
-        design.keepOut(),
-        // The world is that before the bridge, so nothing in it is the bridge's own.
-        design.supportWorld(),
-        lying,
-        resting);
   }
 }

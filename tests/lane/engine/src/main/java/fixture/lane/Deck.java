@@ -20,11 +20,23 @@ import org.assemblyengine.extension.api.space.Position;
 /// of the stretch and the number of cells, and then for each cell its x, y and z and 1 where it
 /// stands on nothing or 0. Each number is four bytes, the highest first. A lane that lies on the
 /// ground all the way has -1 for both stations.
+///
+/// The separate support trial uses version 3. Between the lane's digest and the first station it
+/// saves the 32 bytes each of the named type, the bridge kit, and the lower road when named.
+/// Version 4 adds the neighbor's digest after these when the trial names a neighbor. The lane's own
+/// digest covers which of those two it names.
 final class Deck implements Lowerer {
   static final byte VERSION = 2;
 
   private static final int HEADER = 45;
+  private static final int DIGEST = 32;
   private static final int CELL = 16;
+
+  private final boolean trial;
+
+  Deck(boolean trial) {
+    this.trial = trial;
+  }
 
   @Override
   public List<Form> lower(Element lane) throws LoweringRefusal {
@@ -34,7 +46,11 @@ final class Deck implements Lowerer {
     } catch (IllegalStateException unsolved) {
       throw new LoweringRefusal("missing_solution");
     }
-    if (saved.remaining() < HEADER || saved.get() != VERSION || !follows(saved, lane.digest())) {
+    byte version = trial ? Engine.trialVersion(lane) : VERSION;
+    if (saved.remaining() < HEADER || saved.get() != version || !follows(saved, lane.digest())) {
+      throw new LoweringRefusal("stale_solution");
+    }
+    if (trial && !inputs(lane, saved)) {
       throw new LoweringRefusal("stale_solution");
     }
     int first = word(saved);
@@ -56,6 +72,18 @@ final class Deck implements Lowerer {
       }
     }
     return forms;
+  }
+
+  /// A named element or the kit can change without changing the trial lane's own digest.
+  private static boolean inputs(Element lane, ByteBuffer saved) {
+    boolean crosses = lane.has(Engine.UNDER.name());
+    boolean beside = lane.has(Engine.BESIDE.name());
+    int extra = (2 + (crosses ? 1 : 0) + (beside ? 1 : 0)) * DIGEST;
+    return saved.remaining() >= 12 + extra
+        && follows(saved, lane.digestOf(Engine.OVER.name()))
+        && follows(saved, lane.dataFileDigest(Engine.BRIDGE_KIT.name()))
+        && (!crosses || follows(saved, lane.digestOf(Engine.UNDER.name())))
+        && (!beside || follows(saved, lane.digestOf(Engine.BESIDE.name())));
   }
 
   private static boolean follows(ByteBuffer saved, ByteBuffer digest) {

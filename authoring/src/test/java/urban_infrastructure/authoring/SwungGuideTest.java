@@ -1,15 +1,20 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -64,6 +69,157 @@ final class SwungGuideTest {
         .filter(at -> at.x() == station && at.y() == 41)
         .map(Position::z)
         .collect(Collectors.toSet());
+  }
+
+  @Test
+  void settlesWithTheGuideMovedAndTheBlockUnderRockBuried() {
+    BridgeSite site = keep(site(IN, "", 0));
+    site.blocks.put(new Position(8, 39, 0), "minecraft:cobblestone");
+
+    var settled = site.trial();
+    var placed = assertInstanceOf(Supports.Answer.Placed.class, settled.answer());
+    Supports.Row middle = settled.question().rows().get(1).standing().orElseThrow().apply(40);
+    assertEquals(List.of(-9L, 9L), middle.holds());
+    assertEquals(List.of(0, 0, 2), placed.places().stream().map(Supports.Place::move).toList());
+    Ground ground = Supports.ground(settled.question(), placed);
+    BridgeDesign design = site.design();
+    TypeLayout laid = TypeLayout.lay(design.type(), design.over(ground));
+    var lowered = (Lowered) design.problem().lower(laid.forms());
+
+    assertEquals(Set.of(-9L, 9L), standing(site, site.solved(), 40));
+    assertEquals(
+        Set.of(-9L, 9L),
+        lowered.cells().keySet().stream()
+            .filter(at -> at.x() == 40 && at.y() == 41)
+            .map(Position::z)
+            .collect(Collectors.toSet()));
+  }
+
+  @Test
+  void appliesAProtectionThatLetsTheProposingElementThroughAfterTheGuideMoves() {
+    BridgeSite site = keep(site(OUT, "", 0));
+    var box = new Box(new Position(40, 0, -3), new Position(40, 43, 3));
+    site.newProtections.add(box);
+
+    var settled = site.trial();
+    var refused = assertInstanceOf(Supports.Answer.Refused.class, settled.answer());
+    site.protections.add(box);
+    var stopped = site.stopped();
+
+    assertEquals(List.of(box), settled.question().keepOut().protections());
+    assertEquals(40, refused.rejections().getFirst().station());
+    assertEquals(stopped.stops().getFirst().box(), refused.rejections().getFirst().box());
+  }
+
+  @Test
+  void refusesAnAbutmentWhereNothingBears() {
+    BridgeSite site = BridgeSite.straight("t", 40);
+    site.types = "bridge_type t { abutment = abutment }";
+    site.rock = "minecraft:dirt";
+
+    var refused = assertInstanceOf(Supports.Answer.Refused.class, site.trial().answer());
+    var stop = site.stopped().stops().getFirst();
+
+    assertEquals(stop.reason(), refused.rejections().getFirst().reason());
+    assertEquals(stop.box(), refused.rejections().getFirst().box());
+    assertEquals(0, refused.rejections().getFirst().station());
+  }
+
+  @Test
+  void rejectsMissingInputsBeforeTryingAPlacement() {
+    BridgeDesign design = site(IN, "", 0).design();
+    var supports = TypeSupports.of(design.type(), design.request());
+
+    assertThrows(
+        NullPointerException.class,
+        () ->
+            supports.settle(
+                null, design.world(), Set.of(), List.of(), false, Set.of(), Optional.empty()));
+    assertThrows(
+        NullPointerException.class,
+        () ->
+            supports.settle(
+                design.problem(), null, Set.of(), List.of(), false, Set.of(), Optional.empty()));
+    assertThrows(
+        NullPointerException.class,
+        () ->
+            supports.settle(
+                design.problem(),
+                design.world(),
+                null,
+                List.of(),
+                false,
+                Set.of(),
+                Optional.empty()));
+    assertThrows(
+        NullPointerException.class,
+        () ->
+            supports.settle(
+                design.problem(),
+                design.world(),
+                Set.of(),
+                null,
+                false,
+                Set.of(),
+                Optional.empty()));
+  }
+
+  @Test
+  void returnsTheCurrentQuestionWhenTheWalkCannotLayALeg() {
+    BridgeSite site = BridgeSite.straight("t", 40);
+    site.types =
+        """
+        bridge_type t {
+          abutment = abutment
+          supports = [{ part = pier at = 1/2 side = right across = 2 long = 1 wide = 1 }]
+        }
+        """;
+    site.relaid =
+        lowering -> {
+          var lowered = (Lowered) lowering;
+          var probe = lowered.slots().get(new Name("probe"));
+          if (probe != null && probe.points().getFirst().at().z() == 3) {
+            return new Lowered(lowered.cells(), Map.of());
+          }
+          return lowered;
+        };
+
+    var trial = site.trial();
+    var refused = assertInstanceOf(Supports.Answer.Refused.class, trial.answer());
+    var stop = site.stopped().stops().getFirst();
+
+    assertEquals(1, trial.question().rows().size());
+    assertEquals(stop.reason(), refused.rejections().getFirst().reason());
+    assertEquals(stop.box(), refused.rejections().getFirst().box());
+  }
+
+  @Test
+  void requiresTheNewBridgesOwnKeepBoxesEvenWhenEmpty() {
+    BridgeDesign design = site(IN, "", 0).design();
+    TypeRequest request = design.request();
+    var bare =
+        new TypeRequest(
+            request.line(),
+            request.lower(),
+            request.kit(),
+            request.ground(),
+            request.roles(),
+            request.deck(),
+            request.choices(),
+            request.kitPath());
+    var supports = TypeSupports.of(design.type(), bare);
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            supports.settle(
+                design.problem(),
+                design.world(),
+                Set.of(),
+                List.of(),
+                false,
+                Set.of(),
+                Optional.empty()));
   }
 
   @Test

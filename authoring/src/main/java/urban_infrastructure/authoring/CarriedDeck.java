@@ -58,10 +58,13 @@ final class CarriedDeck {
   /// @param line the line of a structure with `carries`, as read from its host
   static Cells cells(Problem problem, StructureLine line) {
     long width = width(problem, problem.element().element(StructureMembers.CARRIES.name()));
-    List<Position> stations = line.stations();
-    List<Path.BandCell> band = line.line().cells(width);
-    var stretch = new HashSet<Position>(surface(stations, band, line.first(), line.last()));
-    return new Cells(whole(line, width), stretch);
+    return new Cells(whole(line, width), stretch(line, width));
+  }
+
+  /// The surface of just the stretch, independent of which cells the host has claimed.
+  static Set<Position> stretch(StructureLine line, long width) {
+    return new HashSet<>(
+        surface(line.stations(), line.line().cells(width), line.first(), line.last()));
   }
 
   /// The surface blocks of the deck along the host's whole line.

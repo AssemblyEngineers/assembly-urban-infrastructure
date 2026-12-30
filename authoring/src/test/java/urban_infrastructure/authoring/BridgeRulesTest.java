@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
@@ -157,6 +158,23 @@ final class BridgeRulesTest {
     Stopped stopped = held.stopped();
 
     assertTrue(stopped.summary().contains("fail the check nothing_floats"), stopped.summary());
+  }
+
+  @Test
+  void refusesTheTrialWhenWaterStopsAnOtherwisePlacedLayout() {
+    BridgeSite site = flooded(hanging(5), 54);
+
+    var result = site.trial();
+    var refused = assertInstanceOf(Supports.Answer.Refused.class, result.answer());
+    var stop = site.stopped().stops().getFirst();
+
+    assertInstanceOf(Supports.Answer.Placed.class, Supports.place(result.question()));
+    assertEquals("over_water", refused.rejections().getFirst().reason());
+    assertEquals(stop.box(), refused.rejections().getFirst().box());
+
+    site.bridge.put("in_water", 1);
+    assertInstanceOf(Supports.Answer.Placed.class, site.trial().answer());
+    site.solved();
   }
 
   @Test

@@ -218,6 +218,26 @@ final class LaneSolver implements Solver {
     return new Stopped(reason, List.of(new Stop(reason, problem.bounds())));
   }
 
+  /// The trial lane spans its entire stretch. The caller may then solve the bridge that carries it.
+  static Solution trial(Problem problem, Host road, String summary) {
+    List<Integer> found = java.util.Collections.nCopies(road.line().stations().size(), HUNG);
+    Element lane = problem.element();
+    ByteBuffer type = lane.digestOf(Engine.OVER.name());
+    ByteBuffer kit = lane.dataFileDigest(Engine.BRIDGE_KIT.name());
+    boolean crosses = lane.has(Engine.UNDER.name());
+    boolean beside = lane.has(Engine.BESIDE.name());
+    ByteBuffer extra = ByteBuffer.allocate(64 + (crosses ? 32 : 0) + (beside ? 32 : 0));
+    extra.put(type).put(kit);
+    if (crosses) {
+      extra.put(lane.digestOf(Engine.UNDER.name()));
+    }
+    if (beside) {
+      extra.put(lane.digestOf(Engine.BESIDE.name()));
+    }
+    ByteBuffer data = deck(problem, road, found, Run.of(found, HUNG), extra.flip());
+    return new Solution(Engine.SOLVED.name(), data, summary, List.of(), List.of(), List.of());
+  }
+
   /// The solved file that [fixture.lane.Engine]'s lowerer reads, what the lane found along its line
   /// for its next solve, and the edits.
   private static Solution solved(
@@ -228,16 +248,7 @@ final class LaneSolver implements Solver {
       String summary,
       List<DesignEdit> edits) {
     List<Position> stations = road.line().stations();
-    ByteBuffer digest = problem.element().digest();
-    List<Position> deck = road.deck();
-    var data = ByteBuffer.allocate(1 + digest.remaining() + 12 + 16 * deck.size());
-    data.put((byte) 2).put(digest);
-    data.putInt(gap.map(Run::first).orElse(-1)).putInt(gap.map(Run::last).orElse(-1));
-    data.putInt(deck.size());
-    for (Position cell : deck) {
-      put(data, cell);
-      data.putInt(found.get(nearest(stations, cell)) & HUNG);
-    }
+    ByteBuffer data = deck(problem, road, found, gap, ByteBuffer.allocate(0));
     var kept = ByteBuffer.allocate(16 * stations.size());
     for (int station = 0; station < stations.size(); station++) {
       put(kept, stations.get(station));
@@ -245,11 +256,30 @@ final class LaneSolver implements Solver {
     }
     return new Solution(
         Engine.SOLVED.name(),
-        data.flip(),
+        data,
         summary,
         List.of(),
         List.of(new StoreFile(store(problem), kept.flip())),
         edits);
+  }
+
+  /// The deck and the part of it that needs a bridge, in the format that the lowerer reads.
+  private static ByteBuffer deck(
+      Problem problem, Host road, List<Integer> found, Optional<Run> gap, ByteBuffer extra) {
+    List<Position> stations = road.line().stations();
+    ByteBuffer digest = problem.element().digest();
+    List<Position> deck = road.deck();
+    byte version = extra.hasRemaining() ? Engine.trialVersion(problem.element()) : (byte) 2;
+    var data =
+        ByteBuffer.allocate(1 + digest.remaining() + extra.remaining() + 12 + 16 * deck.size());
+    data.put(version).put(digest).put(extra);
+    data.putInt(gap.map(Run::first).orElse(-1)).putInt(gap.map(Run::last).orElse(-1));
+    data.putInt(deck.size());
+    for (Position cell : deck) {
+      put(data, cell);
+      data.putInt(found.get(nearest(stations, cell)) & HUNG);
+    }
+    return data.flip();
   }
 
   private static void put(ByteBuffer bytes, Position at) {

@@ -46,6 +46,7 @@ final class Crossing {
     Supports.Question question = asked.question(problem, world(problem, claimed), List.of());
     return switch (Supports.place(question)) {
       case Supports.Answer.Refused refused -> Optional.of(stopped(refused));
+      case Supports.Answer.Unknown unknown -> throw new AssertionError(unknown);
       case Supports.Answer.Placed placed -> {
         Ground under = Supports.ground(question, placed);
         TypeLayout.lay(type, request(problem, line, width, roles, under));

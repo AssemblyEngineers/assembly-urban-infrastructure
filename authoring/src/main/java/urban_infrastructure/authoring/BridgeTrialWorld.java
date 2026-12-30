@@ -1,0 +1,131 @@
+package urban_infrastructure.authoring;
+
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import org.assemblyengine.authoring.api.Builder;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Position;
+
+/// The cells a trial sees, including what a neighbor shows in place of its blocks. Check the
+/// builders even there and under named crossings, where the surface alone can hide a foreign block.
+/// The caller's solve has no peer query for another component's kinds.
+final class BridgeTrialWorld implements SnapshotWorld {
+  private final Problem problem;
+  private final SnapshotWorld snapshot;
+  private final Set<Position> shown;
+  private final Set<Name> bridges;
+  private final Set<Name> known;
+  private final Optional<Name> candidate;
+  private final Set<Position> read = new TreeSet<>(SupportJudge.FIRST);
+  private final Set<Position> inspected = new HashSet<>();
+  private final Map<Position, Optional<BlockState>> own = new HashMap<>();
+
+  BridgeTrialWorld(
+      Problem problem,
+      SnapshotWorld before,
+      StructureCrossings.TrialCrossings crossings,
+      Set<Name> bridges,
+      Optional<Name> candidate) {
+    this.problem = problem;
+    this.snapshot = new Reread.Shown(before, crossings.shown());
+    this.shown = crossings.shown().keySet();
+    this.bridges = bridges;
+    this.candidate = candidate;
+    this.known = new HashSet<>(bridges);
+    known.add(problem.element().name());
+    candidate.ifPresent(known::add);
+    crossings.below().forEach(one -> known.add(one.name()));
+  }
+
+  /// The laid deck can reach cells that a survey of the ground never reads.
+  void include(Collection<Position> cells) {
+    read.addAll(cells);
+  }
+
+  /// The first unexplained block in bridge order, regardless of the order of the site's answer.
+  Optional<Supports.Answer.Unknown> unknown() {
+    if (read.isEmpty()) {
+      return Optional.empty();
+    }
+    Map<Position, Builder> built = problem.builders(List.copyOf(read));
+    for (Position at : read) {
+      var builder = built.get(at);
+      if (builder != null && !known.contains(builder.element())) {
+        return Optional.of(new Supports.Answer.Unknown(builder.element(), at));
+      }
+    }
+    return Optional.empty();
+  }
+
+  /// The unnamed bridges that the deck may pass over. A candidate never counts as another bridge.
+  Set<Position> otherBridges(List<Position> cells) {
+    List<Position> open = cells.stream().filter(at -> !shown.contains(at)).toList();
+    if (open.isEmpty()) {
+      return Set.of();
+    }
+    var other = new TreeSet<Position>(SupportJudge.FIRST);
+    problem
+        .builders(open)
+        .forEach((at, builder) -> {
+          Name name = builder.element();
+          if (bridges.contains(name)
+              && candidate.filter(name::equals).isEmpty()
+              && !problem.element().name().equals(name)) {
+            other.add(at);
+          }
+        });
+    return other;
+  }
+
+  /// If the site cannot show the first block, the candidate's own block cannot bear.
+  boolean owned(Position at) {
+    inspect(at);
+    return own.containsKey(at) && own.get(at).isEmpty();
+  }
+
+  /// A layout can include a cell before the world is asked about it. Only a builder query, not
+  /// inclusion in the trial, settles whether the candidate owns the cell.
+  private void inspect(Position at) {
+    if (candidate.isEmpty() || shown.contains(at) || !inspected.add(at)) {
+      return;
+    }
+    var cell = List.of(at);
+    var builder = problem.builders(cell).get(at);
+    if (builder != null && candidate.get().equals(builder.element())) {
+      own.put(at, Optional.ofNullable(problem.firstBlocks(cell).get(at)));
+    }
+  }
+
+  @Override
+  public String block(int x, int y, int z) {
+    return blockState(x, y, z).block();
+  }
+
+  @Override
+  public BlockState blockState(int x, int y, int z) {
+    BlockState state = snapshot.blockState(x, y, z);
+    var at = new Position(x, y, z);
+    read.add(at);
+    inspect(at);
+    return own.getOrDefault(at, Optional.empty()).orElse(state);
+  }
+
+  @Override
+  public boolean hasBlockEntity(int x, int y, int z) {
+    return snapshot.hasBlockEntity(x, y, z);
+  }
+
+  @Override
+  public String biome(int x, int y, int z) {
+    return snapshot.biome(x, y, z);
+  }
+}

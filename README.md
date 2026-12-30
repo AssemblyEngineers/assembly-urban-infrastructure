@@ -824,39 +824,21 @@ try {
   throw refused.at(new StopSubject(lane.name(), OVER));
 }
 
-// The ground as the trial sees it. Every block that is not natural counts as the site's own, and
-// so does every cell that the lane claims, so nothing built is in the trial's way.
-NaturalGround ground = NaturalGround.read(problem);
-Predicate<String> natural = SupportWorld.naturalBlocks(ground);
-Set<Position> claimed = road.claimed();
-Predicate<Position> built =
-    at ->
-        claimed.contains(at)
-            || !natural.test(
-                problem.world().blockState((int) at.x(), (int) at.y(), (int) at.z()).block());
-
-// Whether the supports can stand, asked for the type over the deck that the bridge will carry. The
-// ground of this request is not read. No road or water is below a lane.
+// Try a new bridge with no keep boxes, crossings or other bridges in reach.
 var roles = new TypeRoles(BODY, DECK, EDGE, FIXTURE);
 var kit = lane.kitOrDefault(BRIDGE_KIT);
 var deck = TypeDeck.carried(road.width(), 1);
 var level = Ground.level(problem.bounds().min().y());
 var trial =
-    new TypeRequest(line, problem::lower, kit, level, roles, deck).keeping(KeepOut.read(problem));
-Supports.Question question =
+    new TypeRequest(line, problem::lower, kit, level, roles, deck)
+        .keeping(new KeepOut(lane.name(), List.of(), List.of()));
+var settled =
     TypeSupports.of(type, trial)
-        .question(problem, SupportWorld.of(problem.world(), ground, built, -64), List.of());
-if (!(Supports.place(question) instanceof Supports.Answer.Placed placed)) {
-  return stopped; // A stop for each of the answer's rejections.
+        .settle(problem, problem.world(), road.claimed(), List.of(), false,
+                Set.of(), Optional.empty());
+if (!(settled.answer() instanceof Supports.Answer.Placed)) {
+  return stopped; // Report the refusals or the unaccounted builder and its cell.
 }
-
-// Whether the type lays out on them, in the blocks the bridge will have. A type that cannot throws
-// a Refusal.
-TypeLayout.lay(
-    type,
-    new TypeRequest(
-            line, problem::lower, kit, Supports.ground(question, placed), roles, deck)
-        .keeping(KeepOut.read(problem)));
 
 // The ends as places, so that the bridge stays where it is when the start of the lane moves.
 Position from = whole.stations().get(first - 1);
@@ -906,16 +888,10 @@ The question holds what the bridge's own solve reads of where the deck lies on t
 clear heights that the site sets in `clear_over_road` and `clear_over_water`, so the lane works out
 neither.
 
-The trial only says whether a type fits the ground here, so it counts no built block as in the way.
-Once anything of the road or its bridge is built, those blocks stand where the trial's supports
-would, and a road can't tell the bridge's blocks from anybody else's. A solver that knows that the
-design has the bridge already makes no trial at all. The lane can't tell, since a solver reads only
-the elements that its target names, so it tries each time.
-
-That is safe because the trial builds nothing. The solve of the bridge itself judges every built
-block, a person accepts its answer, and the Engine changes no element that the design has. The
-cost is that a road can propose a bridge that somebody's building then stops, and the bridge stays
-pending with that reason until the person clears the way or changes it.
+This example tries a new bridge in open ground. Give the trial the names of bridges that matter
+when other structures are present. A block left by an unaccounted builder gives an unknown answer.
+The caller can report that cell or try a different stretch. Only a placed answer warrants an
+offer. The trial builds nothing. The bridge's own solve still checks its blocks and ownership.
 
 The trial and the proposal have to mean the same kit. A solver can't read the path of a kit member,
 so it could not write a kit of its own into the proposal. The lane therefore writes none, and tries
@@ -1079,6 +1055,62 @@ moved, so a solve of a bridge whose guides move with its supports can answer oth
 `Supports.place` is also stricter than the bridge about what is built under the deck. The bridge
 lets be what natural ground lies over, away from its supports and abutments, and a question does not
 carry that.
+
+Call `TypeSupports.of(type, request).settle(problem, before, carriedCells, below, inWater,
+bridges, candidate)`. Give the request its own `keep` boxes with `TypeRequest.keeping`, even
+for an empty list. The trial reads all protections for a new element, including those that
+allow the caller. If another structure of the host meets this one end to end, the caller
+supplies those joints in the `List<TypeRequest.Joint> joints` argument of the full
+`TypeRequest` constructor, between `keepOut` and `walls`.
+
+Give `bridges` as a set of the bridge names that matter. For a new bridge give `Optional.empty()`
+as `candidate`. For a repeated trial give the existing bridge's name. The trial treats that
+bridge's blocks as its own. Where the site has an entry for a cell, the trial sees its first
+block there. Without an entry the candidate's block cannot bear.
+
+The trial knows blocks of the caller, the candidate, the given bridges and elements in `below`.
+If another element built a block in the way, the answer is `Supports.Answer.Unknown` with the
+element and cell. That cell is never free. This answer lets the caller try another place.
+Include every bridge in `beside` in the given set. A missing name gives a refusal naming the
+neighbor.
+
+It uses the bridge's own placement, asking again when a moved support takes a guide with it. Use
+the returned question with `Supports.ground` for a placed answer. The answer includes the final
+moves, bearings and span. A refusal gives the ordered stops, including a guide that never settles.
+The trial checks abutment bearing, the steps of the lowered deck, clearance over crossed roads
+and whether an abutment shares a column with a named tunnel, even with rock between them. A full
+solve still checks the laid blocks and ownership. Even after a placed answer it can stop if a
+block hits a keep box or a protected box, or if the deck would displace water.
+
+For a carried stretch, keep the host's whole line and its source, as `Host.line()` gives it, and
+set the first and last stations of the stretch. Give the host's width in `TypeDeck.carried`. The
+trial finds the host's own return outside the stretch and its approaches, so leave the host out
+of `crosses`. The returned question includes that roadway where it exists.
+
+Pass `problem.world()` as captured. For each named crossing the trial reads the solved file,
+showing writes over the captured world and clears as air. Give a roadway's surface in a
+`ROADWAY` entry. The trial adds its off-surface blocks, such as an edge wall, without
+extending the road's clear height to them. Give a tunnel as `BUILT`. If the trial cannot
+read the file or the caller lacks a role for a needed class, it refuses.
+
+For a bridge in `beside`, give a `Supports.Below` of kind `BESIDE` with its name and the cells
+it sets apart from ground it gives back. The trial reads the solved file and checks the cells,
+whether the neighbor is built yet or not. An empty footprint needs a readable solved file too.
+A support, cap, footing or abutment must keep clear of these cells, even where the bridges
+share a column. A staged proposal with no solved file can only be tried on its own. Solve it
+first and try again with its cells to judge the pair.
+
+Give the grade limit as `TypeRequest.Choices.maxGrade`, a `Rational` that defaults to 1 in 6.
+Zero requires a level line. Each drawn leg with two neighboring stations in the stretch must
+meet that limit over its full run. The trial reads the corners and radii, so moving the steps
+of a deck does not change the grade. The separate `maxStep` limits the steps in the deck.
+
+Read the type, kit, host cells and crossings through the calling problem. Use its lowering and
+its captured world. The Engine records the ground rules, clear heights, protections and
+cells the placement reads. The caller's own members are in its digest. To make a saved answer stale
+when a named input changes, declare a `Read.OfDigest` and save and compare `Element.digestOf` for the
+type, crossed elements, bridges in `beside` and a host named separately. Save and compare `Element.dataFileDigest`
+for the kit. Do this for refusals too. The trial keeps no answer and chooses no name.
 
 Each leg is a clean rectangle of its size where one fits, and follows the line where it would stand
 in the road, stick out from under the deck, miss what it holds or take a column of another support

@@ -12,7 +12,7 @@ final class BridgeApproach {
   private BridgeApproach() {}
 
   /// The deck outside the stretch and its two approaches, including both heights at a crossing.
-  static List<Position> returns(TypeRequest request, CarriedDeck.Cells deck, long width) {
+  static List<Position> returns(TypeRequest request, Set<Position> stretch, long width) {
     StructureLine line = request.line();
     if (line.first() == 0 && line.last() == line.stations().size() - 1
         || straightInPlan(line.corners())) {
@@ -39,7 +39,7 @@ final class BridgeApproach {
     int last = endOfApproach(walk, columns, line.last(), 1, width);
     var laid = LaidLine.of(line.corners(), line.radii()).at(line.stations());
     return HostLine.roadwayOutside(laid, width, first, last).stream()
-        .filter(at -> !deck.stretch().contains(at))
+        .filter(at -> !stretch.contains(at))
         .toList();
   }
 

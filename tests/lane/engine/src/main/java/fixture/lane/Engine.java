@@ -2,6 +2,7 @@ package fixture.lane;
 
 import java.util.List;
 import org.assemblyengine.extension.api.Component;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
@@ -38,11 +39,28 @@ public final class Engine implements Component {
   /// the type out in the blocks that the proposed bridge will have.
   public static final Member BRIDGE_KIT = Member.optional(Member.kitFile(new Name("bridge_kit")));
 
+  /// The prospective bridge's boxes, distinct from the trial lane's own keep boxes.
+  public static final Member BRIDGE_KEEP =
+      Member.optional(Member.records(new Name("bridge_keep"), StructureMembers.BOX));
+
+  /// The bridges the caller knows about, including any neighbor.
+  public static final Member BRIDGES = Member.optional(Member.elements(new Name("bridges")));
+
+  /// The existing bridge whose supports the lane tries again.
+  public static final Member CANDIDATE =
+      Member.optional(new Name("candidate"), Member.Type.ELEMENT);
+
+  /// A solved bridge beside the trial, whose blocks the caller supplies.
+  public static final Member BESIDE = Member.optional(new Name("beside"), Member.Type.ELEMENT);
+
   /// The file the solver saves its answer in.
   public static final Member SOLVED = Member.solvedDataFile(new Name("solved"));
 
   /// The kind's name.
   public static final Name KIND = new Name("lane");
+
+  /// The same deck with a solver that only tries a prospective bridge.
+  public static final Name TRIAL = new Name("support_trial");
 
   /// A caller that reads a solved host through its own roles.
   public static final Name PROBE = new Name("host_probe");
@@ -76,6 +94,11 @@ public final class Engine implements Component {
   public static final Role WATERWAY =
       new Role(new RoleName("lanefixture:waterway"), SpatialClass.ENVELOPE, Scope.UNSCOPED, true);
 
+  /// The trial with a neighbor also saves that element's digest.
+  public static byte trialVersion(Element lane) {
+    return lane.has(BESIDE.name()) ? (byte) 4 : (byte) 3;
+  }
+
   @Override
   public void register(Registry registry) {
     declare(registry, "body", BODY);
@@ -92,24 +115,49 @@ public final class Engine implements Component {
             List.of(),
             List.of(new Read.OfDigest(SOURCE.name())),
             new HostProbe()));
+    registry.elementKind(lane(KIND, List.of(new Read.OfDigest(OVER.name()))));
     registry.elementKind(
-        new ElementKind(
-                KIND,
-                List.of(
+        lane(
+            TRIAL,
+            List.of(
+                new Read.OfDigest(OVER.name()),
+                new Read.OfDigest(UNDER.name()),
+                new Read.OfDigest(BESIDE.name()))));
+  }
+
+  /// Both kinds use the same deck and kit. Only the trial supplies the bridge’s own boxes.
+  private static ElementKind lane(Name kind, List<Read> reads) {
+    return new ElementKind(
+            kind,
+            kind.equals(TRIAL)
+                ? List.of(
+                    LINE,
+                    RADIUS,
+                    WIDTH,
+                    OVER,
+                    UNDER,
+                    BRIDGE_KIT,
+                    StructureMembers.KEEP,
+                    BRIDGE_KEEP,
+                    BRIDGES,
+                    CANDIDATE,
+                    BESIDE,
+                    SOLVED)
+                : List.of(
                     LINE, RADIUS, WIDTH, OVER, UNDER, BRIDGE_KIT, StructureMembers.KEEP, SOLVED),
-                List.of(),
-                List.of(new Read.OfDigest(OVER.name())),
-                new Deck())
-            .withPresentation(
-                new MemberPresentation.Kind(
-                    List.of(
-                        BRIDGE_KIT.withPresentation(
-                            MemberPresentation.builder()
-                                .label("Bridge kit")
-                                .description("Left out: the kit the proposed bridge will have.")
-                                .defaultDataFile(StructureMembers.DEFAULT_KIT)
-                                .build())),
-                    List.of())));
+            List.of(),
+            reads,
+            new Deck(kind.equals(TRIAL)))
+        .withPresentation(
+            new MemberPresentation.Kind(
+                List.of(
+                    BRIDGE_KIT.withPresentation(
+                        MemberPresentation.builder()
+                            .label("Bridge kit")
+                            .description("Left out: the kit the proposed bridge will have.")
+                            .defaultDataFile(StructureMembers.DEFAULT_KIT)
+                            .build())),
+                List.of()));
   }
 
   private static Role role(String name, SpatialClass spatial) {

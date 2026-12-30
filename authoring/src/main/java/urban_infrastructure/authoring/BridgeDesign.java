@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Problem;
@@ -84,12 +85,23 @@ record BridgeDesign(
   /// what is built in a column of a structure that meets this one is that one's: neither bears nor
   /// stands in a support's way.
   SupportWorld supportWorld() {
+    return supportWorld(request, world, ground, hostSet);
+  }
+
+  static SupportWorld supportWorld(
+      TypeRequest request, SnapshotWorld world, NaturalGround ground, Set<Position> hostSet) {
+    return supportWorld(request, world, ground, hostSet::contains);
+  }
+
+  /// A trial can also identify blocks of its candidate among the cells that the site owns.
+  static SupportWorld supportWorld(
+      TypeRequest request, SnapshotWorld world, NaturalGround ground, Predicate<Position> owned) {
     var joined = new JoinedEnds(request);
     SupportWorld all = SupportWorld.of(world, ground, _ -> false, StructureBlocks.WORLD_BOTTOM);
     return SupportWorld.of(
         world,
         ground,
-        at -> hostSet.contains(at) || joined.theirs(at) && !all.natural(at),
+        at -> owned.test(at) || joined.theirs(at) && !all.natural(at),
         StructureBlocks.WORLD_BOTTOM);
   }
 
@@ -142,7 +154,11 @@ record BridgeDesign(
             world,
             " A bridge keeps clear of water without naming it.");
     var beside = StructureCrossings.beside(problem, Bridge.BESIDE, line, Bridge.KIND);
-    var crossed = new ArrayList<>(below(structure, request, carried, survey.below()));
+    var crossed = new ArrayList<>(survey.below());
+    if (carries) {
+      addReturn(
+          crossed, request, structure.element(StructureMembers.CARRIES.name()), carried.stretch());
+    }
     crossed.addAll(beside.blocks());
     crossed.addAll(survey.written());
     return new BridgeDesign(
@@ -166,22 +182,14 @@ record BridgeDesign(
   }
 
   /// Beyond the approaches, a return of the host has the same clearance as a road in `crosses`.
-  private static List<Supports.Below> below(
-      Element structure,
-      TypeRequest request,
-      CarriedDeck.Cells carried,
-      List<Supports.Below> named) {
-    if (!(request.deck() instanceof TypeDeck.Carried hostDeck)) {
-      return named;
+  static void addReturn(
+      List<Supports.Below> crossed, TypeRequest request, Name host, Set<Position> stretch) {
+    if (request.deck() instanceof TypeDeck.Carried deck) {
+      List<Position> lower = BridgeApproach.returns(request, stretch, deck.width());
+      if (!lower.isEmpty()) {
+        crossed.add(new Supports.Below(host, Supports.Below.Kind.ROADWAY, lower));
+      }
     }
-    List<Position> lower = BridgeApproach.returns(request, carried, hostDeck.width());
-    if (lower.isEmpty()) {
-      return named;
-    }
-    var result = new ArrayList<>(named);
-    Name host = structure.element(StructureMembers.CARRIES.name());
-    result.add(new Supports.Below(host, Supports.Below.Kind.ROADWAY, lower));
-    return result;
   }
 
   /// The carried element cannot be named in `crosses`.
@@ -225,6 +233,12 @@ record BridgeDesign(
   /// cells that a bridge in `beside` writes. Which elements are bridges is asked only where
   /// somebody built, so the solved file of a bridge with nothing near it does not record them.
   Map<Position, Builder> bridgeBlocks(Collection<Position> cells) {
+    return bridgeBlocks(problem, cells, theirs);
+  }
+
+  /// The bridge needs the site's own list of bridges only for cells that may be in its way.
+  static Map<Position, Builder> bridgeBlocks(
+      Problem problem, Collection<Position> cells, Map<Position, BlockState> theirs) {
     List<Position> open = cells.stream().filter(at -> !theirs.containsKey(at)).toList();
     var blocks = new TreeMap<Position, Builder>(SupportJudge.FIRST);
     Map<Position, Builder> built = open.isEmpty() ? Map.of() : problem.builders(open);
@@ -304,18 +318,7 @@ record BridgeDesign(
 
   /// The request to lay the type over the ground that the supports were placed on.
   TypeRequest over(Ground placed) {
-    return new TypeRequest(
-            request.line(),
-            request.lower(),
-            request.kit(),
-            placed,
-            request.roles(),
-            request.deck(),
-            request.choices(),
-            request.kitPath())
-        .keeping(keepOut)
-        .beside(request.joints())
-        .against(walls);
+    return request.over(placed).keeping(keepOut).against(walls);
   }
 
   /// A stop at a member of the bridge, over the line.
@@ -487,6 +490,7 @@ record BridgeDesign(
         OptionalLong.empty(),
         OptionalLong.empty(),
         Optional.empty(),
+        structure.numberOrDefault(StructureMembers.MAX_GRADE),
         maxStep(structure, line),
         gaps(structure, line));
   }

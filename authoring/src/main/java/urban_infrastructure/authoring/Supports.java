@@ -72,6 +72,7 @@ import org.assemblyengine.extension.api.space.Side;
 ///     Ground ground = Supports.ground(question, placed);
 ///     // Lay the type over this ground with a TypeRequest.
 ///   }
+///   case Supports.Answer.Unknown unknown -> throw new AssertionError(unknown);
 ///   case Supports.Answer.Refused refused -> {
 ///     // Word each of refused.rejections() and stop.
 ///   }
@@ -588,7 +589,7 @@ public final class Supports {
     }
   }
 
-  /// What [#place] answers.
+  /// What [#place] or [TypeSupports#settle] answers. Only a trial can give [Unknown].
   public sealed interface Answer {
     /// A layout.
     ///
@@ -614,6 +615,19 @@ public final class Supports {
         bearings = Collections.unmodifiableMap(new TreeMap<>(bearings));
         ground = Collections.unmodifiableMap(new TreeMap<>(ground));
         rested = Collections.unmodifiableSet(new TreeSet<>(rested));
+      }
+    }
+
+    /// The caller has not accounted for the element that built a block in the trial. Try another
+    /// place or supply the missing name. The cell cannot be assumed free.
+    ///
+    /// @param element the builder
+    /// @param at the cell it built
+    record Unknown(Name element, Position at) implements Answer {
+      /// Requires both the builder and its cell.
+      public Unknown {
+        Objects.requireNonNull(element, "element");
+        Objects.requireNonNull(at, "at");
       }
     }
 

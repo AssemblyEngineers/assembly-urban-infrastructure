@@ -3,10 +3,12 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.Formation;
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -21,9 +23,14 @@ import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.lowering.Brace;
+import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.HostSlots;
 import urban_infrastructure.StructureMembers;
@@ -90,30 +97,154 @@ final class StructureCrossings {
                 + ".";
         throw new Refusal(reason, StructureBlocks.around(line.stations())).at(subject);
       }
-      var theirs = new TreeMap<Position, BlockState>();
-      var cells = new TreeSet<Position>(SupportJudge.FIRST);
-      Written written = readable(problem, other, line, subject);
-      var air = new BlockState("minecraft:air", Map.of());
-      written.cleared().forEach(at -> theirs.put(at, air));
-      written
-          .cells()
-          .forEach((at, cell) -> {
-            boolean ground =
-                cell.part().filter(part -> part.role().equals(StructureRoles.GROUND)).isPresent();
-            theirs.put(at, ground ? cell.state() : holdsWater(cell.state()) ? water() : air);
-            // What it gives back where it stood before is none of its blocks, and leaves
-            // its solved file once that is built.
-            if (!ground) {
-              cells.add(at);
-              if (WallSealBlocks.full(cell.state())) {
-                walls.add(at);
-              }
-            }
-          });
-      blocks.add(new Supports.Below(other, Supports.Below.Kind.BESIDE, List.copyOf(cells)));
-      shown.putAll(theirs);
+      blocks.add(beside(other, readable(problem, other, line, subject), shown, walls));
     }
     return new Beside(blocks, shown, walls);
+  }
+
+  /// A failed read still identifies the neighbor, even when the file gives no cells.
+  record NeighborStop(Name name, String reason, Box box) {}
+
+  /// The question's crossings and the world they show, or the first neighbor that could not be
+  /// read.
+  record TrialCrossings(
+      List<Supports.Below> below,
+      Map<Position, BlockState> shown,
+      Set<Position> walls,
+      Optional<NeighborStop> stop) {}
+
+  /// Read the named crossings before adding the host's return. A return is part of the proposed
+  /// deck's own line, so it must not read an earlier solution of that host as a crossing.
+  static TrialCrossings trialCrossings(
+      Problem problem,
+      StructureLine line,
+      List<Supports.Below> below,
+      Set<Name> given,
+      TypeRoles caller,
+      List<Supports.Below> returns) {
+    var roles = List.of(caller.body(), caller.surface(), caller.edge(), caller.fixture());
+    var crossed = new TreeMap<Position, BlockState>();
+    var walls = new TreeSet<Position>(SupportJudge.FIRST);
+    var ordered = new ArrayList<Supports.Below>();
+    var edges = new ArrayList<Supports.Below>();
+    Name reading = line.source().element();
+    try {
+      for (var crossing : below) {
+        reading = crossing.name();
+        if (crossing.kind() == Supports.Below.Kind.BESIDE) continue;
+        if (crossing.kind() == Supports.Below.Kind.WATER) {
+          ordered.add(crossing);
+          continue;
+        }
+        if (crossing.kind() == Supports.Below.Kind.BUILT) {
+          var found =
+              blocks(problem, reading, crossing.kind(), roles)
+                  .orElseThrow(() -> unreadable(crossing.name(), line));
+          crossed.putAll(found.shown());
+          ordered.add(new Supports.Below(reading, crossing.kind(), found.built()));
+        } else if (crossing.kind() == Supports.Below.Kind.ROADWAY) {
+          ordered.add(crossing);
+        } else {
+          throw new Refusal(
+              "Give the roadway of " + reading.text() + " without its edge blocks.",
+              StructureBlocks.around(line.stations()));
+        }
+      }
+      for (var road : ordered) {
+        if (road.kind() != Supports.Below.Kind.ROADWAY) continue;
+        reading = road.name();
+        var found =
+            blocks(problem, reading, road.kind(), roles)
+                .orElseThrow(() -> unreadable(road.name(), line));
+        crossed.putAll(found.shown());
+        if (!found.built().isEmpty()) {
+          edges.add(new Supports.Below(reading, Supports.Below.Kind.BLOCKS, found.built()));
+        }
+      }
+      ordered.addAll(returns);
+      var shown = new TreeMap<Position, BlockState>();
+      for (var neighbor : below) {
+        if (neighbor.kind() != Supports.Below.Kind.BESIDE) continue;
+        reading = neighbor.name();
+        ordered.add(trialNeighbor(problem, line, neighbor, given, roles, shown, walls));
+      }
+      ordered.addAll(edges);
+      // The full solve gives way to neighbors before surveying crossings, even when a neighbor
+      // returns ground that a crossing clears. The question still lists crossings first.
+      shown.putAll(crossed);
+      return new TrialCrossings(ordered, shown, walls, Optional.empty());
+    } catch (LoweringRefusal failure) {
+      return failed(
+          below,
+          reading,
+          Objects.requireNonNull(failure.getMessage()),
+          StructureBlocks.around(line.stations()));
+    } catch (Refusal failure) {
+      var stop = failure.stopped().stops().getFirst();
+      return failed(below, reading, stop.reason(), stop.box());
+    }
+  }
+
+  /// A missing file cannot stand for an empty footprint. The order of the saved cells is the one
+  /// the solver checks, even when the caller supplied the same cells in another order.
+  private static Supports.Below trialNeighbor(
+      Problem problem,
+      StructureLine line,
+      Supports.Below neighbor,
+      Set<Name> given,
+      List<Role> roles,
+      Map<Position, BlockState> shown,
+      Set<Position> walls)
+      throws LoweringRefusal {
+    Name name = neighbor.name();
+    if (!given.contains(name)) {
+      throw new Refusal(
+          "The caller did not include " + name.text() + " in the names for beside.",
+          StructureBlocks.around(line.stations()));
+    }
+    var written = written(problem, name, roles).orElseThrow(() -> unreadable(name, line));
+    var actual = beside(name, written, shown, walls);
+    if (!new HashSet<>(actual.cells()).equals(new HashSet<>(neighbor.cells()))) {
+      throw new Refusal(
+          "The blocks of " + name.text() + " in beside differ from its solved file. Read it again.",
+          StructureBlocks.around(line.stations()));
+    }
+    return actual;
+  }
+
+  private static Refusal unreadable(Name name, StructureLine line) {
+    return new Refusal(
+        "Cannot read the blocks of " + name.text() + ". Solve " + name.text() + " again.",
+        StructureBlocks.around(line.stations()));
+  }
+
+  private static TrialCrossings failed(
+      List<Supports.Below> below, Name name, String reason, Box box) {
+    return new TrialCrossings(
+        below, Map.of(), Set.of(), Optional.of(new NeighborStop(name, reason, box)));
+  }
+
+  /// Read the cells the neighbor keeps and what it gives back, in both a trial and a full solve.
+  private static Supports.Below beside(
+      Name other, Written written, Map<Position, BlockState> shown, Set<Position> walls) {
+    var cells = new TreeSet<Position>(SupportJudge.FIRST);
+    var air = new BlockState("minecraft:air", Map.of());
+    written.cleared().forEach(at -> shown.put(at, air));
+    written
+        .cells()
+        .forEach((at, cell) -> {
+          boolean ground = ground(cell);
+          shown.put(at, ground ? cell.state() : holdsWater(cell.state()) ? water() : air);
+          // What it gives back where it stood before is none of its blocks, and leaves
+          // its solved file once that is built.
+          if (!ground) {
+            cells.add(at);
+            if (WallSealBlocks.full(cell.state())) {
+              walls.add(at);
+            }
+          }
+        });
+    return new Supports.Below(other, Supports.Below.Kind.BESIDE, List.copyOf(cells));
   }
 
   private static boolean holdsWater(BlockState state) {
@@ -169,6 +300,17 @@ final class StructureCrossings {
   ///   only for the kinds of its own component.
   /// @throws IllegalArgumentException for any other kind
   static Optional<Blocks> blocks(Problem problem, Name element, Supports.Below.Kind kind) {
+    try {
+      return blocks(problem, element, kind, StructureRoles.ALL);
+    } catch (LoweringRefusal unreadable) {
+      return Optional.empty();
+    }
+  }
+
+  /// A caller outside this component needs the class of a missing role in its refusal.
+  static Optional<Blocks> blocks(
+      Problem problem, Name element, Supports.Below.Kind kind, List<Role> roles)
+      throws LoweringRefusal {
     boolean structure =
         switch (kind) {
           case ROADWAY -> false;
@@ -178,7 +320,7 @@ final class StructureCrossings {
                   "An element is crossed as ROADWAY or BUILT, not as " + kind + ".");
         };
     Set<Position> surface = structure ? Set.of() : surface(problem, element);
-    return written(problem, element)
+    return written(problem, element, roles)
         .map(written -> {
           var shown = new TreeMap<Position, BlockState>();
           var built = new ArrayList<Position>();
@@ -346,7 +488,12 @@ final class StructureCrossings {
   /// The same of an element that cannot be left unread.
   private static Written readable(
       Problem problem, Name name, StructureLine line, StopSubject subject) {
-    return written(problem, name).orElseThrow(() -> unreadable(name, line, subject));
+    try {
+      return written(problem, name, StructureRoles.ALL)
+          .orElseThrow(() -> unreadable(name, line, subject));
+    } catch (LoweringRefusal failure) {
+      throw unreadable(name, line, subject);
+    }
   }
 
   private static Refusal unreadable(Name name, StructureLine line, StopSubject subject) {
@@ -356,11 +503,17 @@ final class StructureCrossings {
         .at(subject);
   }
 
-  /// Empty where the file does not read.
-  private static Optional<Written> written(Problem problem, Name name) {
+  /// Read a named element once. A full solve lowers all its roles. A caller can lower only its own
+  /// roles, so a neighbor's returned ground is read as individual cells outside the sweep.
+  private static Optional<Written> written(Problem problem, Name name, List<Role> roles)
+      throws LoweringRefusal {
     Element element = problem.named(name);
     try {
-      HostSlots file = HostSlots.read(element.dataFile(StructureMembers.SOLVED.name()));
+      boolean own = roles.equals(StructureRoles.ALL);
+      var decoding = new ArrayList<>(roles);
+      if (!own) decoding.add(StructureRoles.GROUND);
+      HostSlots file = HostSlots.read(element.dataFile(StructureMembers.SOLVED.name()), decoding);
+      if (!own) return Optional.of(projected(problem, file, roles));
       var forms = file.forms();
       if (forms.isEmpty() && file.cleared().isEmpty()) {
         return Optional.of(new Written(List.of(), Map.of()));
@@ -368,10 +521,80 @@ final class StructureCrossings {
       if (problem.lower(forms) instanceof Lowered lowered) {
         return Optional.of(new Written(file.cleared(), lowered.cells()));
       }
-    } catch (LoweringRefusal | IllegalArgumentException | IllegalStateException unreadable) {
-      // A missing or unreadable file gives no answer for what the element writes.
+    } catch (LoweringRefusal failure) {
+      if (!"stale_solution".equals(failure.getMessage())) throw failure;
+    } catch (IllegalArgumentException | IllegalStateException unreadable) {
+      // The file or its cells could not be read.
     }
     return Optional.empty();
+  }
+
+  /// Only the sweep and the individual blocks in the caller's roles go through its lowerer.
+  private static Written projected(Problem problem, HostSlots file, List<Role> available)
+      throws LoweringRefusal {
+    var forms = new ArrayList<Form>();
+    var cells = new TreeMap<Position, LoweredCell>();
+    var parts = new TreeMap<Position, Part>();
+    for (var cell : file.cells()) {
+      var part = cell.part();
+      if (part == null) {
+        continue;
+      }
+      if (part.role().spatialClass() == SpatialClass.EARTH) {
+        cells.put(cell.at(), new LoweredCell(part.content(), Optional.of(part)));
+      } else {
+        parts.put(cell.at(), part);
+      }
+    }
+    var line = file.line();
+    if (line != null) {
+      var sweep = line.sweep();
+      requireRoles(sweep, available);
+      forms.add(sweep);
+    }
+    if (!parts.isEmpty()) {
+      forms.add(new Form.Cells(parts));
+    }
+    if (!forms.isEmpty()) {
+      if (!(problem.lower(forms) instanceof Lowered lowered)) {
+        throw new LoweringRefusal("Cannot lower the neighbor in the caller's roles.");
+      }
+      for (var entry : lowered.cells().entrySet()) {
+        if (cells.put(entry.getKey(), entry.getValue()) != null) {
+          throw new LoweringRefusal("The neighbor's ground overlaps its sweep.");
+        }
+      }
+    }
+    return new Written(file.cleared(), cells);
+  }
+
+  /// A returned block or open water cannot occur in this sweep. Refuse that file before the
+  /// caller's lowerer ever sees another component's role.
+  private static void requireRoles(Form.Sweep sweep, List<Role> available) throws LoweringRefusal {
+    for (var key : sweep.keys()) {
+      for (var section : key.sections()) {
+        requireRole(section.part(), available);
+      }
+    }
+    for (var brace : sweep.braces()) {
+      requireRoles(brace.parts(), available);
+      if (brace.joints().isPresent()) {
+        requireRoles(brace.joints().get(), available);
+      }
+    }
+  }
+
+  private static void requireRoles(Brace.Parts parts, List<Role> available) throws LoweringRefusal {
+    for (var part : List.of(parts.flat(), parts.gentle(), parts.diagonal(), parts.steep())) {
+      requireRole(part, available);
+    }
+  }
+
+  private static void requireRole(Part part, List<Role> available) throws LoweringRefusal {
+    if (!available.contains(part.role())) {
+      throw new LoweringRefusal(
+          "The caller lacks the " + part.role().spatialClass().text() + " role.");
+    }
   }
 
   /// The blocks of those roadways under which the element's own formation asks for ground. A road

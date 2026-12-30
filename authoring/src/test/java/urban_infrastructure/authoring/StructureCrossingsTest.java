@@ -121,7 +121,7 @@ final class StructureCrossingsTest {
     site.laneName = "bore";
     site.bridge.put("crosses", List.of("bore"));
     site.bridge.put("beside", List.of("road"));
-    site.peers.put("bore", Map.of());
+    site.tunnels.add("bore");
     site.peers.put("road", Map.of());
     site.laneFiles.put("solved", SolvedExample.write());
     // The neighbor's file is the example's with a block where the tunnel clears.

@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -943,6 +944,49 @@ final class BridgeSolverTest {
   }
 
   @Test
+  void refusesTheTrialWhenTheLoweredDeckStepsTooFar() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.relaid =
+        lowered -> {
+          var cells = new LinkedHashMap<>(((Lowered) lowered).cells());
+          LoweredCell deck = cells.get(new Position(20, 64, 0));
+          if (deck != null) {
+            cells.put(new Position(20, 66, 0), deck);
+          }
+          return new Lowered(cells, ((Lowered) lowered).slots());
+        };
+
+    var refused = assertInstanceOf(Supports.Answer.Refused.class, site.trial().answer());
+    var stop = site.stopped().stops().getFirst();
+
+    assertEquals(stop.reason(), refused.rejections().getFirst().reason());
+    assertEquals(stop.box(), refused.rejections().getFirst().box());
+    assertEquals(19, refused.rejections().getFirst().station());
+  }
+
+  @Test
+  void preservesTheFirstStationOfAReversedStep() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.bridge.put("path", List.of(new Position(40, 64, 0), new Position(0, 64, 0)));
+    site.relaid =
+        lowered -> {
+          var cells = new LinkedHashMap<>(((Lowered) lowered).cells());
+          LoweredCell deck = cells.get(new Position(20, 64, 0));
+          if (deck != null) {
+            cells.put(new Position(20, 66, 0), deck);
+          }
+          return new Lowered(cells, ((Lowered) lowered).slots());
+        };
+
+    var refused = assertInstanceOf(Supports.Answer.Refused.class, site.trial().answer());
+    var stop = site.stopped().stops().getFirst();
+
+    assertEquals(19, refused.rejections().getFirst().station());
+    assertEquals(stop.reason(), refused.rejections().getFirst().reason());
+    assertEquals(stop.box(), refused.rejections().getFirst().box());
+  }
+
+  @Test
   void stopsAStepInTheLineAndOneInTheCellsLaid() {
     BridgeSite steep = BridgeSite.straight("std_piers", 6);
     steep.bridge.put("path", List.of(new Position(0, 64, 0), new Position(6, 76, 0)));
@@ -1733,9 +1777,17 @@ final class BridgeSolverTest {
     site.lane.put("line", List.of(new Position(0, 20, 40), new Position(40, 20, 40)));
     site.lane.put("width", 1L);
     site.bridge.put("crosses", List.of("lane", "road"));
+    site.roadFiles.put("solved", BridgeSite.emptyRoadway("road"));
+    site.laneFiles.put("solved", BridgeSite.emptyRoadway("lane"));
 
+    var refused = assertInstanceOf(Supports.Answer.Refused.class, site.trial().answer());
+    var rejection = refused.rejections().getFirst();
     Stopped stopped = site.stopped();
 
+    assertEquals(0, rejection.station());
+    assertEquals("road", rejection.crossed().orElseThrow().text());
+    assertEquals(stopped.stops().getFirst().box(), rejection.box());
+    assertEquals(stopped.summary(), rejection.reason());
     assertEquals(
         "The bridge arch has its abutment at station 0 in the way of road, which crosses names: it"
             + " stands in the roadway or in the clear height over it. Move that end of the bridge"
