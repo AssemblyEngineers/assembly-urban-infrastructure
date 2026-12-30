@@ -28,6 +28,7 @@ public final class ReasonWords {
       case "no_guide" -> "the guide that it holds up does not run there";
       case "joint" -> "its columns go to the structure that this one meets there";
       case "loose_cap" -> "part of a cap would be held by nothing";
+      case "turns_water" -> "a support would send water onto dry ground";
       // Also a natural block that the tables do not know, such as ice.
       case "unnamed" -> "a block there is neither known natural ground nor named in crosses";
       case "spacing" -> "no layout keeps the least distance between supports";

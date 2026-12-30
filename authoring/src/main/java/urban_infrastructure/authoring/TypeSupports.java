@@ -22,6 +22,7 @@ import org.assemblyengine.authoring.api.LoweringRefused;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -422,11 +423,33 @@ public final class TypeSupports {
         return new Settled(
             question, new Supports.Answer.Refused(List.of(crossing.get().rejection())));
       }
+      var wet = turned(trial, lowered);
+      if (wet.isPresent()) {
+        var water = wet.get().water();
+        return refused(question, "turns_water", new Box(water, water));
+      }
       return new Settled(question, placed);
     } catch (Refusal refusal) {
       var stop = refusal.stopped().stops().getFirst();
       return refused(question, stop.reason(), stop.box());
     }
+  }
+
+  /// The water that the laid blocks would turn onto dry ground, which the solve of a bridge
+  /// refuses. The supports are asked already, so this finds what the deck and the abutments do.
+  private static Optional<StructureWater.Turned> turned(BridgeTrialWorld trial, Lowered lowered) {
+    var written = new TreeSet<Position>(SupportJudge.FIRST);
+    written.addAll(lowered.cells().keySet());
+    return StructureWater.turned(
+        trial::around,
+        at -> {
+          var cell = lowered.cells().get(at);
+          return cell == null
+              ? trial.around(at)
+              : Optional.of(cell.part().map(Part::content).orElse(StructureWater.AIR));
+        },
+        written,
+        _ -> false);
   }
 
   private static Settled refused(Supports.Question question, String reason, Box box) {

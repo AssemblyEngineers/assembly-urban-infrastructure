@@ -53,7 +53,7 @@ final class StructureWater {
   /// The steps to a way down where the search finds none.
   private static final int NO_DROP = Integer.MAX_VALUE;
 
-  private static final BlockState AIR = new BlockState("minecraft:air", Map.of());
+  static final BlockState AIR = new BlockState("minecraft:air", Map.of());
 
   private static final BlockState WATER = new BlockState("minecraft:water", Map.of("level", "0"));
 
@@ -289,11 +289,12 @@ final class StructureWater {
       Predicate<Position> waterway) {
     for (Position under : written) {
       var at = new Position(under.x(), under.y() + 1, under.z());
+      // The cell under is asked first, so that nothing is read over a block that stood before.
+      if (!goesDown(before, under) || goesDown(after, under)) {
+        continue;
+      }
       Optional<BlockState> water = after.apply(at).filter(StructureWater::spreads);
-      if (water.isEmpty()
-          || !goesDown(before, under)
-          || goesDown(after, under)
-          || !stays(after, at)) {
+      if (water.isEmpty() || !stays(after, at)) {
         continue;
       }
       for (Position into : ways(after, at)) {

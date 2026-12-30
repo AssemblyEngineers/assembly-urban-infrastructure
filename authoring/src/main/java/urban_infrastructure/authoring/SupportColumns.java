@@ -65,6 +65,11 @@ final class SupportColumns {
     this.ground = ground;
   }
 
+  /// The block at a cell, empty when the cell was not captured.
+  Optional<BlockState> block(Position at) {
+    return world.block(at);
+  }
+
   /// The column at x and z, from a height down to its bearing.
   ///
   /// @throws Uncaptured when a cell on the way was not captured

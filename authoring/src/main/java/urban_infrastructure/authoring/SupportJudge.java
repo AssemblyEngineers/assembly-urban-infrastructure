@@ -15,6 +15,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.LongStream;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
@@ -32,7 +33,11 @@ final class SupportJudge {
 
   /// The reasons that refuse a question where no place is free, the one to report first.
   static final List<String> FAULTS =
-      List.of("built", "no_bearing", "over_water", "loose_cap", "on_ground");
+      List.of("built", "no_bearing", "over_water", "loose_cap", "on_ground", "turns_water");
+
+  /// What a block of a support does to the water around it, whichever block the kit gives it.
+  private static final Optional<BlockState> SOLID =
+      Optional.of(new BlockState("minecraft:stone", Map.of()));
 
   /// What a place comes to.
   sealed interface Verdict {}
@@ -53,13 +58,24 @@ final class SupportJudge {
   /// @param leaves whether a repeated support can be left out for it
   /// @param obstruction the first built block in its way for `unnamed`, or the roadway cell that
   ///   barred it for `over_road`
+  /// @param turned for `turns_water`, the water and the ground that it would wet
   record Barred(
       String reason,
       Optional<Name> crossed,
       boolean leaves,
       Box box,
-      Optional<Position> obstruction)
-      implements Verdict {}
+      Optional<Position> obstruction,
+      Optional<StructureWater.Turned> turned)
+      implements Verdict {
+    Barred(
+        String reason,
+        Optional<Name> crossed,
+        boolean leaves,
+        Box box,
+        Optional<Position> obstruction) {
+      this(reason, crossed, leaves, box, obstruction, Optional.empty());
+    }
+  }
 
   /// The order in which one of several built blocks is told.
   static final Comparator<Position> FIRST =
@@ -162,7 +178,28 @@ final class SupportJudge {
     row.cap().ifPresent(cap -> cap(trial, cap.columns(), legs));
     boolean standing = footings.stream().anyMatch(OptionalLong::isPresent);
     held(trial, standing);
+    if (trial.clear()) {
+      turns(trial);
+    }
     return trial.verdict(footings);
+  }
+
+  /// Faults a support whose blocks would turn falling or flowing water onto dry ground. It asks
+  /// about its own blocks and the structure over them, and the solve asks again about all of the
+  /// plan.
+  private void turns(Trial trial) {
+    StructureWater.turned(
+            columns::block,
+            at -> trial.laid.contains(at) || decked(at) ? SOLID : columns.block(at),
+            trial.laid,
+            _ -> false)
+        .ifPresent(trial::turns);
+  }
+
+  /// Whether a cell is as high as the lowest block of the structure in its column.
+  private boolean decked(Position at) {
+    Long lowest = question.lowest().get(column(at));
+    return lowest != null && at.y() >= lowest;
   }
 
   /// The shapes of the legs of a row whose first station is `from`, as the row is there.
@@ -305,6 +342,9 @@ final class SupportJudge {
   /// bridge sets `in_water`, and a cap has to clear it.
   private void claim(Trial trial, Position block, long bottom, long top, boolean cap) {
     trial.low = Math.min(trial.low, bottom);
+    for (long y = bottom; y <= top; y++) {
+      trial.laid.add(new Position(block.x(), y, block.z()));
+    }
     SupportColumns.Column read =
         trial.row.bearing() == Supports.Bearing.NONE
             ? firm.above(block.x(), block.z(), trial.read, bottom - 1)
@@ -577,6 +617,11 @@ final class SupportJudge {
 
     final Set<Position> heads = new HashSet<>();
     final Set<Position> cap = new TreeSet<>();
+
+    /// The cells that the legs, the footings and the cap set.
+    final Set<Position> laid = new TreeSet<>(FIRST);
+
+    private Optional<StructureWater.Turned> turned = Optional.empty();
     private final Set<Position> footprint = new HashSet<>();
     long low;
     private @Nullable String bar;
@@ -670,6 +715,16 @@ final class SupportJudge {
       }
     }
 
+    /// Whether nothing bars or faults the support so far.
+    boolean clear() {
+      return fault == null && bar == null && unnamed.isEmpty();
+    }
+
+    void turns(StructureWater.Turned water) {
+      fault("turns_water");
+      turned = Optional.of(water);
+    }
+
     Verdict verdict(List<OptionalLong> footings) {
       seen.addAll(unnamed);
       // The survey can also see the lining as a built block. That bar must not let a pier
@@ -686,7 +741,7 @@ final class SupportJudge {
         return new Barred("unnamed", Optional.empty(), false, around(unnamed), first);
       }
       if (fault != null) {
-        return new Barred(fault, faulted, false, box(), Optional.empty());
+        return new Barred(fault, faulted, false, box(), Optional.empty(), turned);
       }
       return new Standing(footings, bearings, List.copyOf(trees), box());
     }

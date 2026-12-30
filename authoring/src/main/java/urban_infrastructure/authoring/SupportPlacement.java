@@ -104,11 +104,21 @@ final class SupportPlacement {
   /// @param obstruction the roadway or water cell that limits the clearance, a built block that
   ///   stopped the solve, or one that took a place from a layout that keeps the least distance or
   ///   `max_span`
+  /// @param turned for `turns_water`, the water and the ground that it would wet
   record Stopping(
       Supports.Rejection rejection,
       String still,
       Optional<Room> room,
-      Optional<Position> obstruction) {
+      Optional<Position> obstruction,
+      Optional<StructureWater.Turned> turned) {
+    Stopping(
+        Supports.Rejection rejection,
+        String still,
+        Optional<Room> room,
+        Optional<Position> obstruction) {
+      this(rejection, still, room, obstruction, Optional.empty());
+    }
+
     Stopping(Supports.Rejection rejection, String still) {
       this(rejection, still, Optional.empty(), Optional.empty());
     }
@@ -265,10 +275,20 @@ final class SupportPlacement {
 
   private void reject(
       String reason, Box box, int station, Optional<Name> crossed, Optional<Position> obstruction) {
+    reject(reason, box, station, crossed, obstruction, Optional.empty());
+  }
+
+  private void reject(
+      String reason,
+      Box box,
+      int station,
+      Optional<Name> crossed,
+      Optional<Position> obstruction,
+      Optional<StructureWater.Turned> turned) {
     var rejection = new Supports.Rejection(reason, box, question.first() + station, crossed);
     if (!rejections.contains(rejection)) {
       rejections.add(rejection);
-      stops.add(new Stopping(rejection, "", Optional.empty(), obstruction));
+      stops.add(new Stopping(rejection, "", Optional.empty(), obstruction, turned));
     }
   }
 
@@ -683,7 +703,13 @@ final class SupportPlacement {
     // Something unnamed is reported where it is, which may be beside the support's own station.
     int station =
         barred.reason().equals("unnamed") ? station(barred.box().min()) : middle(support, from);
-    reject(barred.reason(), barred.box(), station, barred.crossed(), barred.obstruction());
+    reject(
+        barred.reason(),
+        barred.box(),
+        station,
+        barred.crossed(),
+        barred.obstruction(),
+        barred.turned());
   }
 
   private Supports.Answer layout(List<List<Wanted>> rows) {

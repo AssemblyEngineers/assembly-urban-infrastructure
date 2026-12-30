@@ -92,6 +92,7 @@ import org.assemblyengine.extension.api.space.Side;
 /// | `no_bearing` | A column with nothing that bears under it |
 /// | `on_ground` | The ground takes every leg of a repeated support, or a cap over them is unheld. It leaves a support out where the deck lies on the ground at its stations |
 /// | `loose_cap` | A part of the cap that nothing would hold |
+/// | `turns_water` | A block that would turn falling or flowing water onto ground that is dry |
 /// | `unnamed` | A block that is neither known natural ground nor named in `crosses`. Under a bridge, natural ground over one keeps it out of the way of whatever does not come down to it |
 /// | `spacing` | Moved to keep `least` or to mirror the others, or no layout keeps `least` |
 /// | `max_span` | Moved so that no span is longer than `max_span`, or a span no layout closes |

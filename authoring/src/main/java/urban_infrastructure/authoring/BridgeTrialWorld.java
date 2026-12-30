@@ -142,6 +142,23 @@ final class BridgeTrialWorld implements SnapshotWorld {
     }
   }
 
+  /// The block at a cell for a look at the water around a plan, which does not make the cell one
+  /// that the trial sees: whoever built beside the water is not asked about.
+  Optional<BlockState> around(Position at) {
+    inspect(at);
+    var held = own.getOrDefault(at, Optional.empty());
+    if (held.isPresent()) {
+      return held;
+    }
+    try {
+      return Optional.of(
+          snapshot.blockState(
+              Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z())));
+    } catch (IllegalStateException uncaptured) {
+      return Optional.empty();
+    }
+  }
+
   @Override
   public String block(int x, int y, int z) {
     return blockState(x, y, z).block();

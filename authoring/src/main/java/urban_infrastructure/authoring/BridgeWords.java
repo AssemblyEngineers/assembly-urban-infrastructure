@@ -41,6 +41,7 @@ final class BridgeWords {
       String cause =
           built(design, stopping)
               .or(() -> tooLow(stopping))
+              .or(() -> stopping.turned().map(water -> "a support would " + water.told()))
               .orElseGet(() -> why(design, rejection.reason(), rejection.crossed()));
       if (stopping.obstruction().isPresent()
           && rejection
@@ -86,6 +87,9 @@ final class BridgeWords {
   /// What to do about water. A bridge that could still not stand with `in_water` says so here, so
   /// that nobody sets it only to meet the next stop.
   private static String advice(BridgeDesign design, String word, String still) {
+    if (word.equals("turns_water")) {
+      return " Move the support or give the water a way.";
+    }
     String elsewhere = " or give a type or path that needs no support there.";
     if (word.equals("over_water")) {
       return " Raise the line," + elsewhere;
