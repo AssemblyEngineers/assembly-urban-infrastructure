@@ -59,6 +59,7 @@ final class StructureWaterTest {
         List.of(new SolvedCell(cleared, null, null)),
         Map.of(),
         waterway,
+        waterway,
         filledToo);
   }
 }
