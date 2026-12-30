@@ -90,8 +90,8 @@ final class StandingCheck {
 
   /// Runs a solve. Where it stops at a recorded cell that does not fit the capture and nothing of
   /// the structure is left, it runs the solve again as for a structure that was never built. Where
-  /// it stops and a cell that the structure changed is outside the capture, whatever stopped it,
-  /// the stop also says how far to capture.
+  /// it stops and a cell that the structure changed is outside the capture, the stops that a
+  /// capture reaching farther can answer also say how far to capture.
   static Outcome solve(Problem problem, Function<Problem, Outcome> solver) {
     Outcome outcome = solver.apply(problem);
     if (!(outcome instanceof Stopped stopped)) {
@@ -218,6 +218,9 @@ final class StandingCheck {
 
   /// The stop, with how far to capture so that the solve can tell whether the structure stands.
   private static Stopped farther(Problem problem, Stopped stopped, Set<Position> recorded) {
+    if (stopped.stops().stream().noneMatch(stop -> wantsCapture(problem, stop, recorded))) {
+      return stopped;
+    }
     Box box = StructureBlocks.around(List.copyOf(recorded));
     String more =
         " To tell whether "
@@ -228,10 +231,30 @@ final class StandingCheck {
             + StructureBlocks.told(box.max())
             + " and solve again.";
     return new Stopped(
-        stopped.summary() + more,
+        then(stopped.summary(), more),
         stopped.stops().stream()
-            .map(stop -> new Stop(stop.reason() + more, stop.box(), stop.subject()))
+            .map(stop ->
+                wantsCapture(problem, stop, recorded)
+                    ? new Stop(then(stop.reason(), more), stop.box(), stop.subject())
+                    : stop)
             .toList());
+  }
+
+  /// Whether a capture that reaches farther can answer a stop: one of the record, one at cells
+  /// outside the capture, or one that says that something is outside it. Any other, such as one
+  /// about the width, stays as it is.
+  private static boolean wantsCapture(Problem problem, Stop stop, Set<Position> recorded) {
+    boolean uncaptured =
+        now(problem, stop.box().min()).isEmpty() && now(problem, stop.box().max()).isEmpty();
+    return uncaptured
+        || atRecord(problem, stop, recorded)
+        || stop.reason().contains("outside_bounds")
+        || stop.reason().contains("outside the site");
+  }
+
+  /// A message with another sentence after it. Not every message ends with a period.
+  private static String then(String said, String more) {
+    return (said.endsWith(".") ? said : said + ".") + more;
   }
 
   private static Outcome told(Outcome outcome, String more) {
@@ -240,12 +263,12 @@ final class StandingCheck {
           new Solution(
               solution.member(),
               solution.data(),
-              solution.summary() + more,
+              then(solution.summary(), more),
               solution.stops(),
               solution.storeFiles(),
               solution.edits(),
               solution.others());
-      case Stopped stopped -> new Stopped(stopped.summary() + more, stopped.stops());
+      case Stopped stopped -> new Stopped(then(stopped.summary(), more), stopped.stops());
       default -> outcome;
     };
   }

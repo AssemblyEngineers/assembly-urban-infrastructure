@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
@@ -14,6 +15,8 @@ import java.util.function.Function;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.authoring.api.Stop;
+import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
@@ -21,8 +24,10 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import urban_infrastructure.Bridge;
 import urban_infrastructure.Conduit;
 import urban_infrastructure.SolvedInputs;
+import urban_infrastructure.StructureMembers;
 import urban_infrastructure.Wall;
 
 class StandingCheckTest {
@@ -186,6 +191,61 @@ class StandingCheckTest {
     assertTrue(stopped.summary().endsWith(more), stopped.summary());
     assertFalse(stopped.stops().isEmpty());
     stopped.stops().forEach(stop -> assertTrue(stop.reason().endsWith(more), stop.reason()));
+  }
+
+  @Test
+  void aStopAboutTheWidthSaysNothingAboutTheCapture() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    DroppedRecordTest.build(Bridge.KIND, site, Bridge::inputs, BridgeStructure::read);
+    site.bridge.put("width", 6L);
+    site.captured = new Box(BridgeSite.BOUNDS.min(), new Position(10, 127, 63));
+
+    var stopped = (Stopped) DroppedRecordTest.solve(Bridge.KIND, site, BridgeStructure::read).get();
+
+    assertTrue(stopped.summary().contains("width"), stopped.summary());
+    assertFalse(stopped.summary().contains("To tell whether"), stopped.summary());
+    stopped
+        .stops()
+        .forEach(stop -> assertFalse(stop.reason().contains("To tell whether"), stop.reason()));
+  }
+
+  /// Of a list of stops only those that a farther capture can answer say how far, after a period
+  /// where their own message has none.
+  @Test
+  void onlySomeStopsOfAListSayHowFar() {
+    BridgeSite site = wall();
+    DroppedRecordTest.build(Wall.KIND, site, Wall::inputs, WallStructure::read);
+    site.captured = new Box(BridgeSite.BOUNDS.min(), new Position(10, 127, 63));
+    var width = Optional.of(new StopSubject(new Name("arch"), new Name("width")));
+    var seen = new Box(new Position(0, 40, 0), new Position(0, 40, 0));
+    var unseen = new Box(new Position(16, 40, 0), new Position(16, 40, 0));
+    var odd = new Stop("Write an odd width.", seen, width);
+    var solved = new StopSubject(new Name("arch"), StructureMembers.SOLVED.name());
+    var stops =
+        List.of(
+            odd,
+            new Stop("Not as saved.", seen, Optional.of(solved)),
+            new Stop("A line reaches outside the site.", seen, width),
+            new Stop("The wall arch cannot be planned: outside_bounds.", seen, width),
+            new Stop("Unknown cell at 16,40,0", unseen, Optional.empty()));
+
+    var said =
+        (Stopped) StandingCheck.solve(site.problem(), _ -> new Stopped("Stopped here", stops));
+    var alone = new Stopped("Write an odd width.", List.of(odd));
+
+    String more =
+        " To tell whether arch still stands, capture at least the box from [0, 38, -2] to"
+            + " [16, 41, 1] and solve again.";
+    assertEquals("Stopped here." + more, said.summary());
+    assertEquals(
+        List.of(
+            "Write an odd width.",
+            "Not as saved." + more,
+            "A line reaches outside the site." + more,
+            "The wall arch cannot be planned: outside_bounds." + more,
+            "Unknown cell at 16,40,0." + more),
+        said.stops().stream().map(Stop::reason).toList());
+    assertSame(alone, StandingCheck.solve(site.problem(), _ -> alone));
   }
 
   private static BridgeSite wall() {
