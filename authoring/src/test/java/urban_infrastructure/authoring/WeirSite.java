@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.LongBinaryOperator;
 import java.util.function.UnaryOperator;
@@ -364,6 +365,8 @@ final class WeirSite {
               case "bounds" -> bounds;
               case "stranded" -> stranded;
               case "builders" -> builtBy((List<?>) arguments[0]);
+              // No block that a plan wrote stands where a test here drops a record.
+              case "ownBlocks" -> Set.of();
               case "storeFile" ->
                   Optional.ofNullable(subject.stores.get(((StoreName) arguments[0]).filename()))
                       .map(ByteBuffer::duplicate);

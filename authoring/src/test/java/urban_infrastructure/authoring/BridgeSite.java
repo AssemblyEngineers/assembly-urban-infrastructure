@@ -271,6 +271,12 @@ final class BridgeSite {
     built.put(at, state);
   }
 
+  /// Puts a block in a cell as one that the last applied plan wrote there.
+  void wroteAs(Position at, BlockState state) {
+    built.put(at, state);
+    wrote.put(at, state);
+  }
+
   /// Gives every cell back to the world as it was made.
   void rollBack() {
     built.clear();

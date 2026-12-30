@@ -108,7 +108,8 @@ final class StandingCheck {
     }
     if (judged.verdict() == Verdict.GONE
         && stopped.stops().stream().anyMatch(stop -> atRecord(problem, stop, first.keySet()))
-        && !builtByAnother(problem, judged.changed())) {
+        && !builtByAnother(problem, judged.changed())
+        && !ownBlockStands(problem, first.keySet())) {
       return told(solver.apply(new Unrecorded(problem)), dropped(problem, judged));
     }
     return outcome;
@@ -120,6 +121,20 @@ final class StandingCheck {
     Name own = problem.element().name();
     return problem.builders(cells.stream().sorted(FixtureChanges.ORDER).toList()).values().stream()
         .anyMatch(builder -> !builder.element().equals(own));
+  }
+
+  /// Whether the Engine still finds a block that a plan of the structure wrote at a recorded cell.
+  /// The last solved file can name other blocks than those that stand, as after a solve with
+  /// another kit whose plan was not applied. Air and water show nothing, since a cell that the
+  /// structure cleared holds the same when it was cleared by hand. No answer shows nothing either:
+  /// the Engine gives none where it cannot judge.
+  private static boolean ownBlockStands(Problem problem, Set<Position> recorded) {
+    return problem.ownBlocks(recorded.stream().sorted(FixtureChanges.ORDER).toList()).stream()
+        .anyMatch(at ->
+            now(problem, at)
+                .filter(
+                    block -> !SupportBlocks.AIR.contains(block) && !block.equals("minecraft:water"))
+                .isPresent());
   }
 
   /// Whether a stop is of the record: it names the solved file, and a cell that the record holds is

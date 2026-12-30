@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.LongBinaryOperator;
 import java.util.function.UnaryOperator;
@@ -287,6 +288,8 @@ final class CulvertSite {
               case "bounds" -> bounds;
               case "stranded", "protections" -> List.of();
               case "builders" -> among((List<?>) arguments[0], builders);
+              // No block that a plan wrote stands where a test here drops a record.
+              case "ownBlocks" -> Set.of();
               case "firstBlocks" -> among((List<?>) arguments[0], first);
               case "storeFile" ->
                   Optional.ofNullable(stores.get(((StoreName) arguments[0]).filename()))

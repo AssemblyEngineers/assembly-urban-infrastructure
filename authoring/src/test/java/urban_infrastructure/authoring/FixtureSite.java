@@ -9,10 +9,12 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
@@ -178,6 +180,9 @@ final class FixtureSite {
   /// The blocks that accepted plans have written.
   private final Map<Position, BlockState> built = new HashMap<>();
 
+  /// What accepted plans last wrote in each cell, as the Engine's index has it.
+  private final Map<Position, BlockState> wrote = new HashMap<>();
+
   static FixtureSite path(long length) {
     var site = new FixtureSite();
     site.lamps.put("path", List.of(new Position(0, 40, 0), new Position(length, 40, 0)));
@@ -250,13 +255,26 @@ final class FixtureSite {
       if (cell.expected() != null && !cell.expected().block().equals(block(cell.at()))) {
         continue;
       }
-      built.put(
+      wroteAs(
           cell.at(),
           cell.part() == null
               ? new BlockState("minecraft:air", Map.of())
               : withDefaults(cell.part().content()));
     }
     return solved;
+  }
+
+  /// Puts a block in a cell as one that the last applied plan wrote there.
+  void wroteAs(Position at, BlockState state) {
+    built.put(at, state);
+    wrote.put(at, state);
+  }
+
+  private Set<Position> own(List<?> positions) {
+    return positions.stream()
+        .map(Position.class::cast)
+        .filter(at -> state(at).equals(wrote.get(at)))
+        .collect(Collectors.toCollection(LinkedHashSet::new));
   }
 
   /// The blocks of the cells that differ from the world as it was made, by their positions.
@@ -359,6 +377,7 @@ final class FixtureSite {
               case "setting" -> none;
               case "world" -> snapshot();
               case "builders" -> answered((List<?>) arguments[0]);
+              case "ownBlocks" -> own((List<?>) arguments[0]);
               case "stranded" ->
                   arguments.length > 1
                       ? stranded((List<?>) arguments[0], replacements(arguments[1]))

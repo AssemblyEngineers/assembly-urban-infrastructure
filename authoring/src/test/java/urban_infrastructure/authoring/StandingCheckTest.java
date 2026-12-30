@@ -9,13 +9,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import org.assemblyengine.authoring.api.Builder;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import urban_infrastructure.Conduit;
+import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.Wall;
 
 class StandingCheckTest {
@@ -25,6 +32,8 @@ class StandingCheckTest {
   private static final String DIRT = "minecraft:dirt";
   private static final String STONE = "minecraft:stone";
   private static final String COBBLE = "minecraft:cobblestone";
+  private static final String OTHER = "minecraft:gold_block";
+  private static final String BY_HAND = "minecraft:spruce_planks";
 
   @Test
   void aBlockThatWasThereBeforeSaysNothing() {
@@ -113,6 +122,54 @@ class StandingCheckTest {
     var after = DroppedRecordTest.solve(Wall.KIND, site, WallStructure::read).get().toString();
 
     assertTrue(after.contains(" was dropped, "), after);
+  }
+
+  /// The blocks that stand are other ones than the last solve names, as where that solve had
+  /// another kit and its plan was not applied. One of them was changed by hand, and the rest still
+  /// stand.
+  @Test
+  void aWallBuiltWithAnotherKitKeepsTheStop() {
+    keptWithOtherBlocks(Wall.KIND, wall(), Wall::inputs, WallStructure::read);
+  }
+
+  @Test
+  void aConduitBuiltWithAnotherKitKeepsTheStop() {
+    var site = new BridgeSite();
+    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
+    site.bridge.put("type", "std_sewer");
+    site.bridge.put("clear_width", 3L);
+    site.ground = (_, _) -> 75;
+    keptWithOtherBlocks(Conduit.KIND, site, Conduit::inputs, ConduitStructure::read);
+  }
+
+  @Test
+  void fixturesBuiltWithAnotherKitKeepTheStop() {
+    FixtureSite site = FixtureSite.path(48);
+    List<Position> built =
+        site.build(site.solved()).cells().stream().map(cell -> cell.at()).toList();
+    built.forEach(at -> site.wroteAs(at, new BlockState(OTHER, Map.of())));
+    site.put(built.getFirst(), new BlockState(BY_HAND, Map.of()));
+
+    Stopped kept = site.stopped();
+
+    assertFalse(kept.summary().contains(" was dropped, "), kept.summary());
+  }
+
+  private static void keptWithOtherBlocks(
+      Name kind,
+      BridgeSite site,
+      Function<Element, SolvedInputs> inputs,
+      BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read) {
+    List<Position> built =
+        DroppedRecordTest.build(kind, site, inputs, read).stream()
+            .filter(at -> !site.now(at).block().equals(AIR))
+            .toList();
+    built.forEach(at -> site.wroteAs(at, new BlockState(OTHER, Map.of())));
+    site.put(built.getFirst(), new BlockState(BY_HAND, Map.of()));
+
+    var kept = (Stopped) DroppedRecordTest.solve(kind, site, read).get();
+
+    assertFalse(kept.summary().contains(" was dropped, "), kept.summary());
   }
 
   @Test
