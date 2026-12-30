@@ -35,6 +35,7 @@ from fixture_parallel import run_checks
 from fixture_publication import private_site, staging_site
 from fixture_road import ROAD_FILES, check_deck, check_formation
 from fixture_runtime import ROOT, RuntimeRefused, sha, validate_runtime
+from fixture_rolled_back import ROLLED_BACK_CHECKS
 from fixture_staleness import STALENESS_CHECKS
 from fixture_steps import STEP_CHECKS
 from fixture_structure import STRUCTURE_CHECKS
@@ -332,6 +333,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *WEIR_CHECKS,
         *POOL_CHECKS,
         *CONDUIT_CHECKS,
+        *ROLLED_BACK_CHECKS,
         *JOIN_CHECKS,
         *LIBRARY_CHECKS,
         *DEPENDENT_CHECKS,
