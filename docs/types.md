@@ -243,6 +243,7 @@ every 6 blocks.
 | `supports` | Records | None | What holds the bridge up |
 | `guides` | Records | None | The named lines of its shape |
 | `points` | Records | None | The [points](#points) that guides go through |
+| `heads` | Records | None | The [steps of the tops](#the-top-of-a-support) of supports. Bridges only |
 | `sections` | Records | None | Kit sections drawn along guides |
 | `braces` | Records | None | Straight members between guides |
 | `slots` | Records | None | Places other elements bind to |
@@ -358,7 +359,7 @@ entries: the towers of a suspension bridge are one and its anchorages another.
 | `to` | Name, refers to `guide` | The deck | The guide it holds up |
 | `rise` | Integer, -384 to 384 | 0 | How far its top is above what it holds. 0 is no rise |
 | `share_rise` | Number, -4 to 4 | 0 | Adds this share of the structure's length to `rise` |
-| `cap` | Role, kit | No cap | A beam across the top |
+| `cap` | Role, kit | No cap | A beam across the top, a [crosshead](#the-top-of-a-support) |
 | `cap_deep` | Integer, 1 to 64 | 1 | How deep the cap is |
 | `cap_out` | Integer, 0 to 64 | 0 | How far the cap reaches past the deck on each side |
 | `footing` | Role, kit | No footing | A wider base under each column |
@@ -446,7 +447,8 @@ A support with `at` whose legs all set nothing in this way, and whose cap, if it
 stays at its place, held by the ground. It counts as placed, and the review lists it as left out. A
 repeated support that the ground takes moves to another station instead.
 
-A cap runs across the whole deck, under the soffit. A support with `to` or a rise takes no cap. Where
+A cap is a crosshead: it runs across the whole deck, under the soffit. A support with `to` or a rise
+takes no cap. Where
 `cap_out` takes a cap past the deck, it passes over what stands in the open below it, and is barred
 there only where it would take a built block or the natural ground that covers one.
 
@@ -515,6 +517,119 @@ of the structure and no ground at least five blocks deep touches would hang free
 fills the steps beside it under the deck. It takes the block of the cap of the first support that
 has one, or else of the first support, built guide or abutment. A type with none of these cannot
 carry such a deck, and one whose cells may float gets no such block.
+
+#### The top of a support
+
+A support can meet what it holds in three ways. It can end flat, as a column does. It can have a
+`cap`, a crosshead that runs across the whole deck and rests on every leg, as in `std_bents`. Or
+its own top can be shaped, with the type's `heads`. Seen along the line, under a deck 9 wide:
+
+```text
+ plain column      crosshead       shaped top
+
+  =========        =========        =========    deck
+     |||           CCCCCCCCC         +++++++
+     |||              |||             +++++
+     |||              |||              |||
+     |||              |||              |||
+```
+
+The three are written like this:
+
+```text
+supports = [{ name = pier part = pier every = 24 long = 3 wide = 3 }]
+```
+
+```text
+supports = [{ name = pier part = pier every = 24 long = 3 wide = 3 cap = cap }]
+```
+
+```text
+supports = [{ name = pier part = pier every = 24 long = 3 wide = 3 }]
+heads = [
+  { support = pier part = pier out = 2 },
+  { support = pier part = pier }
+]
+```
+
+Each record of `heads` is one step of the top of the support it names. The records of one support
+are laid from the top down in the order they are written, and records of different supports may be
+mixed.
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `support` | Name, refers to `guide` | Required | The support it belongs to, by its `name`. A guide is not one |
+| `part` | Role, kit | Required | What the step is built of |
+| `deep` | Integer, 1 to 64 | 1 | How deep the step is |
+| `out` | Integer, 0 to 16 | 1 | How far it reaches past the column on all sides |
+| `along` | Integer, 0 to 16 | `out` | The same, along the line only |
+| `outward` | Integer, 0 to 16 | `out` | The same, across the line, the way that the support's `across` counts |
+| `inward` | Integer, 0 to 16 | `out` | The same, across the line, the other way |
+| `edge` | Role, kit | `part` | The blocks at its rim, such as stairs or slabs |
+| `corner` | Role, kit | `part` | The blocks where two rims meet |
+
+For a leg at `side = center`, `outward` is to the right of the line.
+
+A step takes the place of the column's own blocks at its heights and reaches past them by whole
+blocks, around the leg's rectangle, or along the line for a leg that follows it. The first step
+starts directly under what the support holds, or under the cap where there is one. A step is level,
+so on a climbing line the deck rises away from the part that reaches up the line, as it does from a
+level cap.
+
+Under the deck a step is cut off at the deck's outermost columns and at the ends of the bridge.
+Below the deck's surface it has no block in a column that the deck does not have. A leg that is
+shorter than its steps ends where its foot is, and no block of a step goes into the ground.
+
+A support finds its place with its steps counted, by the same rules as for a cap: it keeps
+`clear_over_road` and `clear_over_water`, and it moves before the solve stops. Where the steps of two
+legs or of two supports reach one block, it belongs to the one written first, and of two legs to the
+left one. A step's block beside the column is held by the column, so it needs nothing under it.
+
+The rim of a step is its outermost row on each side that it reaches past. A rim is built of `edge`,
+a block where two rims meet of `corner`, and the rest of `part`. Where the deck or the end of the
+bridge cuts a rim off, the next row in does not become one. The
+kit writes `edge` as it stands on the side toward the end of a line running east, and `corner` as it
+stands at that side's right-hand corner, the south-east one. The solver turns both for the other
+sides and for the way the line runs. It turns what the kit writes: `facing`, `axis`, `rotation`
+and the `north`, `east`, `south` and `west` properties.
+
+A type has at most 64 steps for one support and 4096 records in `heads`. A record that names no
+support of the type stops the solve with `support is X, which is not a support`.
+
+A few shapes, each as the `heads` of the support `pier`. A flare widens in two steps:
+
+```text
+heads = [
+  { support = pier part = pier out = 2 },
+  { support = pier part = pier }
+]
+```
+
+A stepped capital sets a flat plate over a step with a rim:
+
+```text
+heads = [
+  { support = pier part = cap out = 2 },
+  { support = pier part = pier edge = corbel corner = corbel_corner }
+]
+```
+
+Brackets on two sides reach across the line and not along it:
+
+```text
+heads = [
+  { support = pier part = pier along = 0 out = 2 edge = corbel },
+  { support = pier part = pier along = 0 edge = corbel }
+]
+```
+
+No role of the shipped kits is a stair. The last two examples need a copy of a kit with two
+more roles, here as upside-down stairs that face the column:
+
+```text
+corbel = "minecraft:stone_brick_stairs[facing=west,half=top]"
+corbel_corner = "minecraft:stone_brick_stairs[facing=west,half=top,shape=outer_right]"
+```
 
 ### Guides
 
@@ -1003,7 +1118,7 @@ Where two parts of one structure reach the same cell, the first of these that ha
 1. The deck, with its underside
 2. Guides, in the order they are written
 3. Sections, in the order they are written
-4. Caps, columns and footings, in the order the supports are written
+4. Caps, columns, the steps of their tops and footings, in the order the supports are written
 5. Abutments
 6. Braces, in the order they are written
 7. The [joints](#joints) of the braces, in the order they are written
@@ -1667,7 +1782,8 @@ the field and the value:
   drawn. A kit is written for a line that heads east, so this stops where the line heads another
   way. A cell painted with a brace is turned the way its leg climbs, so it can also stop on a leg
   that falls to the east
-* more than 64 records in one member, or in `points` more than 4096
+* more than 64 records in one member, or more than 4096 in `points` or `heads`
+* more than 64 `heads` for one support, or one that names no support of the type
 * a span over `max_span`
 
 ## What reaches the lowerer
@@ -1679,7 +1795,7 @@ without deciding anything.
 
 These are read by the solver alone and leave nothing in the file but their results: `max_span`,
 `abutments`, `abutment_bearing`, `floating`, `clear_over_deck`, `underside_deep`, `bearing`, `down`, `least`, `within`, `over`, `top`, `top_up`, `top_height`, `returns`, `method`, `min_cover`, every
-`share`, `points`, `join` and `where`. `faces`, `holds` and the footing also go into the formation that Earthworks
+`share`, `points`, `heads`, `join` and `where`. `faces`, `holds` and the footing also go into the formation that Earthworks
 reads.
 
 | In a type | In the Engine's forms |
@@ -1687,7 +1803,7 @@ reads.
 | The structure | One `Form.Sweep` along its line, walked, with keys. For a structure that carries another element that is the whole line of its host, with a key without sections before the structure and one after it, and stations count from its start |
 | A guide that is built | One `Section` for each of its columns in each key, from its height down to `deep`. The column at `across` has the guide's name, with `_left` or `_right` added for `side = both`. A key stands at both stations beside every change of height or of `across`, and where the guide starts and stops |
 | A guide that is not built | Nothing. What uses it is placed from the built column on the same line when there is one, else from the nearest one inside that, else from the nearest outside. Inside and outside are both on the same side of the line, and the center counts as inside of either side, so nothing is placed from a column across the line. At `center` the nearest on the right comes before one as near on the left. The cell this gives is the guide's place there. An end of a brace or a slot that is moved across is placed in the same way. The solver names the columns it places things from |
-| A support | Sections with the heights of its columns, in keys at the first station it covers and the one after its last. Its cap is a section of the same keys. Its footing has keys of its own, `footing_out` stations wider each way |
+| A support | Sections with the heights of its columns, in keys at the first station it covers and the one after its last. Its cap is a section of the same keys. The steps of its top are laid as its columns are. Its footing has keys of its own, `footing_out` stations wider each way |
 | A kit section | A `Section` for each run of one role in each of its columns, at the stations it is drawn at |
 | A record of `sections` with `part` | A `Section` one block high, at the stations it is drawn at |
 | A brace | One `Brace` for each run of lines whose stations are evenly spaced and whose ends are the same distance from the sections they are placed from, with the four parts of the kit's brace entry, and the four of its `joint` entry when it names one. `step` and `start` are in stations there. A line whose column a host's deck took, that passes through the deck, or one of whose joints would take a block of the deck or one that is saved one by one, is no `Brace` but cells |

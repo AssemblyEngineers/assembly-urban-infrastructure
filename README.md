@@ -2283,6 +2283,47 @@ higher line. A built bridge that gets the setting plans the new layer and what m
 taking the setting out gives back what stood before. None of the shipped types has an underside.
 [docs/types.md](docs/types.md#undersides) has the rules.
 
+### The top of a support
+
+A support can end flat under the deck, carry a crosshead or have a shaped top of its own. The
+crosshead is the support's `cap`, a beam across the whole deck, as in `std_bents`. A shaped top is
+a list of steps in the type's `heads`, laid from the top of the support down. Seen along the line:
+
+```text
+ plain column      crosshead       shaped top
+
+  =========        =========        =========    deck
+     |||           CCCCCCCCC         +++++++
+     |||              |||             +++++
+     |||              |||              |||
+     |||              |||              |||
+```
+
+The three are written like this:
+
+```text
+supports = [{ name = pier part = pier every = 24 long = 3 wide = 3 }]
+```
+
+```text
+supports = [{ name = pier part = pier every = 24 long = 3 wide = 3 cap = cap }]
+```
+
+```text
+supports = [{ name = pier part = pier every = 24 long = 3 wide = 3 }]
+heads = [
+  { support = pier part = pier out = 2 },
+  { support = pier part = pier }
+]
+```
+
+The last one is a flare: each record names its support, and `out` is how far that step reaches past
+the column. `along`, `outward` and `inward` set the sides apart, so `along = 0` gives brackets on
+two sides, and `edge` and `corner` put stairs or slabs on the rim. Under the deck a step never
+reaches past the deck's outermost columns. None of the shipped types has a shaped top. To give one
+to a type, copy the type, name its support and add `heads`. [docs/types.md](docs/types.md#the-top-of-a-support)
+has the rules and more shapes.
+
 ### Supports in water
 
 With `in_water = yes`, legs, footings and abutments may stand in water, and a support goes down
