@@ -1411,6 +1411,7 @@ its reason.
 | A part of a cap that nothing would hold | Damage | The type |
 | A keep box, a protection, a road, something built or water in the way of the structure or of a support | Damage | `keep`, `crosses`, `beside`, `in_water`, `clear_over_water`, the line |
 | A water source that the plan would make and that could pour out | Damage | |
+| A block under water that falls or flows, which would turn it onto dry ground | Damage | |
 | Leaves or vines whose trunk the snapshot lacks, a tree that cannot be felled cleanly, logs that no grown leaf touches | Damage | |
 | A carried deck over blocks of the bridge's own | Damage | Roll the bridge back |
 | A block that somebody changed in a cell of the built bridge | Damage | Put the block back, or roll back the plan that built the bridge |
@@ -2244,6 +2245,8 @@ Besides what the check holds it to, a bridge stops on:
 * a cell of anything but those that the game would fill from the water beside it
 * a water source that the plan would make where there was none, and that could
   [pour out](#supports-in-water)
+* a block under water that falls or flows, which would
+  [turn it onto dry ground](#supports-in-water)
 
 ### Supports in water
 
@@ -2270,6 +2273,19 @@ water or a block that water washes away, such as grass or a torch, with no face 
 the water back. It names both cells. This happens at a thin bank with lower ground behind it, and
 where water ends on a flat shelf. Move the bridge or the support there, or, where the source would
 be in a block of the bridge, use a kit whose supports are full blocks, which take no water.
+
+Water that falls or flows goes down where it can. Where the plan puts something under it that it
+cannot go down into, it spreads as the game lets it: to the sides that are nearest a way down,
+looking up to four blocks past the side cell, and to every open side where none is that near. The
+plan does not write those cells, so no later plan would take that water away again. A plan that
+would turn water this way into a cell that is dry before it is therefore not made. A support first
+tries its other places, as it does for anything else in its way. Where none is left, and for a block
+that has no other place, such as the deck, the solve stops and names the water, the block under it
+and a cell that would get wet. Move the support, or give the water a way. Water that only runs on
+into cells that already hold water stops nothing. Nor does water that runs dry once the plan is
+built, as where the plan cuts a fall off higher up. A cell that a weir or a lock names as its
+waterway may get the water. The same holds for every structure that puts a block there: a bridge, a
+wall, a tunnel, a culvert or a weir.
 
 A block of the bridge's own that has been wetted or dried since counts as unchanged, as after a
 canal is filled or a river drained. The next solve writes it by the water around it. Where the cell
