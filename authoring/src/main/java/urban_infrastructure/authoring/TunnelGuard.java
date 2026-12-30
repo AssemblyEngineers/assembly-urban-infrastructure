@@ -4,9 +4,11 @@ import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.assemblyengine.authoring.api.Builder;
@@ -96,11 +98,28 @@ final class TunnelGuard {
   /// @param standing the elements that built a block that stands in the box
   /// @return each once, in the order of the names
   static List<Name> allowed(Name tunnel, Collection<Name> with, Collection<Name> standing) {
+    return allowed(Optional.of(tunnel), with, standing);
+  }
+
+  private static List<Name> allowed(
+      Optional<Name> tunnel, Collection<Name> with, Collection<Name> standing) {
     var allowed = new TreeSet<Name>(Comparator.comparing(Name::text));
     allowed.addAll(with);
     allowed.addAll(standing);
-    allowed.remove(tunnel);
+    tunnel.ifPresent(allowed::remove);
     return List.copyOf(allowed);
+  }
+
+  /// The same allowance for an unnamed tunnel. No new element can yet name it.
+  static Set<Name> allowedForNew(Problem problem, Box box, List<Supports.Below> crossed) {
+    var with = new ArrayList<Name>();
+    with.add(problem.element().element(StructureMembers.CARRIES.name()));
+    crossed.forEach(road -> with.add(road.name()));
+    return new LinkedHashSet<>(allowed(Optional.empty(), with, standing(problem, box)));
+  }
+
+  private static List<Name> standing(Problem problem, Box box) {
+    return problem.builders(cells(box)).values().stream().map(Builder::element).toList();
   }
 
   /// The edit that the solution of a tunnel with `guard` offers: its protection brought up to date,
@@ -115,9 +134,7 @@ final class TunnelGuard {
     if (box.isEmpty()) {
       return List.of(new DesignEdit.RemoveGuard(name));
     }
-    var standing =
-        problem.builders(cells(box.get())).values().stream().map(Builder::element).toList();
-    List<Name> allows = allowed(tunnel, building(problem), standing);
+    List<Name> allows = allowed(tunnel, building(problem), standing(problem, box.get()));
     if (allows.contains(name)) {
       throw new Refusal(
               "The tunnel "

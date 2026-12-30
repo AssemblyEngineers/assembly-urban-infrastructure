@@ -18,6 +18,8 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Builder;
+import org.assemblyengine.authoring.api.DesignLink;
+import org.assemblyengine.authoring.api.DesignRow;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Lowering;
@@ -30,7 +32,6 @@ import org.assemblyengine.authoring.api.StoreName;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
-import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.Setting;
 import org.assemblyengine.extension.api.lowering.Anchor;
@@ -45,6 +46,7 @@ import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.StructureForms;
+import urban_infrastructure.StructureMembers;
 import urban_infrastructure.StructureRoles;
 
 /// A site with one bridge called `arch`, a road called `road` and the built-in types, for solving
@@ -66,7 +68,9 @@ final class BridgeSite {
   /// The members of the other elements of the structure's kind, by name.
   final Map<String, Map<String, Object>> peers = new java.util.TreeMap<>();
 
-  /// Tunnels named in crosses, independent of bridges beside.
+  /// Tunnel neighbors with their own design, or with the named lane's solved blocks.
+  final Map<String, Map<String, Object>> tunnelPeers = new java.util.TreeMap<>();
+
   final List<String> tunnels = new ArrayList<>();
 
   /// How the forms of a solve become cells. The stand-in lays level straight lines only.
@@ -338,15 +342,23 @@ final class BridgeSite {
   }
 
   Problem problem() {
-    return problem(false);
+    return problem(false, false);
   }
 
   /// The road can name a bridge but cannot ask for its kind's peers.
   Problem roadProblem() {
-    return problem(true);
+    return problem(true, false);
   }
 
-  private Problem problem(boolean roadCaller) {
+  /// The road's own problem, with independent protection and incoming-link reads.
+  Problem hostProblem() {
+    return problem(true, true);
+  }
+
+  final List<DesignLink> incoming = new ArrayList<>();
+  final List<DesignRow> neighbors = new ArrayList<>();
+
+  private Problem problem(boolean roadCaller, boolean hideOverhead) {
     Map<String, Element> named = TypeText.read(types);
     Element structure = element("arch", bridge, files);
     Element host = element("road", road, roadFiles);
@@ -357,12 +369,20 @@ final class BridgeSite {
         (name, arguments) ->
             switch (name) {
               case "element" -> roadCaller ? host : structure;
+              case "incoming" -> {
+                var link = (DesignLink) arguments[0];
+                incoming.add(link);
+                yield neighbors.stream().filter(row -> row.kind().equals(link.kind())).toList();
+              }
               case "named" -> {
                 Name requested = (Name) arguments[0];
                 if (hidden.contains(requested)) {
                   throw new IllegalArgumentException("Unknown element: " + requested.text());
                 }
                 String wanted = requested.text();
+                if (hideOverhead && wanted.equals(laneName)) {
+                  throw new AssertionError("The host cannot read the overhead element.");
+                }
                 yield switch (wanted) {
                   case "road" -> host;
                   default -> wanted.equals(laneName) ? other : named.get(wanted);
@@ -374,11 +394,15 @@ final class BridgeSite {
                 }
                 yield switch (((Name) arguments[0]).text()) {
                   case "tunnel_type" -> List.copyOf(named.values());
-                  case "tunnel" ->
-                      Stream.concat(
-                              peerElements().filter(peer -> !tunnels.contains(peer.name().text())),
-                              tunnels.stream().map(tunnel -> tunnel.equals("road") ? host : other))
-                          .toList();
+                  case "tunnel" -> {
+                    var elements = new ArrayList<Element>();
+                    tunnelPeers.forEach(
+                        (key, members) -> elements.add(element(key, members, Map.of())));
+                    for (String tunnel : tunnels) {
+                      elements.add(tunnel.equals("road") ? host : other);
+                    }
+                    yield elements;
+                  }
                   default -> peerElements().toList();
                 };
               }
@@ -577,7 +601,7 @@ final class BridgeSite {
             return setting(cleared(((Name) arguments[0]).text()));
           }
           if (asked.equals("numberOrDefault")) {
-            return members.getOrDefault("max_grade", new Rational(1, 6));
+            return members.getOrDefault("max_grade", StructureMembers.DEFAULT_MAX_GRADE);
           }
           if (asked.equals("record")) {
             var records = (List<?>) members.get(((Name) arguments[0]).text());

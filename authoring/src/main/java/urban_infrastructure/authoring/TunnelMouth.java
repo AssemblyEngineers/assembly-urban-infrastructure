@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -16,8 +17,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param roof the height of the highest block of the lining, from the line's
 /// @param mouth the cells of the clear space at the station and a block out of it, none of which
 ///   the portal may take
-/// @param way the cells of the clear space on the line just past the portal that are not the
-///   tunnel's own, which nothing of the tunnel takes and the solve empties
+/// @param entrance the stations and clear space just past the portal, absent at an end of the line
 record TunnelMouth(
     int station,
     int sign,
@@ -27,9 +27,20 @@ record TunnelMouth(
     long portalRight,
     long roof,
     Set<Position> mouth,
-    Set<Position> way) {
+    Optional<Way> entrance) {
   TunnelMouth {
     mouth = Collections.unmodifiableSet(new LinkedHashSet<>(mouth));
-    way = Collections.unmodifiableSet(new LinkedHashSet<>(way));
+  }
+
+  /// The exact inclusive interval laid by the sweep, with the cells it reaches outside the bore.
+  record Way(StretchEnds.Stations stations, Set<Position> cells) {
+    Way {
+      cells = Collections.unmodifiableSet(new LinkedHashSet<>(cells));
+    }
+  }
+
+  /// The clear cells on the line just past the portal that nothing of the tunnel takes.
+  Set<Position> way() {
+    return entrance.map(Way::cells).orElse(Set.of());
   }
 }

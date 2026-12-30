@@ -46,6 +46,7 @@ from fixture_tunnel_moves import MOVED_TUNNEL_CHECKS
 from fixture_tunnel_decks import DECK_CHECKS
 from fixture_tunnel_roads import ROAD_TUNNEL_CHECKS
 from fixture_tunnels import TUNNEL_CHECKS, verify_tunnel_types
+from fixture_tunnel_trial import TUNNEL_TRIAL_CHECKS
 from fixture_turned import TURNED_CHECKS
 from fixture_unplanned import UNPLANNED_CHECKS
 from fixture_viaduct import VIADUCT_CHECKS
@@ -333,6 +334,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *LIBRARY_CHECKS,
         *DEPENDENT_CHECKS,
         *TRIAL_CHECKS,
+        *TUNNEL_TRIAL_CHECKS,
         *UNPLANNED_CHECKS,
         *FIRST_BRIDGE_CHECKS,
         verify_solve_and_plan,

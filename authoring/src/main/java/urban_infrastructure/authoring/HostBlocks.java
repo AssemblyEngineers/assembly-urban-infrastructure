@@ -54,6 +54,11 @@ final class HostBlocks {
   /// The cells of a carried deck that the host holds. A cell where somebody had built when the host
   /// was solved is not claimed, so it is not among them.
   static Set<Position> held(Problem problem, Set<Position> deck) {
+    if (problem instanceof TunnelProblem trial) {
+      var held = new HashSet<>(deck);
+      held.retainAll(trial.held());
+      return held;
+    }
     return among(deck, holding(formation(problem)));
   }
 
@@ -81,8 +86,9 @@ final class HostBlocks {
     if (layout.clear().isEmpty() || context.carried().isEmpty()) {
       return Set.of();
     }
-    List<Formation.Claim> claims = holding(formation(context.problem()));
-    if (claims.isEmpty()) {
+    boolean trial = context.problem() instanceof TunnelProblem;
+    List<Formation.Claim> claims = trial ? List.of() : holding(formation(context.problem()));
+    if (!trial && claims.isEmpty()) {
       return Set.of();
     }
     var floors = new HashMap<Position, Long>();
@@ -94,7 +100,26 @@ final class HostBlocks {
     // A portal can clear the way in just outside the opening, under its overhang.
     var way = new HashSet<Position>();
     layout.mouths().forEach(mouth -> way.addAll(mouth.way()));
+    var blocks = raised(context, claims, floors);
+    blocks.removeIf(
+        at -> context.carried().contains(at) || !space.contains(at) && !way.contains(at));
+    requireHeadroom(context.problem(), space, blocks);
+    return blocks;
+  }
+
+  /// A held cell must lie above the deck in one of its columns, whether given by the caller or read
+  /// from a formation. Only the part of a claim within the site can be held.
+  private static Set<Position> raised(
+      StructureContext context, List<Formation.Claim> claims, Map<Position, Long> floors) {
     var blocks = new HashSet<Position>();
+    if (context.problem() instanceof TunnelProblem proposed) {
+      for (Position at : proposed.held()) {
+        Long floor = floors.get(new Position(at.x(), 0, at.z()));
+        if (floor != null && at.y() > floor) {
+          blocks.add(at);
+        }
+      }
+    }
     for (Formation.Claim claim : claims) {
       Long floor = floors.get(new Position(claim.x(), 0, claim.z()));
       if (floor == null || !holdsBlock(claim)) {
@@ -104,13 +129,9 @@ final class HostBlocks {
       long top = Math.min(claim.toY(), context.problem().bounds().max().y());
       for (long y = Math.max(floor + 1, claim.fromY()); y <= top; y++) {
         var at = new Position(claim.x(), y, claim.z());
-        if (context.carried().contains(at) || !space.contains(at) && !way.contains(at)) {
-          continue;
-        }
         blocks.add(at);
       }
     }
-    requireHeadroom(context.problem(), space, blocks);
     return blocks;
   }
 

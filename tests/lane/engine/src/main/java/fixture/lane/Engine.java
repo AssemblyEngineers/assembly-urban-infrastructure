@@ -62,6 +62,23 @@ public final class Engine implements Component {
   /// The same deck with a solver that only tries a prospective bridge.
   public static final Name TRIAL = new Name("support_trial");
 
+  /// A second kind for a solver that checks prospective structures at known stations.
+  public static final Name TUNNEL_TRIAL = new Name("trial_lane");
+
+  /// The kit to try.
+  public static final Member TUNNEL_KIT = Member.kitFile(new Name("tunnel_kit"));
+
+  /// An existing lane overhead.
+  public static final Member CROSSING = Member.optional(new Name("crossing"), Member.Type.ELEMENT);
+
+  /// Whether the fixture knows that the element overhead has no formation.
+  public static final Member CROSSING_GROUND =
+      Member.optional(Member.choice(new Name("crossing_ground"), "none", "unknown"));
+
+  /// Whether to add a bridge or a second tunnel after the first tunnel.
+  public static final Member JOIN =
+      Member.optional(Member.choice(new Name("join"), "none", "bridge", "tunnel"));
+
   /// A caller that reads a solved host through its own roles.
   public static final Name PROBE = new Name("host_probe");
 
@@ -116,6 +133,27 @@ public final class Engine implements Component {
             List.of(new Read.OfDigest(SOURCE.name())),
             new HostProbe()));
     registry.elementKind(lane(KIND, List.of(new Read.OfDigest(OVER.name()))));
+    registry.elementKind(
+        new ElementKind(
+            TUNNEL_TRIAL,
+            List.of(
+                LINE,
+                RADIUS,
+                WIDTH,
+                OVER,
+                UNDER,
+                BRIDGE_KIT,
+                TUNNEL_KIT,
+                CROSSING,
+                CROSSING_GROUND,
+                JOIN,
+                SOLVED),
+            List.of(),
+            List.of(
+                new Read.OfDigest(OVER.name()),
+                new Read.OfDigest(UNDER.name()),
+                new Read.OfDigest(CROSSING.name())),
+            new TrialDeck()));
     registry.elementKind(
         lane(
             TRIAL,

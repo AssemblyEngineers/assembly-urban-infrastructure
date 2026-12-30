@@ -141,7 +141,7 @@ final class LaneSolver implements Solver {
 
   /// Places, not stations: the Engine leaves a structure it has as it is, and stations would move
   /// along the lane when its start does.
-  private static DesignEdit structure(
+  static DesignEdit structure(
       StructureEdit.Kind kind, Name name, Element lane, Name type, Position from, Position to) {
     return StructureEdit.of(
         kind,
@@ -158,7 +158,7 @@ final class LaneSolver implements Solver {
   }
 
   /// The lane's line from one station to another.
-  private static StructureLine stretch(StructureLine line, int first, int last) {
+  static StructureLine stretch(StructureLine line, int first, int last) {
     return new StructureLine(
         line.corners(), line.radii(), line.line(), line.stations(), first, last, line.source());
   }

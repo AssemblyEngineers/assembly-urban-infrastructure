@@ -144,7 +144,7 @@ public record StructureLine(
 
     Stretch stretch = own ? own(problem) : carried(problem);
     if (graded) {
-      requireGrades(structure, own, stretch, limit.orElseThrow());
+      requireGrades(problem, own, stretch, limit.orElseThrow());
     }
 
     LaidLine laid = stretch.laid();
@@ -196,7 +196,11 @@ public record StructureLine(
   /// The steepest a run may be. A grade has no direction, so it is never below 0.
   private static Rational maxGrade(Problem problem) {
     Element structure = problem.element();
-    Rational limit = structure.numberOrDefault(StructureMembers.MAX_GRADE);
+    return maxGrade(problem, structure.numberOrDefault(StructureMembers.MAX_GRADE));
+  }
+
+  private static Rational maxGrade(Problem problem, Rational limit) {
+    Element structure = problem.element();
     if (limit.numerator() < 0) {
       throw new Refusal(
               "The max_grade of "
@@ -510,10 +514,30 @@ public record StructureLine(
         structure.has(TO_AT)
             ? StretchEnds.station(problem, TO_AT, host, stations)
             : station(structure, TO, end, host, stations);
-    if (from < to) {
-      return new Stretch(road.laid(), from, to);
-    }
+    return carried(problem, road.laid(), from, to);
+  }
 
+  /// Checks a trial's written stretch without reading the host's previous line or width.
+  static void requireCarried(Problem problem, StructureLine line, Rational grade) {
+    var structure = problem.element();
+    var limit = maxGrade(problem, grade);
+    var host = structure.element(CARRIES);
+    var stations = line.stations();
+    int from = checkedStation(structure, FROM, line.first(), host, stations);
+    int to = checkedStation(structure, TO, line.last(), host, stations);
+    var laid = LaidLine.of(line.corners(), line.radii()).at(stations);
+    var stretch = carried(problem, laid, from, to);
+    requireGrades(problem, false, stretch, limit);
+  }
+
+  /// Both ends are in range. A stretch must take at least one leg in the direction of the line.
+  private static Stretch carried(Problem problem, LaidLine laid, int from, int to) {
+    if (from < to) {
+      return new Stretch(laid, from, to);
+    }
+    var structure = problem.element();
+    var host = structure.element(CARRIES);
+    var stations = laid.stations();
     String name = structure.name().text();
     Box between = around(stations.subList(Math.min(from, to), Math.max(from, to) + 1));
     if (StretchEnds.givesPosition(structure)) {
@@ -552,7 +576,11 @@ public record StructureLine(
       return otherwise;
     }
 
-    long station = structure.integer(member);
+    return checkedStation(structure, member, structure.integer(member), host, stations);
+  }
+
+  private static int checkedStation(
+      Element structure, Name member, long station, Name host, List<Position> stations) {
     int end = stations.size() - 1;
     if (station >= 0 && station <= end) {
       return (int) station;
@@ -576,8 +604,8 @@ public record StructureLine(
   }
 
   /// Refuses a run steeper than `max_grade` that has two neighboring stations in the stretch.
-  private static void requireGrades(
-      Element structure, boolean own, Stretch stretch, Rational limit) {
+  private static void requireGrades(Problem problem, boolean own, Stretch stretch, Rational limit) {
+    Element structure = problem.element();
     LaidLine laid = stretch.laid();
     var steep = laid.tooSteep(stretch.first(), stretch.last(), limit);
     if (steep.isEmpty()) {
@@ -589,10 +617,12 @@ public record StructureLine(
         own
             ? "The path of " + name
             : "The line of " + structure.element(CARRIES).text() + ", which " + name + " carries,";
-    throw new Refusal(
-            gradeReason(line, leg, limit),
-            around(laid.stations().subList(leg.enters(), leg.leaves() + 1)))
-        .at(own ? subject(structure, PATH, leg.run().corner()) : subject(structure, CARRIES));
+    var refusal =
+        new Refusal(
+                gradeReason(line, leg, limit),
+                around(laid.stations().subList(leg.enters(), leg.leaves() + 1)))
+            .at(own ? subject(structure, PATH, leg.run().corner()) : subject(structure, CARRIES));
+    throw TunnelProblem.atStation(problem, leg.enters(), refusal);
   }
 
   /// The wording of a grade stop, using the rise and run of the entire leg.

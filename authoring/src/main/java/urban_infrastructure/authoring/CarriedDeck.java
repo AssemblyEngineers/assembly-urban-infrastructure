@@ -58,6 +58,11 @@ final class CarriedDeck {
   /// @param line the line of a structure with `carries`, as read from its host
   static Cells cells(Problem problem, StructureLine line) {
     long width = width(problem, problem.element().element(StructureMembers.CARRIES.name()));
+    return cells(line, width);
+  }
+
+  /// The same deck for a proposed host whose width is given by the caller.
+  static Cells cells(StructureLine line, long width) {
     return new Cells(whole(line, width), stretch(line, width));
   }
 

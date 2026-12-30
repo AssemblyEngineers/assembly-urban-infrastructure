@@ -68,6 +68,9 @@ public final class StructureMembers {
   /// The steepest a run of the line may be, 1/6 when the design leaves it out.
   public static final Member MAX_GRADE = Member.optional(new Name("max_grade"), Member.Type.NUMBER);
 
+  /// The limit for a structure that leaves max_grade out.
+  public static final Rational DEFAULT_MAX_GRADE = new Rational(1, 6);
+
   /// The field of a record of [#KEEP].
   public static final Member BOX = new Member(new Name("box"), Member.Type.BOX);
 
@@ -288,7 +291,7 @@ public final class StructureMembers {
                     "The most a run may rise or fall for each station. 0 is a level line.")
                 .unit("blocks per station")
                 .minimum(new Rational(0, 1))
-                .defaultValue(new Rational(1, 6))
+                .defaultValue(DEFAULT_MAX_GRADE)
                 .build()));
     declarations.add(
         KEEP.withPresentation(facts("Keep clear", "Boxes the structure may not touch.").build())

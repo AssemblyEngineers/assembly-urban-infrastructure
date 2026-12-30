@@ -607,7 +607,7 @@ final class TunnelPortalSolveTest {
     for (boolean built : new boolean[] {false, true}) {
       for (boolean position : new boolean[] {false, true}) {
         BridgeSite site = runningOn("std_covered");
-        site.peers.put("next", next(position));
+        site.tunnelPeers.put("next", next(position));
         if (built) {
           emptied(site, 29, 40);
         }
@@ -630,7 +630,7 @@ final class TunnelPortalSolveTest {
       BridgeSite site = runningOn("std_covered");
       Map<String, Object> next = next(false);
       next.put(change.getKey(), change.getValue());
-      site.peers.put("next", next);
+      site.tunnelPeers.put("next", next);
 
       assertTrue(
           solved(site).summary().contains("The far portal stands at station 28 of the line."),
@@ -644,7 +644,7 @@ final class TunnelPortalSolveTest {
     BridgeSite site = runningOn("std_covered");
     Map<String, Object> next = next(false);
     next.put("remove", 1);
-    site.peers.put("next", next);
+    site.tunnelPeers.put("next", next);
 
     Solution solution = solved(site);
 
@@ -668,7 +668,7 @@ final class TunnelPortalSolveTest {
       Map<String, Object> next = next(false);
       next.remove("from");
       next.putAll(ends);
-      site.peers.put("next", next);
+      site.tunnelPeers.put("next", next);
 
       String summary = solved(site).summary();
 
@@ -688,7 +688,7 @@ final class TunnelPortalSolveTest {
         Map<String, Object> next = next(false);
         next.put("from", 4L);
         next.put("to", 11L);
-        site.peers.put("next", next);
+        site.tunnelPeers.put("next", next);
       }
       for (long x = 12; x <= 15; x++) {
         for (long y = 65; y <= site.bounds.max().y(); y++) {
@@ -714,7 +714,7 @@ final class TunnelPortalSolveTest {
   @Test
   void aBoredTunnelThatEndsEarlierSaysSoBesideAnother() {
     BridgeSite site = runningOn("std_bored");
-    site.peers.put("next", next(false));
+    site.tunnelPeers.put("next", next(false));
     for (long x = 25; x <= 28; x++) {
       for (long y = 65; y <= site.bounds.max().y(); y++) {
         for (long z = site.bounds.min().z(); z <= site.bounds.max().z(); z++) {
@@ -746,7 +746,7 @@ final class TunnelPortalSolveTest {
       before.remove("from");
       before.remove("to");
       before.putAll(ends.getKey());
-      site.peers.put("before", before);
+      site.tunnelPeers.put("before", before);
 
       String summary = solved(site).summary();
 

@@ -50,7 +50,7 @@ final class TunnelStructure extends StructureDesign {
   private static final long COURSES = 3;
 
   /// The place of `bore` among the choices of `guard`.
-  private static final int BORE = 0;
+  static final int BORE = 0;
 
   private static final Comparator<Position> COLUMNS =
       Comparator.comparingLong(Position::x).thenComparingLong(Position::z);
@@ -140,6 +140,9 @@ final class TunnelStructure extends StructureDesign {
   /// The bore, and once the site is known what [TunnelWayIn] finds of the way in at each mouth.
   private List<Position> emptied = List.of();
 
+  /// The raised cells recognized inside this opening, including the ways in.
+  private Set<Position> raised = Set.of();
+
   /// What the last solve asked of an earthwork.
   private final TunnelCover.Asked asked;
 
@@ -218,34 +221,13 @@ final class TunnelStructure extends StructureDesign {
             section);
     KeepOut keepOut = KeepOut.read(problem);
     SnapshotWorld world = StructureCrossings.standing(problem, Tunnel.CROSSES, before);
-    var request =
-        new TypeRequest(
-                line,
-                problem::lower,
-                kit,
-                // A tunnel has no supports, and a headwall is founded as a wall is.
-                new WallTerrain(
-                    SupportWorld.of(
-                        world,
-                        NaturalGround.read(problem),
-                        _ -> false,
-                        StructureBlocks.WORLD_BOTTOM),
-                    NaturalGround.read(problem),
-                    problem.bounds(),
-                    0,
-                    false,
-                    false,
-                    Map.of()),
-                new TypeRoles(
-                    StructureRoles.BODY,
-                    StructureRoles.SURFACE,
-                    StructureRoles.EDGE,
-                    StructureRoles.FIXTURE),
-                deck,
-                choices,
-                kitPath)
-            .keeping(keepOut)
-            .beside(JoinedEnds.of(problem, line, true));
+    var roles =
+        new TypeRoles(
+            StructureRoles.BODY,
+            StructureRoles.SURFACE,
+            StructureRoles.EDGE,
+            StructureRoles.FIXTURE);
+    var request = request(problem, world, line, kit, deck, choices, kitPath, keepOut, roles);
     return new TunnelStructure(
         problem,
         world,
@@ -256,6 +238,91 @@ final class TunnelStructure extends StructureDesign {
         carried,
         StructureCrossings.read(problem, Tunnel.CROSSES, line, ""),
         minCover.orElse(type.minCover()));
+  }
+
+  /// Lays the new tunnel over the same ground, with the caller's roles for lowering.
+  static TunnelStructure trial(
+      TunnelProblem problem, TypeTunnel.Question question, SnapshotWorld before) {
+    var stretch = question.stretch();
+    var line =
+        new StructureLine(
+            stretch.corners(),
+            stretch.radii(),
+            stretch.line(),
+            stretch.stations(),
+            stretch.first(),
+            stretch.last(),
+            new StopSubject(problem.element().name(), StructureMembers.CARRIES.name()));
+    StructureLine.requireCarried(problem, line, question.maxGrade());
+    var deck = hostDeck(problem.element(), line, question.width());
+    var keepOut = KeepOut.read(problem);
+    var request =
+        request(
+            problem,
+            before,
+            line,
+            question.kit(),
+            deck,
+            TypeRequest.Choices.none(),
+            Optional.empty(),
+            keepOut,
+            question.roles());
+    var type = question.type();
+    return new TunnelStructure(
+        problem,
+        before,
+        line,
+        type,
+        request,
+        keepOut,
+        CarriedDeck.cells(line, question.width()),
+        question.crossings().stream().map(TypeTunnel.Crossing::below).toList(),
+        type.minCover());
+  }
+
+  /// A trial checks the whole opening, including the cells cleared on the way in.
+  TypeTunnel.Fits fits() {
+    var clear = new LinkedHashSet<>(emptied);
+    layout.mouths().forEach(mouth -> clear.addAll(mouth.way()));
+    clear.removeAll(carried.whole());
+    clear.removeAll(raised);
+    return new TypeTunnel.Fits(
+        line.first(),
+        line.last(),
+        clear,
+        guard.map(box -> TunnelGuard.allowedForNew(problem, box, crossed)).orElse(Set.of()));
+  }
+
+  private static TypeRequest request(
+      Problem problem,
+      SnapshotWorld before,
+      StructureLine line,
+      Kit kit,
+      TypeDeck deck,
+      TypeRequest.Choices choices,
+      Optional<String> kitPath,
+      KeepOut keepOut,
+      TypeRoles roles) {
+    return new TypeRequest(
+            line,
+            problem::lower,
+            kit,
+            // A tunnel has no supports, and a headwall is founded as a wall is.
+            new WallTerrain(
+                SupportWorld.of(
+                    before, NaturalGround.read(problem), _ -> false, StructureBlocks.WORLD_BOTTOM),
+                NaturalGround.read(problem),
+                problem.bounds(),
+                0,
+                false,
+                false,
+                Map.of()),
+            roles,
+            deck,
+            choices,
+            kitPath)
+        .keeping(keepOut)
+        .beside(JoinedEnds.of(problem, line, true));
   }
 
   private static OptionalLong member(
@@ -285,7 +352,11 @@ final class TunnelStructure extends StructureDesign {
 
   private static TypeDeck hostDeck(Problem problem, Element structure, StructureLine line) {
     Name host = structure.element(StructureMembers.CARRIES.name());
-    long width = CarriedDeck.width(problem, host);
+    return hostDeck(structure, line, CarriedDeck.width(problem, host));
+  }
+
+  private static TypeDeck hostDeck(Element structure, StructureLine line, long width) {
+    Name host = structure.element(StructureMembers.CARRIES.name());
     if (width > WIDEST) {
       throw refuse(
           structure,
@@ -348,7 +419,10 @@ final class TunnelStructure extends StructureDesign {
     line = TunnelPortals.along(written, stretch.first(), stretch.last());
     request = request.along(line);
     if (problem.element().has(StructureMembers.CARRIES.name())) {
-      carried = CarriedDeck.cells(problem, line);
+      carried =
+          problem instanceof TunnelProblem trial
+              ? CarriedDeck.cells(line, trial.width())
+              : CarriedDeck.cells(problem, line);
     }
     return true;
   }
@@ -629,9 +703,18 @@ final class TunnelStructure extends StructureDesign {
   @Override
   void requireSite(
       StructureContext context, StructureRecord record, TypeLayout layout, Lowered lowered) {
+    if (problem instanceof TunnelProblem) {
+      var above = new LinkedHashSet<>(context.carried());
+      above.removeAll(carried.whole());
+      raised = above;
+    }
     bore = bore.stream().filter(at -> !context.carried().contains(at)).toList();
     var survey = new TunnelSurvey(context, record, crossed, JoinedEnds.own(request, bore), lowered);
-    survey.onGround(StructureCrossings.onGround(problem, crossed));
+    if (problem instanceof TunnelProblem trial) {
+      survey.onGround(trial, layout.mouths());
+    } else {
+      survey.onGround(StructureCrossings.onGround(problem, crossed));
+    }
     survey.requireClear(context.subject());
     TunnelProfile natural = survey.profile(minCover);
     for (int station = 0; station < natural.cover().length; station++) {
@@ -782,7 +865,8 @@ final class TunnelStructure extends StructureDesign {
             + minCover
             + (under == null ? "" : ". Above that is " + under)
             + (deeper ? ". Move the line deeper." : ". Move the line.");
-    throw new Refusal(reason, new Box(above, above)).at(line.source());
+    var refusal = new Refusal(reason, new Box(above, above)).at(line.source());
+    throw TunnelProblem.atStation(problem, line.first() + station, refusal);
   }
 
   /// The length, the least cover and where it is, and the cover along the line. Of a tunnel with a

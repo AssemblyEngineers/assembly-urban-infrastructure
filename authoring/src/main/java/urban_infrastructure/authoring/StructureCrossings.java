@@ -755,11 +755,22 @@ final class StructureCrossings {
     var cells = new LinkedHashSet<Position>();
     for (Supports.Below road : roads) {
       Set<Position> columns = columnsAsked(problem.named(road.name()));
-      road.cells().stream()
-          .filter(cell -> columns.contains(new Position(cell.x(), 0, cell.z())))
-          .forEach(cells::add);
+      addStanding(cells, road, columns);
     }
     return cells;
+  }
+
+  /// A column counts for each height of the element there, even where it crosses itself.
+  static void addStanding(Set<Position> cells, Supports.Below road, Set<Position> columns) {
+    for (Position cell : road.cells()) {
+      if (columns.contains(column(cell))) {
+        cells.add(cell);
+      }
+    }
+  }
+
+  static Position column(Position at) {
+    return new Position(at.x(), 0, at.z());
   }
 
   /// The columns that an element's saved formation has a row in, each at height 0, none where it

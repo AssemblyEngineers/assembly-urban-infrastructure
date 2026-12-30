@@ -253,17 +253,48 @@ public final class StructureSolver implements Solver {
     }
   }
 
-  /// Lays the design out and holds what the Engine lowers it to, then finishes it.
+  /// The checks can stop at any stage. Only the full solve writes a checked layout.
+  private sealed interface CheckResult permits Failed, Checked {}
+
+  private record Failed(Stopped stop) implements CheckResult {}
+
+  private record Checked(
+      StructureContext context,
+      StructureRecord record,
+      TypeLayout layout,
+      Lowered lowered,
+      StructureChanges changes,
+      List<SolvedCell> laid,
+      CheckReport report)
+      implements CheckResult {}
+
+  /// A tunnel trial ends at the same check as a solve, before any files or edits are made.
+  static Optional<Stopped> trial(StructureContext context) {
+    var record = record(context.problem(), context.design());
+    var result = check(context, record, new Followers.Met());
+    return result instanceof Failed failed ? Optional.of(failed.stop()) : Optional.empty();
+  }
+
   private static Outcome solve(
       StructureContext initial,
       StructureRecord record,
       Followers followers,
       Followers.Met reached) {
+    return switch (check(initial, record, reached)) {
+      case Failed failed -> failed.stop();
+      case Checked checked -> finish(checked, followers);
+    };
+  }
+
+  /// Lays and checks the structure over the world before it, including the changes to water and the
+  /// blocks the opening would leave on nothing.
+  private static CheckResult check(
+      StructureContext initial, StructureRecord record, Followers.Met reached) {
     Problem problem = initial.problem();
     StructureDesign design = initial.design();
     Optional<Stopped> unlaid = design.stopped();
     if (unlaid.isPresent()) {
-      return unlaid.get();
+      return new Failed(unlaid.get());
     }
     TypeLayout layout = given(design.lay(), "StructureDesign.lay()");
     StructureContext context = initial.withHostBlocks(layout);
@@ -274,7 +305,7 @@ public final class StructureSolver implements Solver {
       String reason =
           context.subject() + " cannot be planned: " + String.join(", ", refused.causes()) + ".";
       var stop = new Stop(reason, problem.bounds(), design.line().source());
-      return new Stopped(reason, List.of(stop));
+      return new Failed(new Stopped(reason, List.of(stop)));
     }
     var lowered = (Lowered) lowering;
     reached.used.addAll(lowered.cells().keySet());
@@ -294,25 +325,21 @@ public final class StructureSolver implements Solver {
     }
     Optional<Stopped> met = design.stoppedAsLaid(lowered);
     if (met.isPresent()) {
-      return met.get();
+      return new Failed(met.get());
     }
     KeepOut keepOut = given(design.keepOut(), "StructureDesign.keepOut()");
     Optional<Refusal> kept = keepOut.met(lowered.cells().keySet());
     if (kept.isPresent()) {
-      return kept.get().stopped();
+      return new Failed(kept.get().stopped());
     }
     design.require(layout, lowered);
     design.requireSite(context, record, layout, lowered);
-    return finish(context, record, followers, layout, lowered);
+    return settle(context, record, layout, lowered);
   }
 
-  /// Settles the water and what else changes, checks the finished cells and writes the answer.
-  private static Outcome finish(
-      StructureContext context,
-      StructureRecord record,
-      Followers followers,
-      TypeLayout layout,
-      Lowered lowered) {
+  /// Settles water and clearing before the independent check runs.
+  private static CheckResult settle(
+      StructureContext context, StructureRecord record, TypeLayout layout, Lowered lowered) {
     Problem problem = context.problem();
     StructureDesign design = context.design();
 
@@ -352,9 +379,23 @@ public final class StructureSolver implements Solver {
             request(context, record, layout, lowered, changes), design.members(layout));
     Optional<Stopped> failed = report.stopped();
     if (failed.isPresent()) {
-      return failed.get();
+      return new Failed(failed.get());
     }
 
+    return new Checked(context, record, layout, lowered, changes, laid, report);
+  }
+
+  /// Writes a checked layout and the structure's proposal.
+  private static Outcome finish(Checked checked, Followers followers) {
+    var context = checked.context();
+    var record = checked.record();
+    var layout = checked.layout();
+    var lowered = checked.lowered();
+    var changes = checked.changes();
+    var laid = checked.laid();
+    var report = checked.report();
+    Problem problem = context.problem();
+    StructureDesign design = context.design();
     ByteBuffer formation = formation(design, record, layout, lowered);
     var cells = new ArrayList<SolvedCell>(laid);
     changes.cells().forEach(cell -> cells.add(followers.guarded(cell)));

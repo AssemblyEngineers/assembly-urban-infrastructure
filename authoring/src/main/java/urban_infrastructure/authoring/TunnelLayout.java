@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.SortedMap;
@@ -61,9 +62,9 @@ final class TunnelLayout {
   private final List<Built> built = new ArrayList<>();
 
   /// The blocks of the way in at the near end and at the far one.
-  private List<Position> nearWay = List.of();
+  private Optional<TunnelMouth.Way> nearWay = Optional.empty();
 
-  private List<Position> farWay = List.of();
+  private Optional<TunnelMouth.Way> farWay = Optional.empty();
 
   /// A portal as it was built at one end, with offsets from the line and heights from the line's.
   ///
@@ -181,24 +182,28 @@ final class TunnelLayout {
   ///
   /// @param clear the blocks of the clear space
   void leaveTheWayIn(List<Position> clear) {
-    int reach = Closing.reach(frame.right - frame.left + 1);
-    int stations = frame.request.line().stations().size();
     var taken = new HashSet<Position>(clear);
     if (ends.near() && frame.first > 0) {
-      nearWay =
-          space(Math.max(0, frame.first - reach), frame.first - 1).stream()
-              .filter(at -> !taken.contains(at))
-              .toList();
+      nearWay = Optional.of(way(-1, taken));
     }
-    if (ends.far() && frame.last() < stations - 1) {
-      farWay =
-          space(frame.last() + 1, Math.min(stations - 1, frame.last() + reach)).stream()
-              .filter(at -> !taken.contains(at))
-              .toList();
+    if (ends.far() && frame.last() < frame.request.line().stations().size() - 1) {
+      farWay = Optional.of(way(1, taken));
     }
-    frame.reserved.addAll(nearWay);
-    frame.reserved.addAll(farWay);
     finishSills(taken);
+  }
+
+  /// Lay the way from the station just outside an open end to the limit of the clear width, clipped
+  /// to the line. Keep those exact stations for a survey of a returning line.
+  TunnelMouth.Way way(int sign, Set<Position> taken) {
+    int reach = Closing.reach(frame.right - frame.left + 1);
+    int station = sign < 0 ? frame.first : frame.last();
+    int end = Math.clamp(station + sign * reach, 0, frame.request.line().stations().size() - 1);
+    int first = Math.min(station + sign, end);
+    int last = Math.max(station + sign, end);
+    var cells = new LinkedHashSet<>(space(first, last));
+    cells.removeAll(taken);
+    frame.reserved.addAll(cells);
+    return new TunnelMouth.Way(new StretchEnds.Stations(first, last), cells);
   }
 
   /// The box that the clear space and the rows of a carried deck make, which the first layer goes
@@ -314,7 +319,7 @@ final class TunnelLayout {
               portal.across().right(),
               portal.inside().top(),
               mouth,
-              new LinkedHashSet<>(portal.sign() < 0 ? nearWay : farWay)));
+              portal.sign() < 0 ? nearWay : farWay));
     }
     return mouths;
   }

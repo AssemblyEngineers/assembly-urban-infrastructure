@@ -199,6 +199,74 @@ final class TunnelSurvey {
     onGround = decks;
   }
 
+  /// The trial uses only the caller's information. A missing answer matters over the laid columns,
+  /// including the portals and the cells kept open outside each mouth.
+  void onGround(TunnelProblem trial, List<TunnelMouth> mouths) {
+    var standing = new HashSet<Position>();
+    var unknown = new ArrayList<Supports.Below>();
+    for (var crossing : trial.crossings()) {
+      if (crossing.onGround().isPresent()) {
+        StructureCrossings.addStanding(standing, crossing.below(), crossing.onGround().get());
+      } else {
+        unknown.add(crossing.below());
+      }
+    }
+    if (!unknown.isEmpty()) {
+      requireKnown(trial, mouths, unknown);
+    }
+    onGround(standing);
+  }
+
+  /// Use the survey's own station map for the tunnel. The way in belongs to the stations just
+  /// outside its mouth, not to an earlier leg that happens to run near them.
+  private void requireKnown(
+      TunnelProblem trial, List<TunnelMouth> mouths, List<Supports.Below> unknown) {
+    var overhead = new TreeMap<Position, Long>(ORDER);
+    overhead.putAll(highest);
+    var byColumn = new TreeMap<Position, Integer>(ORDER);
+    for (TunnelMouth mouth : mouths) {
+      if (mouth.entrance().isEmpty()) {
+        continue;
+      }
+      var entrance = mouth.entrance().get();
+      var range = entrance.stations();
+      var nearby = HostLine.firstStations(line.stations(), range.first(), range.last());
+      for (Position at : entrance.cells()) {
+        var column = column(at);
+        overhead.merge(column, at.y(), Math::max);
+        if (!highest.containsKey(column)) {
+          byColumn.computeIfAbsent(column, key -> HostLine.nearest(key, nearby));
+        }
+      }
+    }
+    int first = Integer.MAX_VALUE;
+    Optional<Supports.Below> affected = Optional.empty();
+    for (var crossing : unknown) {
+      for (Position at : crossing.cells()) {
+        var column = column(at);
+        Long top = overhead.get(column);
+        if (top != null && at.y() > top) {
+          int station = byColumn.computeIfAbsent(column, this::station);
+          if (station < first) {
+            first = station;
+            affected = Optional.of(crossing);
+          }
+        }
+      }
+    }
+    if (affected.isPresent()) {
+      var at = line.stations().get(first);
+      String reason =
+          "It is not known where "
+              + affected.get().name().text()
+              + " stands on its own ground over the tunnel, first at station "
+              + first
+              + ".";
+      var refusal = new Refusal(reason, new Box(at, at)).at(line.source());
+      throw TunnelProblem.atStation(trial, first, refusal);
+    }
+  }
+
   /// Whether the roadway whose surface is at a height in a column asks for the ground under it.
   boolean onGround(Position column, long deck) {
     return onGround.contains(new Position(column.x(), deck, column.z()));
@@ -378,7 +446,8 @@ final class TunnelSurvey {
             + " is "
             + most
             + ". Move the line or raise max_void.";
-    return new Refusal(reason, StructureBlocks.around(stretch)).at(line.source());
+    var refusal = new Refusal(reason, StructureBlocks.around(stretch)).at(line.source());
+    return TunnelProblem.atStation(context.problem(), from, refusal);
   }
 
   /// The cover over the lining at each station of the stretch: the least, over the columns of that

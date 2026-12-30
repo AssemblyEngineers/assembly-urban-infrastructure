@@ -86,7 +86,8 @@ final class SharedSolveTest {
           "JoinedEnds",
           "Library",
           "StructureEdit",
-          "StructureMembers");
+          "StructureMembers",
+          "TypeTunnel");
 
   /// The steps of a carried road that a bridge closes.
   private static final Set<String> CARRIED = Set.of("CarriedSteps");

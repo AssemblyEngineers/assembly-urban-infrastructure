@@ -717,7 +717,7 @@ The [test structure](#the-test-structure) has a solver of its own that calls the
 | Package | What to call |
 | --- | --- |
 | `urban_infrastructure` | `StructureMembers` for the members, their reads and the solved file's inputs, `Solved` for what the solver saved, `StructureForms` for the forms of a type's layout and `SteppedHeights` for the [steps of a climbing line](#steps-of-a-climbing-line) |
-| `urban_infrastructure.authoring` | `StructureSolver`, `StructureDesign` and `StructureFormation` to [solve a kind](#solving-a-kind-of-structure), `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type), `Supports` for [where a support can stand](#where-a-support-can-stand), with `TypeSupports` for the rows of a type, `Host` to [read a host](#members-of-a-host) and `StructureEdit` to [propose a structure](#proposing-a-structure) |
+| `urban_infrastructure.authoring` | `StructureSolver`, `StructureDesign` and `StructureFormation` to [solve a kind](#solving-a-kind-of-structure), `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type), `Supports` for [where a support can stand](#where-a-support-can-stand), with `TypeSupports` for the rows of a type, `TypeTunnel` to [check a proposed tunnel](#checking-a-proposed-tunnel), `Host` to [read a host](#members-of-a-host) and `StructureEdit` to [propose a structure](#proposing-a-structure) |
 | `urban_infrastructure.authoring.check` | `StructureCheck`, the [check](#check) of a solved structure's finished cells |
 
 `StructureLine.read`, `requireSteps` and `requireDeckSteps` throw Earthworks' `Refusal`,
@@ -782,6 +782,7 @@ A solver of any kind can call these libraries, so a road solver can use them on 
 | [`TypeLayout`](#laying-out-a-structure-type) | Lays a structure type out along a line |
 | [`Supports`](#where-a-support-can-stand) | Says where the supports can stand, or why none fit |
 | [`TypeSupports`](#where-a-support-can-stand) | Asks `Supports` about any bridge type |
+| [`TypeTunnel`](#checking-a-proposed-tunnel) | Checks a proposed tunnel before the caller writes it |
 | [`Host`](#members-of-a-host) | Reads a road or another host: its line at its heights, its deck, its roadway and the cells it claims |
 | [`StructureEdit`](#proposing-a-structure) | Writes a `bridge`, `wall`, `tunnel`, `conduit` or `fixtures` element as an edit for the caller's own review |
 
@@ -1157,6 +1158,31 @@ does anything built. A row with `Bearing.GROUND` stands on one block of rock or 
 fall, and one with `Bearing.NONE` ends `down` blocks under its top. Earthworks takes a block that a site lists only in `extra_natural` as rock, so a site that
 lists a paving block there makes its paving bear. A solver gives the same method to the
 [check](#check), with `SupportWorld.naturalBlocks`, so that the two agree.
+
+### Checking a proposed tunnel
+
+Call `TypeTunnel.check(problem, question)` before proposing a tunnel for a host. Give
+`TypeTunnel.Question` the tunnel type and kit, the whole host line with the requested first
+and last stations, the world before the tunnel, all the host's held cells, its crossings and
+actual odd width, and the caller's `TypeRoles`. The roles label cells for lowering only.
+Use `guardingBore()` for `guard = bore` and `withMaxGrade(limit)` for a written grade limit.
+The trial assumes no keep boxes, clear width or cover overrides.
+
+Only elements with a line can cross a tunnel. For each element in `crosses`, give a
+`TypeTunnel.Crossing` with a `Supports.Below` of kind
+`ROADWAY` and its surface cells at their actual heights. List the columns where it stands on
+its own ground, at Y0. A column counts at every height of a self-crossing. An empty set means
+it stands on its own ground nowhere, as for a fully carried deck or an element known to have
+no readable formation. Use `Optional.empty()` when the ground is unknown. The trial then refuses
+only if that element lies over the tunnel or a way in. Record the type, kit, host and crossing
+inputs, including the evidence for those columns, even for a refusal.
+
+The trial asks `TypeTunnel.neighbors(host)` about existing structures. When proposing new ones,
+predict once for each question with new matches, including all those matches in one prediction.
+The trial makes no edits or predictions. `Refused` gives the first reason and station. `Fits`
+gives the effective ends, the cells kept clear and the elements a bore guard must allow.
+Keep the requested ends for the approaches. The full solve checks the cover again, and the
+plan checks the fitted ground and other elements.
 
 ### Laying out a structure type
 
