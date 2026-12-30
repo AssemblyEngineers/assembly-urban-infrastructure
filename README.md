@@ -4752,10 +4752,10 @@ and after the rollback it is as at the start. As in the cases, a block beside a 
 only changed how it connects isn't counted, and the result lists it as `connection_updates`.
 
 The site has a weir with its upper and lower channel, so water runs on after the apply. Over the
-weir's crest and along the lower channel a cell may differ from the plan by the level of its water,
-from none to full. The result lists those cells as `running_water`, and the run fails if there are
-none. Studio's log is `studio.log` in the run's directory. `studioHostTest` skips the test, since it
-has no sandbox.
+weir's crest and along the lower channel a cell that is to be air may hold running water. Planned
+water has to stand as planned. The result lists the cells with running water as `running_water`, and
+the run fails if there are none. Studio's log is `studio.log` in the run's directory.
+`studioHostTest` skips the test, since it has no sandbox.
 
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
 ticks run with no player online, so run it after changing the harness. Its rollback is refused

@@ -132,14 +132,14 @@ class WholeSiteByMouseTest {
     mouse.layer(0);
     gradeArea(window, mouse, "earthwork_2", new long[][] {{44, 44}, {68, 52}});
     mouse.layer(1);
-    channel(window, mouse, "water_2", 48, 55);
+    channel(window, mouse, "water_2", 48, 55, "fits = [water_2]");
     // The first channel is selected now, and the tool would redraw it.
     mouse.select(DESIGN, "earthwork_2");
     awaitEarthwork(window);
     mouse.layer(-2);
     // Two blocks short of the first, so the channels share no bank and the earthwork solves
     // without fitting the weir.
-    channel(window, mouse, "water_3", 66, 58);
+    channel(window, mouse, "water_3", 66, 58, "fits = [water_2, water_3]");
     mouse.tool("weir");
     mouse.layer(1);
     mouse.block(56, 1, 48);
@@ -181,14 +181,15 @@ class WholeSiteByMouseTest {
   }
 
   /// A channel along the basin, which joins the fits of the selected earthwork.
-  private static void channel(HostWindow window, MouseSite mouse, String name, long from, long to)
+  private static void channel(
+      HostWindow window, MouseSite mouse, String name, long from, long to, String fits)
       throws Exception {
     // The channel tool has no toolbar button.
     mouse.paletteTool("extension.earthworks.action.water-channel");
     mouse.block(from, 4, 48);
     mouse.block(to, 4, 48);
     mouse.press("tools.commit");
-    window.awaitDesign(DESIGN, "water_body " + name);
+    window.awaitDesign(DESIGN, "water_body " + name, fits);
   }
 
   private static void refer(HostWindow window, MouseSite mouse, String member, String element)

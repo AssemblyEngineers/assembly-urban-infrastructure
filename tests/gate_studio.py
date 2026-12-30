@@ -46,10 +46,8 @@ CASE = SimpleNamespace(name="studio", expect=PASS, cameras=())
 # What the test leaves when the apply is done and when the rollback is, and what it waits for.
 APPLIED, CAPTURED, ROLLED_BACK = "applied", "captured", "rolled-back"
 # The box over the crest of the site's weir and along its lower channel. The upper water runs over
-# the crest once the blocks stand, so these cells can hold another level of water than the plan says.
+# the crest once the blocks stand, so cells in it that are to be air can hold running water.
 WATER_WITHIN = ((56, -2, 47), (66, 1, 49))
-# A cell differs by level only if it is to hold, and does hold, nothing but water or air.
-LEVELS = {"minecraft:air", "minecraft:water"}
 
 
 def city_site(site):
@@ -126,17 +124,19 @@ def require_done(folder, status, log):
 
 
 def ran_water(change):
-    """Whether water running on from the weir accounts for a cell that isn't as it should be."""
+    """Whether water running on from the weir accounts for a cell that isn't as it should be. Water
+    that is planned and missing isn't accounted for, nor is a source that isn't planned."""
     position, wanted, held = change
     low, high = WATER_WITHIN
     inside = all(low[axis] <= position[axis] <= high[axis] for axis in range(3))
-    return inside and {wanted["block"], held["block"]} <= LEVELS
+    runs = held["block"] == "minecraft:water" and held["properties"].get("level", "0") != "0"
+    return inside and wanted["block"] == "minecraft:air" and runs
 
 
 def judge_applied(site, before, applied, result):
-    """The world has to hold each cell the saved plan writes, and no other change but the level of
-    the water that runs on from the weir. A block beside the plan that only changed how it connects
-    is listed and isn't counted."""
+    """The world has to hold each cell the saved plan writes, and no other change but the water
+    that runs on from the weir. A block beside the plan that only changed how it connects is listed
+    and isn't counted."""
     (plan,) = (site / ".ae/plans").iterdir()
     planned = planned_contents(planned_cells(plan))
     if not planned:

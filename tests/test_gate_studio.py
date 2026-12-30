@@ -61,21 +61,28 @@ class GateStudio(unittest.TestCase):
         self.assertEqual([], result["findings"])
         self.assertEqual([[1, 100, 1]], [one["at"] for one in result["connection_updates"]])
 
-    def test_only_the_level_of_the_water_below_the_weir_may_differ(self):
+    def test_only_water_that_runs_into_the_air_below_the_weir_is_accounted_for(self):
         def block(name, **properties):
             return {"block": f"minecraft:{name}", "properties": properties}
 
         air, stone, flowing = block("air"), block("stone"), block("water", level="3")
-        # Two cells the plan clears and two it doesn't name, in the box, and one beyond it.
+        source = block("water", level="0")
+        # In the box are two cells the plan clears, two it doesn't name, a block it writes and a
+        # source it writes. The others lie just beyond it, one on each side.
         cleared, fallen = (57, 0, 48), (60, -1, 48)
-        lost, built, beyond = (57, 1, 48), (58, 0, 48), (55, 0, 48)
-        ground = flat_capture(3, 2, 2, 2)
+        lost, built, crest, channel = (57, 1, 48), (58, 0, 48), (56, 0, 48), (60, -2, 48)
+        outside = ((55, 0, 48), (67, 0, 48), (60, -3, 48), (60, 2, 48), (60, 0, 46), (60, 0, 50))
+        ground = flat_capture(3, 2, 3, 3)
         before = with_blocks(
-            ground, {cleared: stone, lost: stone, fallen: air, built: air, beyond: air}
+            ground,
+            {cleared: stone, lost: stone, crest: stone, channel: stone}
+            | dict.fromkeys((fallen, built, *outside), air),
         )
         written = [
             {"kind": "clear", "at": list(cleared)},
             {"kind": "clear", "at": list(lost)},
+            {"kind": "write", "at": list(crest), "to": stone},
+            {"kind": "write", "at": list(channel), "to": source},
         ]
 
         def judged(placed):
@@ -92,12 +99,23 @@ class GateStudio(unittest.TestCase):
             gate_studio.require_water(result)
             return [one["kind"] for one in result["findings"]]
 
-        ran = {cleared: flowing, lost: air, fallen: flowing}
+        ran = {cleared: flowing, lost: air, fallen: flowing, channel: source}
         self.assertEqual([], judged(ran))
-        self.assertEqual(["other_change"], judged({**ran, beyond: flowing}))
-        self.assertEqual(["other_change"], judged({**ran, built: stone}))
+        for position in outside:
+            with self.subTest(position=position):
+                self.assertEqual(["other_change"], judged({**ran, position: flowing}))
+        for held in (stone, source, block("lava", level="3")):
+            with self.subTest(held=held):
+                self.assertEqual(["other_change"], judged({**ran, built: held}))
         self.assertEqual(["unapplied"], judged({**ran, lost: stone}))
-        self.assertEqual(["dry"], judged({cleared: air, lost: air}))
+        for held in (air, flowing):
+            with self.subTest(held=held):
+                self.assertEqual(["unapplied"], judged({**ran, crest: held}))
+                self.assertEqual(["unapplied"], judged({**ran, channel: held}))
+        dry = {cleared: air, lost: air, channel: source}
+        self.assertEqual(["dry"], judged(dry))
+        # Water that is missing is no sign that water ran.
+        self.assertEqual(["unapplied", "dry"], judged({**dry, channel: air}))
 
 
 if __name__ == "__main__":
