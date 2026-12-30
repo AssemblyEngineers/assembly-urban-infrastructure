@@ -567,7 +567,8 @@ step](docs/types.md#the-edge-of-a-step) says which blocks take it.
 
 Where a support, its cap or an abutment stands directly under a top slab of the bridge's own
 deck, the bridge lays a double slab of the same block. This also holds on a level deck and with a
-kit that gives no step role. A bridge that carries a road leaves its deck to the road.
+kit that gives no step role. A bridge that carries a road leaves its deck to the road, and does this
+only to the slabs of its own [underside](#the-underside-of-a-deck).
 
 To change a kit, copy it into the site and name the copy, with `DIGEST` as
 [above](#copy-a-type).
@@ -2247,6 +2248,40 @@ gives back where the bridge stood before. Besides what the check holds it to, a 
   [pour out](#supports-in-water)
 * a block under water that falls or flows, which would
   [turn it onto dry ground](#supports-in-water)
+
+### The underside of a deck
+
+A deck is often one block thick, so from below it shows its surface, with any markings. A type with
+`underside` covers it from below with a role of the kit, `underside_deep` blocks deep, 1 by default.
+Copy a type into a design file of the site and add the two fields, then name the copy in the bridge:
+
+```text
+bridge_type lined_piers {
+  underside = beam
+  underside_deep = 2
+  guides = [
+    { name = edge side = both }
+  ]
+  supports = [
+    { part = pier every = 8 footing = footing }
+  ]
+  slots = [
+    { name = parapet follows = edge up = 1 }
+  ]
+}
+
+bridge viaduct_bridge {
+  carries = viaduct
+  type = lined_piers
+}
+```
+
+The underside follows the deck under it, also where the deck of one road is wider than that of the
+next. Supports, caps, abutments and what a type hangs from its soffit move down by its depth, and the
+clearance over a road or water counts the added blocks, so a bridge with little room below may need a
+higher line. A built bridge that gets the setting plans the new layer and what moves for it, and
+taking the setting out gives back what stood before. None of the shipped types has an underside.
+[docs/types.md](docs/types.md#undersides) has the rules.
 
 ### Supports in water
 
