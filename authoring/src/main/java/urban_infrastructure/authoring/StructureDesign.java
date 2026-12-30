@@ -120,6 +120,11 @@ public abstract class StructureDesign {
     return before;
   }
 
+  /// The cells that other elements built, which the check takes for no ground.
+  Set<Position> builtByOthers() {
+    return Set.of();
+  }
+
   /// What the kind finds out about the ground before anything is laid, where that changes what it
   /// covers. The solve asks once, and a kind that answers true has its deck worked out again.
   ///

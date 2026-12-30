@@ -56,6 +56,7 @@ final class HandBuilt {
   private final Map<Position, BlockState> removals = new LinkedHashMap<>();
   private final Map<Position, BlockState> blocks = new HashMap<>();
   private final Set<Position> own = new HashSet<>();
+  private final Set<Position> builtByOthers = new HashSet<>();
   private final Set<Position> carried = new HashSet<>();
   private final Set<Position> stretch = new HashSet<>();
   private final Set<Position> grounded = new HashSet<>();
@@ -153,6 +154,12 @@ final class HandBuilt {
   HandBuilt world(long x, long y, long z, BlockState block) {
     blocks.put(new Position(x, y, z), block);
     return this;
+  }
+
+  /// Puts a block in the world that another element built.
+  HandBuilt builtByAnother(long x, long y, long z, String block) {
+    builtByOthers.add(new Position(x, y, z));
+    return world(x, y, z, block);
   }
 
   HandBuilt owns(long x, long y, long z) {
@@ -426,7 +433,8 @@ final class HandBuilt {
     }
 
     var world =
-        new CheckWorld(snapshot(), NATURAL::contains, ROCK::contains, bottom, FIRM::contains);
+        new CheckWorld(
+            snapshot(), NATURAL::contains, ROCK::contains, bottom, FIRM::contains, builtByOthers);
     return StructureCheck.run(
         new CheckRequest(
             kind,

@@ -15,11 +15,29 @@ import java.util.Map;
 import java.util.Set;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /// What holds a structure up: the columns of its supports and abutments, its caps, and what joins
 /// the rest to them.
 final class CheckHoldTest {
   private static final String SUPPORTS = "supports_reach_bearing";
+
+  @Test
+  void aPierDoesNotStandOnWhatAnotherElementBuilt() {
+    HandBuilt bridge = HandBuilt.bridge().builtByAnother(5, 0, 0, "minecraft:stone");
+
+    assertOnly(bridge.check(), SUPPORTS, at(5, 1, 0));
+  }
+
+  /// A column of an abutment may end on natural ground of any kind beside one that reaches rock.
+  @ParameterizedTest
+  @ValueSource(strings = {"minecraft:stone", "minecraft:dirt"})
+  void anAbutmentDoesNotLeanOnWhatAnotherElementBuilt(String block) {
+    HandBuilt bridge = HandBuilt.bridge().builtByAnother(0, 0, 0, block);
+
+    assertOnly(bridge.check(), SUPPORTS, at(0, 1, 0));
+  }
 
   @Test
   void rockThatIsExactlyThreeBlocksBears() {

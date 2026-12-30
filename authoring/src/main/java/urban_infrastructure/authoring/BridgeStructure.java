@@ -73,6 +73,11 @@ final class BridgeStructure extends StructureDesign {
   }
 
   @Override
+  Set<Position> builtByOthers() {
+    return StructureCrossings.built(design.crossed());
+  }
+
+  @Override
   protected String word() {
     return "bridge";
   }

@@ -487,7 +487,8 @@ public final class StructureSolver implements Solver {
             context.natural(),
             SupportWorld.bearingBlocks(context.ground()),
             StructureBlocks.WORLD_BOTTOM,
-            SupportWorld.firmBlocks(context.ground()));
+            SupportWorld.firmBlocks(context.ground()),
+            design.builtByOthers());
     var own = new HashSet<Position>();
     Stream.concat(lowered.cells().keySet().stream(), removed.stream())
         .filter(at -> context.block(at).isPresent() && record.owns(at))

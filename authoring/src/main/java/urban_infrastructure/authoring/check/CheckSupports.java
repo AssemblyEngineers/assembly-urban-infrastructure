@@ -237,6 +237,7 @@ final class CheckSupports {
   /// Whether a block is natural ground that the plan leaves where it is.
   static boolean onGround(CheckCells cells, Position at) {
     return !cells.removed().contains(at)
+        && !cells.request().world().built().contains(at)
         && cells.block(at).filter(state -> solid(cells, state)).isPresent();
   }
 
@@ -372,6 +373,7 @@ final class CheckSupports {
     }
     var table = bearing == Bearing.ROCK ? world.bears() : world.firm();
     return !cells.removed().contains(at)
+        && !world.built().contains(at)
         && cells.block(at).filter(state -> table.test(state.block())).isPresent();
   }
 
