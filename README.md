@@ -2721,6 +2721,7 @@ beside its top too, so water reaches its face only where it stands higher than t
 behind a dam. A dam has a solid crest.
 
 A [weir](#a-dams-spillway) that names the wall in `dam` takes an opening out of it for a spillway.
+The wall then keeps its footing below the pool that the spillway falls into.
 
 The review gives the level the wall holds, and how many cells held flowing water where it stands.
 Deleting a wall that holds water from the design leaves its blocks standing, so they go on holding
@@ -3487,6 +3488,21 @@ one is added, removed or changed, and the weir takes the dam's levels from its d
 either can be solved first. Without the weir, water at the dam's level runs out through the opening.
 A dam whose weir was taken out or deleted closes it again at its next solve. The earthwork can still
 stop the plan, as said [above](#weirs).
+
+The pool can be in the same plan. The dam reads the outline, `level` and `depth` of the water body
+that its weir names in `lower`, as they are written. In those columns its footing, and the ground it
+would hold there, end below `level - depth`, the lowest that the bed can be. Near the shore the bed
+is higher, so the footing there is deeper than it has to be. Deepening or moving the pool, naming
+another one and taking the weir out each make the dam's solve stale. A dam whose weir is taken out no
+longer keeps clear of the pool, and may set its footing into it again. Only the footing is moved: the
+dam's body stands where its batter takes it, as over a pool that is dug.
+
+Where nothing can bear the footing that low, the dam stands as it would without the pool, and the
+spillway stops and says to dig the pool first: solve and apply the water body alone, and then the dam
+and its weir. Where the ground just past the pool bears higher than its bed, a wide footing joins
+back into the pool from there, and digging first does not help: the stop says to draw the water body
+out past the dam's footing. A dam knows only the pool that its weir names, so a weir without `lower`
+stops and asks for a water body, as before.
 
 These hold for a spillway, and a solve that breaks one stops and says so.
 
