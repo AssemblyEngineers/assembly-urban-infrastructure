@@ -219,7 +219,7 @@ public record CheckBore(
     /// Copies the stations and the sides.
     public Road {
       stations = List.copyOf(stations);
-      sides = Set.copyOf(sides);
+      sides = Collections.unmodifiableSet(new LinkedHashSet<>(sides));
     }
 
     /// A road with nothing past its ends but its own deck.

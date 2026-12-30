@@ -121,7 +121,7 @@ public final class TypeLayout {
     this.steps = steps;
     this.unstepped = unstepped;
     this.mouths = List.copyOf(mouths);
-    this.sides = Set.copyOf(sides);
+    this.sides = Collections.unmodifiableSet(new LinkedHashSet<>(sides));
     this.grounded = supports == null ? List.of() : List.copyOf(supports.grounded());
   }
 
@@ -603,7 +603,11 @@ public final class TypeLayout {
         stepPart(frame),
         unstepped,
         tunnel == null ? List.of() : tunnel.mouths(),
-        tunnel == null ? Set.of() : tunnel.sides());
+        sidesOf(tunnel));
+  }
+
+  private static Set<Position> sidesOf(@Nullable TunnelLayout tunnel) {
+    return tunnel == null ? Set.of() : tunnel.sides();
   }
 
   /// Settles the blocks of the deck beside its gaps and at its steps. A deck with gaps takes each
