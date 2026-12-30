@@ -73,6 +73,46 @@ final class TypePictureTest {
     assertEquals(96, picture.width());
   }
 
+  /// The filled blocks of a support with a head of two steps, each as its left, right, bottom and
+  /// top with the deck's surface at the height 0. The deck is left out.
+  private static List<List<Double>> headed(String cap) {
+    Picture picture =
+        picture(
+                "abutments = none supports = [{ name = leg part = pier at = 1/2 long = 2 "
+                    + cap
+                    + " }] heads = [{ support = leg part = flare deep = 2 out = 3 },"
+                    + " { support = leg part = neck along = 1 }]")
+            .orElseThrow();
+    var filled = picture.strokes().stream().filter(Picture.Stroke::filled).toList();
+    // The deck is one block thick and the last of them, so its top is the height of its surface.
+    double surface = filled.getLast().points().stream().mapToDouble(Point::y).max().orElseThrow();
+    return filled.subList(0, filled.size() - 1).stream()
+        .map(stroke -> {
+          var x = stroke.points().stream().mapToDouble(Point::x).summaryStatistics();
+          var y = stroke.points().stream().mapToDouble(Point::y).summaryStatistics();
+          return List.of(x.getMin(), x.getMax(), y.getMin() - surface, y.getMax() - surface);
+        })
+        .toList();
+  }
+
+  @Test
+  void drawsTheStepsOfASupportsHeadFromTheTopDown() {
+    var drawn = headed("");
+
+    assertEquals(3, drawn.size());
+    assertEquals(List.of(47.0, 49.0, -24.0, -1.0), drawn.get(0));
+    assertEquals(List.of(44.0, 52.0, -3.0, -1.0), drawn.get(1));
+    assertEquals(List.of(46.0, 50.0, -4.0, -3.0), drawn.get(2));
+  }
+
+  @Test
+  void drawsTheStepsOfASupportsHeadUnderItsCap() {
+    var drawn = headed("cap = beam cap_deep = 2");
+
+    assertEquals(List.of(44.0, 52.0, -5.0, -3.0), drawn.get(1));
+    assertEquals(List.of(46.0, 50.0, -6.0, -5.0), drawn.get(2));
+  }
+
   /// The left edge of each support of a picture, the abutments and the deck aside.
   private static List<Double> supportEdges(String support) {
     var filled =

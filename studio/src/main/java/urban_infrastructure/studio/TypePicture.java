@@ -36,7 +36,13 @@ final class TypePicture {
   ///
   /// @param at the station of its middle
   /// @param top the height of its highest block over the deck's surface
-  private record Column(double at, double width, double top, double down) {}
+  private record Column(double at, double width, double top, double down, List<Step> steps) {}
+
+  /// One step of a support's head.
+  ///
+  /// @param under how far under the support's top the step starts
+  /// @param along how far it reaches past the leg on each side along the line
+  private record Step(double under, double deep, double along) {}
 
   /// A guide's height at a station, for the stretches where it runs.
   private record Guide(List<Curve> curves) {
@@ -150,13 +156,29 @@ final class TypePicture {
   private void support(DesignText.Fields support) {
     double width = Math.clamp(number(support, "long", 2), 1, LENGTH);
     var placed = new ArrayList<Column>();
+    List<Step> steps = steps(support);
     for (double place : places(support)) {
       // What would reach past either end is moved in until it does not.
       double at = Math.clamp(place, width / 2, LENGTH - width / 2);
-      placed.add(new Column(at, width, top(support, at), number(support, "down", 0)));
+      placed.add(new Column(at, width, top(support, at), number(support, "down", 0), steps));
     }
     support.word("name").ifPresent(name -> supports.put(name, placed));
     columns.addAll(placed);
+  }
+
+  /// The steps of a support's head from the top down. The first starts under the cap, where there
+  /// is one.
+  private List<Step> steps(DesignText.Fields support) {
+    Optional<String> name = support.word("name");
+    var steps = new ArrayList<Step>();
+    double under = support.word("cap").isPresent() ? number(support, "cap_deep", 1) : 0;
+    for (DesignText.Fields head : type.records("heads")) {
+      if (name.isEmpty() || !head.word("support").equals(name)) continue;
+      double deep = number(head, "deep", 1);
+      steps.add(new Step(under, deep, number(head, "along", number(head, "out", 1))));
+      under += deep;
+    }
+    return steps;
   }
 
   /// The top of a support: under the deck or the guide it holds up, or its rise above either.
@@ -389,6 +411,15 @@ final class TypePicture {
       double foot = column.down() > 0 ? Math.max(lowest, column.top() - column.down()) : lowest;
       double half = column.width() / 2;
       strokes.add(box(column.at() - half, column.at() + half, foot, column.top()));
+      for (Step step : column.steps()) {
+        // A step is cut off at the ends of the bridge, and where its leg ends.
+        double top = column.top() - step.under();
+        double bottom = Math.max(foot, top - step.deep());
+        if (bottom >= top) continue;
+        double left = Math.max(0, column.at() - half - step.along());
+        double right = Math.min(LENGTH, column.at() + half + step.along());
+        strokes.add(box(left, right, bottom, top));
+      }
     }
     strokes.add(box(0, LENGTH, soffit, 0));
     strokes.addAll(lines);
