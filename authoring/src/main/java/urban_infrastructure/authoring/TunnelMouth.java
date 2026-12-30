@@ -45,7 +45,8 @@ record TunnelMouth(
   ///
   /// @param front the shape it has, none where it follows the walked stations in steps
   /// @param lack why it has not the shape that its slant asks for, as what that would reach
-  record Slant(Optional<TunnelFront> front, Optional<String> lack) {}
+  /// @param bent whether the line bends at the mouth, which a frame of even width does not follow
+  record Slant(Optional<TunnelFront> front, Optional<String> lack, boolean bent) {}
 
   /// The clear cells on the line just past the portal that nothing of the tunnel takes.
   Set<Position> way() {

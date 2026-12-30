@@ -62,20 +62,21 @@ record TunnelFront(
     return Math.toIntExact(Math.clamp(station - sign * (width + 2), first, last));
   }
 
-  /// The way out of a mouth, where the line leaves it at a slant and is straight as far as `inner`.
-  /// On a bend the front keeps following the walked stations.
-  static Optional<TunnelPortalShape> slant(StructureLine line, int station, int inner, int sign) {
+  /// The way out of a mouth, where the line leaves it at a slant. That is the way the line runs
+  /// right at the mouth, which on an arc is not the way of either of its legs.
+  static Optional<TunnelPortalShape> slant(StructureLine line, int station, int sign) {
     Closing.End end = Closing.end(line, station, sign);
-    var shape = new TunnelPortalShape(end.at(), end.dx(), end.dz(), sign);
-    if (!shape.slanted()) {
-      return Optional.empty();
-    }
-    for (int at = Math.min(station, inner); at <= Math.max(station, inner); at++) {
-      if (!shape.on(line.stations().get(at))) {
-        return Optional.empty();
-      }
-    }
-    return Optional.of(shape);
+    var shape =
+        Headings.alongArc(line.corners(), line.radii(), end.at())
+            .map(way -> new TunnelPortalShape(end.at(), sign * way.x(), sign * way.z(), sign))
+            .orElseGet(() -> new TunnelPortalShape(end.at(), end.dx(), end.dz(), sign));
+    return shape.slanted() ? Optional.of(shape) : Optional.empty();
+  }
+
+  /// Whether every station from the mouth to `inner` passes the test.
+  static boolean stays(StructureLine line, int station, int inner, Predicate<Position> test) {
+    return line.stations().subList(Math.min(station, inner), Math.max(station, inner) + 1).stream()
+        .allMatch(test);
   }
 
   /// The front of one shape.

@@ -665,9 +665,15 @@ final class TunnelLayout {
   private Optional<TunnelMouth.Slant> slant(int station, int sign, Around outer, Around across) {
     int inner =
         TunnelFront.inner(station, sign, frame.right - frame.left + 1, frame.first, frame.last());
-    var shape = TunnelFront.slant(frame.request.line(), station, inner, sign);
+    StructureLine line = frame.request.line();
+    var shape = TunnelFront.slant(line, station, sign);
     if (shape.isEmpty()) {
       return Optional.empty();
+    }
+    boolean bent = !TunnelFront.stays(line, station, inner, shape.get()::on);
+    boolean gentle = TunnelFront.stays(line, station, inner, shape.get()::near);
+    if (bent && !(shape.get().square() && gentle)) {
+      return Optional.of(new TunnelMouth.Slant(Optional.empty(), Optional.empty(), bent));
     }
     var reach =
         new TunnelFront.Reach(
@@ -681,15 +687,18 @@ final class TunnelLayout {
       var square = TunnelFront.of(shape.get(), true, frame.walk, reach, _ -> false);
       lack = joinedAt(sign).or(() -> met(square, station, sign, outer, across));
       if (lack.isEmpty()) {
-        return Optional.of(new TunnelMouth.Slant(Optional.of(square), lack));
+        return Optional.of(new TunnelMouth.Slant(Optional.of(square), lack, bent));
       }
+    }
+    if (bent) {
+      return Optional.of(new TunnelMouth.Slant(Optional.empty(), lack, bent));
     }
     var even = TunnelFront.of(shape.get(), false, frame.walk, reach, frame.joined::theirs);
     var none = met(even, station, sign, outer, across);
     return Optional.of(
         none.isPresent()
-            ? new TunnelMouth.Slant(Optional.empty(), none)
-            : new TunnelMouth.Slant(Optional.of(even), lack));
+            ? new TunnelMouth.Slant(Optional.empty(), none, bent)
+            : new TunnelMouth.Slant(Optional.of(even), lack, bent));
   }
 
   /// Whatever begins or ends at a mouth, which a square face would stand across.

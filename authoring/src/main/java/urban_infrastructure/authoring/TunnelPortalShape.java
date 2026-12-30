@@ -104,6 +104,13 @@ record TunnelPortalShape(Position at, long dx, long dz, int sign) {
     return aside * aside <= 2 * (dx * dx + dz * dz);
   }
 
+  /// Whether a cell is within 3 blocks of the line that leaves the mouth. A line that bends no more
+  /// than that where the mouth is still runs through a square face.
+  boolean near(Position cell) {
+    long aside = dx * (cell.z() - at.z()) - dz * (cell.x() - at.x());
+    return aside * aside <= 9 * (dx * dx + dz * dz);
+  }
+
   private boolean alongX() {
     return Math.abs(dx) >= Math.abs(dz);
   }

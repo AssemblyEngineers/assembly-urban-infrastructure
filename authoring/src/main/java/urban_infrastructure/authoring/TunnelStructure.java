@@ -963,10 +963,12 @@ final class TunnelStructure extends StructureDesign {
     String mouth = " The " + (sign < 0 ? "near" : "far") + " mouth is on a slant and ";
     var front = slant.front();
     if (front.isEmpty()) {
-      return mouth
-          + "keeps the front that follows the stations, since a frame of even width would "
-          + slant.lack().orElseThrow()
-          + ".";
+      String why =
+          slant.bent()
+              ? slant.lack().map(lack -> "a square face would " + lack + " and ").orElse("")
+                  + "the line bends there"
+              : "a frame of even width would " + slant.lack().orElseThrow();
+      return mouth + "keeps the front that follows the stations, since " + why + ".";
     }
     return mouth
         + (front.get().square() ? "gets a square face" : "gets a frame of even width")

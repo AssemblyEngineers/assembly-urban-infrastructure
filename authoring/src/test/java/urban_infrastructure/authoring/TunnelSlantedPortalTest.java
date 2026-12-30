@@ -367,6 +367,72 @@ final class TunnelSlantedPortalTest {
     assertEquals(List.of(), blocking, line.toString());
   }
 
+  /// A line that bends gently at a mouth still gets the square face there, after the way it runs
+  /// right at the mouth, and the road on the arc stays clear.
+  @Test
+  void aMouthWhereTheLineBendsGentlyGetsASquareFace() {
+    BridgeSite site = onAnArc(-2, 24);
+    Solution solution = TunnelPortalSolveTest.solved(site);
+    assertTrue(
+        solution.summary().contains("The far mouth is on a slant and " + SQUARE),
+        solution.summary());
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+
+    List<Position> face =
+        site.changes().entrySet().stream()
+            .filter(cell -> cell.getValue().equals("test:portal") && cell.getKey().x() > -16)
+            .map(Map.Entry::getKey)
+            .toList();
+    assertEquals(1, face.stream().mapToLong(Position::x).distinct().count(), face.toString());
+    var line = StructureLine.read(site.problem());
+    List<Position> stations = line.stations();
+    for (int station = stations.size() / 2; station < stations.size() - 3; station++) {
+      Position at = stations.get(station);
+      double dx = stations.get(station + 3).x() - stations.get(station - 3).x();
+      double dz = stations.get(station + 3).z() - stations.get(station - 3).z();
+      double length = Math.hypot(dx, dz);
+      for (double aside = -2.5; aside <= 2.5; aside += 0.25) {
+        for (long y = 65; y <= 67; y++) {
+          var cell =
+              new Position(
+                  Math.round(at.x() - dz / length * aside),
+                  y,
+                  Math.round(at.z() + dx / length * aside));
+          if (cell.x() < face.getFirst().x()) {
+            assertEquals("minecraft:air", site.now(cell).block(), station + " " + cell);
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  void aMouthWhereTheLineBendsTooSharplyKeepsTheFrontThatFollowsTheStations() {
+    Solution solution = TunnelPortalSolveTest.solved(onAnArc(-24, 14));
+
+    assertTrue(
+        solution
+            .summary()
+            .contains(
+                "The far mouth is on a slant and keeps the front that follows the stations, since"
+                    + " the line bends there."),
+        solution.summary());
+  }
+
+  /// A tunnel through one hill whose line turns towards `z` at (22, 18), with the far mouth on the
+  /// turn.
+  private static BridgeSite onAnArc(long z, long radius) {
+    var site = new BridgeSite();
+    site.bridge.put(
+        "path",
+        List.of(new Position(-60, 64, -10), new Position(22, 64, 18), new Position(64, 64, z)));
+    site.bridge.put("radius", List.of(radius));
+    site.bridge.put("clear_width", 7L);
+    site.bridge.put("type", "std_bored");
+    site.ground = (x, at) -> 64 + Math.clamp(Math.min(x + 52, 38 - x), 0, 24);
+    return site;
+  }
+
   /// One block at the far end takes both mouths across the limit. What was built at either shape
   /// becomes what a new tunnel on the changed line is, and nothing of it stays when it is taken
   /// out.

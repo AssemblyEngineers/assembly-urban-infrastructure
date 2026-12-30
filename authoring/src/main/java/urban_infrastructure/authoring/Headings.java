@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
@@ -92,17 +93,56 @@ final class Headings {
     double dx = to.x() - from.x();
     double dz = to.z() - from.z();
     double length = StrictMath.sqrt(dx * dx + dz * dz);
-    double along = (tangent(line, leg) + length - tangent(line, leg + 1)) / 2;
+    List<Position> corners = line.corners();
+    double along =
+        (tangent(corners, line.radii(), leg) + length - tangent(corners, line.radii(), leg + 1))
+            / 2;
     return new Point(from.x() + along * dx / length, from.z() + along * dz / length);
+  }
+
+  /// The way a line runs at a block of one of its arcs, square to the radius there, in thousandths
+  /// along x and z, or nothing for a block that is on no arc.
+  static Optional<Position> alongArc(List<Position> corners, List<Long> radii, Position at) {
+    for (int i = 1; i + 1 < corners.size(); i++) {
+      double reach = tangent(corners, radii, i);
+      if (reach <= 0) {
+        continue;
+      }
+      Position before = corners.get(i - 1);
+      Position corner = corners.get(i);
+      Position after = corners.get(i + 1);
+      double inX = corner.x() - before.x();
+      double inZ = corner.z() - before.z();
+      double outX = after.x() - corner.x();
+      double outZ = after.z() - corner.z();
+      double in = StrictMath.sqrt(inX * inX + inZ * inZ);
+      double out = StrictMath.sqrt(outX * outX + outZ * outZ);
+      double startX = corner.x() - reach * inX / in;
+      double startZ = corner.z() - reach * inZ / in;
+      boolean begun = (at.x() - startX) * inX + (at.z() - startZ) * inZ > 0;
+      boolean ended =
+          (at.x() - corner.x() - reach * outX / out) * outX
+                  + (at.z() - corner.z() - reach * outZ / out) * outZ
+              >= 0;
+      double side = Math.signum(inX * outZ - inZ * outX);
+      double radius = radii.get(i);
+      double fromX = at.x() - startX + side * radius * inZ / in;
+      double fromZ = at.z() - startZ - side * radius * inX / in;
+      double away = StrictMath.sqrt(fromX * fromX + fromZ * fromZ);
+      // The cell of a station of this arc is within a block and a half of it.
+      if (begun && !ended && Math.abs(away - radius) <= 1.5) {
+        long x = Math.round(-side * fromZ / away * 1000);
+        long z = Math.round(side * fromX / away * 1000);
+        return Optional.of(new Position(x, 0, z));
+      }
+    }
+    return Optional.empty();
   }
 
   /// How far the arc at a corner reaches along each of its legs, 0 where there is none. This is the
   /// Engine's own sum.
-  private static double tangent(LaidLine line, int corner) {
-    List<Position> corners = line.corners();
-    if (corner == 0
-        || corner == corners.size() - 1
-        || !LaidLine.curves(corners, line.radii(), corner)) {
+  private static double tangent(List<Position> corners, List<Long> radii, int corner) {
+    if (corner == 0 || corner == corners.size() - 1 || !LaidLine.curves(corners, radii, corner)) {
       return 0;
     }
     Position before = corners.get(corner - 1);
@@ -113,7 +153,7 @@ final class Headings {
     double bx = after.x() - at.x();
     double bz = after.z() - at.z();
     double lengths = StrictMath.sqrt(ax * ax + az * az) * StrictMath.sqrt(bx * bx + bz * bz);
-    return line.radii().get(corner) * Math.abs(ax * bz - az * bx) / (lengths + ax * bx + az * bz);
+    return radii.get(corner) * Math.abs(ax * bz - az * bx) / (lengths + ax * bx + az * bz);
   }
 
   /// The station nearest to a point where the line first comes to it between two stations, so that
