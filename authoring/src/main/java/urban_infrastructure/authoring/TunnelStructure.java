@@ -896,28 +896,41 @@ final class TunnelStructure extends StructureDesign {
   @Override
   protected String summary(TypeLayout layout, List<Position> felled) {
     int length = line.last() - line.first() + 1;
-    int station = profile.thinnest();
     return opening()
         + " tunnel of "
         + type.name().text()
         + ", "
         + length
-        + " blocks long. The least cover is "
-        + profile.cover()[station]
-        + " blocks, at station "
-        + station
-        + ", "
-        + StructureBlocks.told(profile.roof(station))
-        + "."
+        + " blocks long."
+        + leastCoverTold()
         + (felled.isEmpty() ? "" : " Trees felled: " + felled.size() + ".")
         + (cover.any() ? covering() : "")
         + portalsTold()
         + shapesTold(layout.mouths())
         + hangingTold()
         + guard.map(box -> TunnelGuard.told(problem.element().name(), box)).orElse("")
-        + " Cover by station: "
-        + profile.told()
-        + ".";
+        + coverTold();
+  }
+
+  /// Where the cover is least. In a short tunnel with portals that reach far, every column can
+  /// belong to a portal, and then no station has a cover to tell.
+  private String leastCoverTold() {
+    int station = profile.thinnest();
+    long least = profile.cover()[station];
+    return least == TunnelProfile.NONE
+        ? ""
+        : " The least cover is "
+            + least
+            + " blocks, at station "
+            + station
+            + ", "
+            + StructureBlocks.told(profile.roof(station))
+            + ".";
+  }
+
+  private String coverTold() {
+    String stations = profile.told();
+    return stations.isEmpty() ? "" : " Cover by station: " + stations + ".";
   }
 
   /// What fills under a carried road that is over lower ground outside the portals.

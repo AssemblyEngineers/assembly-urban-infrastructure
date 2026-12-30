@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -246,6 +247,29 @@ final class TunnelSlantedPortalTest {
               .summaryStatistics();
       assertEquals(rows.getMax() - rows.getMin() + 1, rows.getCount(), "side " + side);
     }
+  }
+
+  /// In a short tunnel through a narrow ridge, portals that reach far to the sides leave no station
+  /// a column that needs cover.
+  @Test
+  void aTunnelThatIsAllPortalTellsNoCover() {
+    Line line = new Line(32, 0, 53, 26);
+    BridgeSite site = site("wide", line, false);
+    site.bridge.put("clear_width", 7L);
+    site.types +=
+        TunnelPortalSolveTest.type("wide", "portal = portal\n  portal_out = 6\n  portal_up = 4");
+    double middle = line.length() / 2;
+    site.ground = (x, z) -> Math.abs(line.along(new Position(x, 0, z)) - middle) < 5 ? 86 : 64;
+
+    Solution solution = TunnelPortalSolveTest.solved(site);
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+
+    TunnelPortalSolveTest.cut(site, TunnelPortalSolveTest.formation(solution));
+
+    String summary = solution.summary();
+    assertTrue(summary.contains("blocks long. The near portal"), summary);
+    assertFalse(summary.contains("cover"), summary);
+    assertClear(site, line);
   }
 
   /// A tunnel through a ridge that crosses the line and rises a block a block from four blocks
