@@ -6,6 +6,7 @@ import earthworks.authoring.Refusal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.function.BiPredicate;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -94,26 +95,39 @@ final class WaterAt {
   private static BiPredicate<Long, Long> covers(
       Problem problem, Element body, StopSubject subject) {
     List<Position> points = body.positions(POINTS);
-    boolean channel = body.choice(SHAPE) == 1;
-    if (channel) {
+    OptionalLong width = OptionalLong.empty();
+    List<Long> radii = List.of();
+    if (body.choice(SHAPE) == 1) {
       if (!body.has(WIDTH) || points.size() < 2) {
         throw unreadable(problem, body, subject);
       }
-      var radii = CornerRadii.read(body, points.size(), "Water body points", problem.bounds());
+      radii = CornerRadii.read(body, points.size(), "Water body points", problem.bounds());
+      width = OptionalLong.of(body.integer(WIDTH));
+    }
+    return footprint(points, width, radii).orElseThrow(() -> unreadable(problem, body, subject));
+  }
+
+  /// The columns of a body: those of its line at its width where it is a channel, and of its
+  /// outline where it has no width, as a lake. Empty where the points give none.
+  ///
+  /// @param radii the radius of each point of a channel
+  static Optional<BiPredicate<Long, Long>> footprint(
+      List<Position> points, OptionalLong width, List<Long> radii) {
+    if (width.isPresent()) {
       var columns = new HashSet<Position>();
       try {
-        for (Path.BandCell cell : new Line(points, radii).cells(body.integer(WIDTH))) {
+        for (Path.BandCell cell : new Line(points, radii).cells(width.getAsLong())) {
           columns.add(new Position(cell.at().x(), 0, cell.at().z()));
         }
       } catch (IllegalArgumentException unlaid) {
-        throw unreadable(problem, body, subject);
+        return Optional.empty();
       }
-      return (x, z) -> columns.contains(new Position(x, 0, z));
+      return Optional.of((x, z) -> columns.contains(new Position(x, 0, z)));
     }
     if (points.size() < 3) {
-      throw unreadable(problem, body, subject);
+      return Optional.empty();
     }
-    return (x, z) -> inside(points, x, z);
+    return Optional.of((x, z) -> inside(points, x, z));
   }
 
   private static Refusal unreadable(Problem problem, Element body, StopSubject subject) {

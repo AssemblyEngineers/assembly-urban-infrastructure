@@ -80,6 +80,10 @@ final class FixtureSolver implements Solver {
 
   @Override
   public Outcome solve(Problem problem, Job job) {
+    return StandingCheck.solve(problem, FixtureSolver::solved);
+  }
+
+  private static Outcome solved(Problem problem) {
     try {
       if (TakeOut.removed(problem.element()) || TakeOut.carriesRemoved(problem)) {
         return takeOut(problem);

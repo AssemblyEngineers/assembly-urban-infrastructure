@@ -17,6 +17,7 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.Wall;
+import urban_infrastructure.Weir;
 
 /// What a wall's design asks for, read and checked before anything is laid.
 ///
@@ -89,7 +90,7 @@ record WallDesign(
     }
 
     NaturalGround natural = NaturalGround.read(problem);
-    var terrain =
+    var standing =
         new WallTerrain(
             SupportWorld.of(world, natural, _ -> false, StructureBlocks.WORLD_BOTTOM),
             natural,
@@ -98,6 +99,11 @@ record WallDesign(
             holds,
             faces,
             StructureRecord.lowestOfWall(problem));
+    // Only a wall that holds water has spillways, and the pools under them.
+    WallTerrain terrain =
+        holds
+            ? standing.over(PoolBeds.of(problem, problem.peers(Weir.KIND), structure.name()), wall)
+            : standing;
     KeepOut keepOut = KeepOut.read(problem);
     var request =
         new TypeRequest(line, problem::lower, kit, terrain, roles, deck, choices, kitPath)

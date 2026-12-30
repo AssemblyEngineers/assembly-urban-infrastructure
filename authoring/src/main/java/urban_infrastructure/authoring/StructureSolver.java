@@ -131,6 +131,10 @@ public final class StructureSolver implements Solver {
 
   @Override
   public Outcome solve(Problem problem, Job job) {
+    return StandingCheck.solve(problem, this::solved);
+  }
+
+  private Outcome solved(Problem problem) {
     var followers = new Followers(problem);
     while (true) {
       var met = new Followers.Met();

@@ -69,6 +69,20 @@ final class BridgeRecordTest {
   }
 
   @Test
+  void aCellOutsideTheCaptureIsNoneOfItsOwn() {
+    BridgeSite site = built(BridgeSite.straight("std_beam", 14));
+    Position far =
+        site.changes().keySet().stream().filter(at -> at.x() > 10).findFirst().orElseThrow();
+    assertTrue(StructureRecord.open(site.problem()).owns(far));
+
+    site.captured = new Box(BridgeSite.BOUNDS.min(), new Position(10, 127, 63));
+    StructureRecord record = StructureRecord.open(site.problem());
+
+    assertFalse(record.owns(far));
+    assertTrue(record.leftOfItsOwn(Set.of()).isEmpty());
+  }
+
+  @Test
   void solvesToTheSameFileOnceItIsBuilt() {
     for (String type : List.of("std_piers", "std_bents", "std_beam")) {
       BridgeSite site = BridgeSite.straight(type, type.equals("std_beam") ? 14 : 40);
@@ -1353,7 +1367,7 @@ final class BridgeRecordTest {
   }
 
   /// A kit every block of which is the given one.
-  private static Lowering of(Lowering lowering, BlockState block) {
+  static Lowering of(Lowering lowering, BlockState block) {
     var lowered = (Lowered) lowering;
     var cells = new LinkedHashMap<Position, LoweredCell>();
     lowered.cells().forEach((at, cell) -> cells.put(at, new LoweredCell(block, cell.part())));
@@ -1693,7 +1707,7 @@ final class BridgeRecordTest {
 
   /// A bridge on piers that was built dry, with water that has since risen round them, and a span
   /// that moves the piers.
-  private static BridgeSite movedInRisenWater() {
+  static BridgeSite movedInRisenWater() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
     site.ground = (x, _) -> x <= 4 || x >= 36 ? 63 : 35;
     site.bridge.put("in_water", 1);

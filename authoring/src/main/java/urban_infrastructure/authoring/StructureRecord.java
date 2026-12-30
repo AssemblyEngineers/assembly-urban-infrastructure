@@ -305,6 +305,11 @@ final class StructureRecord {
         problem, List.copyOf(TwoBlockPlants.DRY), true, false, false, false, false);
   }
 
+  /// The store file that holds an element's ground.
+  static StoreName store(Name element) {
+    return new StoreName(Optional.of(element), FILE);
+  }
+
   /// The ground history of any element that this extension solves, in its own store beside its
   /// solved file. A damaged solved file can still be replaced.
   ///
@@ -313,7 +318,7 @@ final class StructureRecord {
   static GroundHistory history(Problem problem, List<String> replaceable) {
     Element element = problem.element();
     var solved = StructureMembers.SOLVED.name();
-    var store = new StoreName(Optional.of(element.name()), FILE);
+    var store = store(element.name());
     boolean damaged = element.has(solved) && !whole(element.dataFile(solved));
     return damaged
         ? GroundHistory.openWithoutDigestCheck(problem, solved, store, replaceable)
@@ -324,7 +329,7 @@ final class StructureRecord {
   /// Empty where it has none that reads. The caller has a solved file, without which Earthworks
   /// takes no store.
   static Optional<GroundHistory> recordOf(Problem problem, Name element) {
-    var store = new StoreName(Optional.of(element), FILE);
+    var store = store(element);
     if (problem.storeFile(store).isEmpty()) {
       return Optional.empty();
     }
@@ -355,7 +360,7 @@ final class StructureRecord {
   }
 
   /// The last solved file, empty where there is none that reads.
-  private static Optional<HostSlots> lastSolved(Problem problem) {
+  static Optional<HostSlots> lastSolved(Problem problem) {
     Element element = problem.element();
     var member = StructureMembers.SOLVED.name();
     if (!element.has(member) || !whole(element.dataFile(member))) {
@@ -630,7 +635,7 @@ final class StructureRecord {
   }
 
   /// Whether a history still tracks a cell that holds a block, and finds nothing changed there.
-  private static boolean accounts(GroundHistory history, Position at, BlockState there) {
+  static boolean accounts(GroundHistory history, Position at, BlockState there) {
     try {
       // A cell that the history has let go reads as its own first block.
       if (history.originalBlock(at).equals(there.block())) {
@@ -1329,12 +1334,18 @@ final class StructureRecord {
         && !changed(at);
   }
 
-  /// Whether the block at a captured cell is not the one that was there before the element.
+  /// Whether the block at a cell is not the one that was there before the element. A cell outside
+  /// the capture shows no change.
   private boolean changed(Position at) {
-    String now =
-        problem
-            .world()
-            .block(Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z()));
+    String now;
+    try {
+      now =
+          problem
+              .world()
+              .block(Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z()));
+    } catch (IllegalStateException uncaptured) {
+      return false;
+    }
     return !now.equals(first(at));
   }
 

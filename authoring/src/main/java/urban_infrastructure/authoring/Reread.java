@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.authoring.api.Builder;
+import org.assemblyengine.authoring.api.DesignLink;
+import org.assemblyengine.authoring.api.DesignRow;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.ElementArea;
 import org.assemblyengine.authoring.api.ElementAreaPath;
@@ -89,6 +91,11 @@ record Reread(Problem problem, Map<Position, BlockState> shown) implements Probl
   @Override
   public List<Name> namedBy(Name member) {
     return problem.namedBy(member);
+  }
+
+  @Override
+  public List<DesignRow> outgoing(DesignLink link) {
+    return problem.outgoing(link);
   }
 
   @Override

@@ -9,10 +9,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.LongBinaryOperator;
 import java.util.function.UnaryOperator;
 import org.assemblyengine.authoring.api.Builder;
+import org.assemblyengine.authoring.api.DesignLink;
+import org.assemblyengine.authoring.api.DesignRow;
+import org.assemblyengine.authoring.api.DesignValue;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Lowering;
@@ -76,6 +80,12 @@ final class WeirSite {
 
   private final Subject weirSubject = new Subject(SPILL);
   private final Subject damSubject = new Subject(DYKE);
+
+  /// Deletes what the last accepted solve of the weir saved.
+  void forgetWeir() {
+    weirSubject.files.clear();
+    weirSubject.stores.clear();
+  }
 
   /// The members that the weir's design writes.
   final Map<String, Object> weir = weirSubject.members;
@@ -236,8 +246,17 @@ final class WeirSite {
   Map<Position, BlockState> plannedDam(Solved solved) {
     var planned = new LinkedHashMap<Position, BlockState>();
     List<SolvedCell> set = solved.cells().stream().filter(cell -> cell.part() != null).toList();
-    var lowered = (Lowered) lowered(StructureForms.forms(solved.line().sweep(), set));
+    var lowered =
+        (Lowered)
+            lowered(
+                StructureForms.forms(
+                    solved.line().sweep(),
+                    set.stream().filter(cell -> cell.expected() == null).toList()));
     lowered.cells().forEach((at, cell) -> planned.put(at, cell.state()));
+    // A guarded cell is a form of its own, which the stand-in does not lower.
+    set.stream()
+        .filter(cell -> cell.expected() != null)
+        .forEach(cell -> planned.put(cell.at(), cell.part().content()));
     solved.cells().stream()
         .filter(cell -> cell.part() == null)
         .forEach(cell -> planned.put(cell.at(), AIR));
@@ -342,9 +361,12 @@ final class WeirSite {
               case "named" -> other(((Name) arguments[0]).text(), named);
               case "peers" -> peers(((Name) arguments[0]).text(), named);
               case "namedBy" -> List.of();
+              case "outgoing" -> outgoing((DesignLink) arguments[0]);
               case "bounds" -> bounds;
               case "stranded" -> stranded;
               case "builders" -> builtBy((List<?>) arguments[0]);
+              // No block that a plan wrote stands where a test here drops a record.
+              case "ownBlocks" -> Set.of();
               case "storeFile" ->
                   Optional.ofNullable(subject.stores.get(((StoreName) arguments[0]).filename()))
                       .map(ByteBuffer::duplicate);
@@ -355,6 +377,28 @@ final class WeirSite {
               case "lower" -> relaid.apply(lowered(arguments[0]));
               default -> throw new AssertionError(name);
             });
+  }
+
+  /// The channel that an element names, as the Engine gives what the design writes of it.
+  private List<DesignRow> outgoing(DesignLink link) {
+    if (!link.subject().has(link.reference())) {
+      return List.of();
+    }
+    Name named = link.subject().element(link.reference());
+    LockSite.Channel channel = channels.get(named.text());
+    if (channel == null) {
+      return List.of();
+    }
+    Map<Name, DesignValue> written =
+        Map.of(
+            new Name("shape"), new DesignValue.Word(new Name("channel")),
+            new Name("points"), new DesignValue.Positions(channel.points()),
+            new Name("width"), new DesignValue.IntegerValue(channel.width()),
+            new Name("level"), new DesignValue.IntegerValue(channel.level()),
+            new Name("depth"), new DesignValue.IntegerValue(channel.depth()));
+    return List.of(
+        new DesignRow(
+            link.component(), link.kind(), named, link.reference(), List.of(), false, written));
   }
 
   private Map<Position, Builder> builtBy(List<?> positions) {

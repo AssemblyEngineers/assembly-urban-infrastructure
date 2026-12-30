@@ -1,0 +1,417 @@
+"""A dam's spillway over a pool that Earthworks digs, against the real runtime.
+
+The dam reads its weir's pool as it is written and puts its footing under the planned bed, so the
+dam, the weir and the pool can be planned together. Its masonry still stands where its batter takes
+it, as it does over a pool that is dug.
+"""
+
+import json
+import re
+import shutil
+
+from fixture_ae import run
+from fixture_capture import AIR
+from fixture_publication import private_site
+from fixture_tunnels import block
+from fixture_wall_gate import solve_by_name
+from fixture_wall_water import CUTS, Wet, applied, grade, water_body
+from fixture_walls import differences, shaped
+from fixture_weirs import flooded, outside
+
+AREA = ((9, -19, 3), (55, 26, 43))
+LAKE = water_body("lake", [(20, 7), (44, 7), (44, 28), (20, 28)], 4, 4)
+POINTS = ((26, 35), (38, 35), (38, 40), (26, 40))
+FITS = ("dam", "spill", "lake", "pool")
+FOOTING = block("cobblestone")
+# The same pool as a stretch of river that leaves the dam and bends, so the dam reads a width and a
+# radius.
+CHANNEL = (
+    "water_body pool {\n  shape = channel\n  width = 7\n"
+    "  points = [[32, 0, 35], [32, 0, 38], [44, 0, 38]]\n  radius = [2]\n"
+    "  level = 0\n  depth = 3\n}\n"
+)
+
+DESIGN = """wall dam {
+  path = [[11, 6, 32], [53, 6, 32]]
+  type = std_dam
+  water_level = 4
+}
+weir spill {
+  path = [[32, 4, 26], [32, -4, 38]]
+  dam = dam
+  upper = lake
+  lower = pool
+  clear_width = 5
+}
+"""
+DAM = DESIGN.split("weir spill")[0]
+
+# A footing that ends beyond the pool, and raises the last step of the batter into it.
+RAISED = (
+    DESIGN.replace(", 6, 32]", ", 8, 32]")
+    .replace("water_level = 4", "water_level = 5")
+    .replace("[32, 4, 26], [32, -4, 38]", "[32, 5, 26], [32, -4, 37]")
+)
+
+WIDE_FOOT = """wall_type wide_foot {
+  part = wall
+  thick = 4
+  batter = 1/2
+  batter_back = 1/8
+  top = line
+  coping = coping
+  footing = footing
+  footing_out = 1
+  footing_deep = 5
+  holds = water
+}
+"""
+
+
+def ground(x, z):
+    return min(6, max(0, abs(x - 32) - 5, 13 - z))
+
+
+def pool(level, depth=3, points=POINTS, name="pool"):
+    return water_body(name, list(points), level, depth)
+
+
+def earth(pools, fits=FITS):
+    return grade(AREA, fits) + LAKE + pools
+
+
+def declare(case, design, earthwork):
+    named = tuple(name for name in ("dam", "spill") if f" {name} {{" in design)
+    case.write("dam.ae", design, named)
+    case.write("grade.ae", earthwork, ("grade",), "solved")
+
+
+def removed(design, *names):
+    """The design with these elements to be taken out. A weir that goes names no water, since the
+    lake and the pool may go in the same plan."""
+    for name in names:
+        kind = {"dam": "wall", "spill": "weir"}[name]
+        design = design.replace(f"{kind} {name} {{\n", f"{kind} {name} {{\n  remove = yes\n")
+    return design
+
+
+def bare(design):
+    gone = ("  upper = lake\n", "  lower = pool\n", "  lower = other\n")
+    for line in gone:
+        design = design.replace(line, "")
+    return design
+
+
+def settle(case):
+    """Solves and applies, after which a second solve has to write nothing. Gives who was solved
+    and how many cells the one plan wrote."""
+    solved = sorted(case.solve())
+    wrote = len(applied(case, CUTS))
+    case.solve()
+    again = case.planned(CUTS)
+    assert not again, (solved, wrote, sorted(again.items())[:6])
+    return solved, wrote
+
+
+def reasons(case):
+    """Solves, which has to stop, and gives every reason that the solve states."""
+    events = run(case.ae, case.site, "solve", "--stale", *case.inputs, expect=1)
+    found = re.findall(r'"(?:summary|message)": "([^"]*)"', json.dumps(events))
+    return " | ".join(dict.fromkeys(found))
+
+
+def footing(cells, points, level, depth):
+    """The footing blocks in the pool's columns: those under its bed, and those in its way."""
+    (low_x, low_z), (high_x, high_z) = points[0], points[2]
+    found = [
+        at
+        for at, content in cells.items()
+        if content == FOOTING and low_x <= at[0] <= high_x and low_z <= at[2] <= high_z
+    ]
+    bed = level - depth
+    return sorted(at for at in found if at[1] < bed), sorted(at for at in found if at[1] >= bed)
+
+
+def under_the_bed(label, cells, level, depth=3, points=POINTS):
+    under, over = footing(cells, points, level, depth)
+    print(f"{label}: bed Y {level - depth}, {len(under)} footing blocks under it in the pool's")
+    print(f"  columns, the highest at Y {max((at[1] for at in under), default=None)},")
+    print(f"  {len(over)} at or above it {over[:4]}")
+    assert under and not over, (label, len(under), over[:8])
+
+
+def held(label, cells, level):
+    ran = flooded(cells, AREA)
+    leaks = outside(ran, ((30, level + 1, 29), (34, 4, 38)))
+    print(f"{label}: {len(ran)} cells come to hold water, {len(leaks)} of them outside the walls")
+    assert ran and not leaks, (label, leaks[:5])
+
+
+def one_plan(runtime, site, capture, box, design=DESIGN, earthwork=None):
+    case = Wet(runtime / "ae", site, capture, box)
+    declare(case, design, earthwork or earth(pool(0)))
+    return case, settle(case)
+
+
+def pool_first(runtime, site, capture, box, level=0):
+    case = Wet(runtime / "ae", site, capture, box)
+    declare(case, "", grade(AREA, ("pool",)) + pool(level))
+    settle(case)
+    declare(case, DESIGN, earth(pool(level)))
+    return case, settle(case)
+
+
+def compare_with_two_steps(level, together, apart):
+    """The builds differ only just outside the pool: Earthworks lines a dug pool's sides with
+    clay, which does not bear, and a pool that is only planned still has its own ground there."""
+    differing = sorted(at for at in together.keys() | apart.keys() if together.get(at) != apart.get(at))
+    columns = sorted({(x, z) for x, _, z in differing})
+    kinds = {}
+    for at in differing:
+        pair = tuple(cells.get(at, AIR)["block"].split(":")[1] for cells in (together, apart))
+        kinds[pair] = kinds.get(pair, 0) + 1
+    print(f"level {level}: one plan and two steps differ in {len(differing)} cells of")
+    print(f"  {len(together)}, in columns {columns}")
+    print(f"  (one plan, two steps): {kinds}")
+    beside = [(x, z) for x, z in columns if x in (25, 39) or z in (34, 41)]
+    assert differing and columns == beside, (level, columns)
+
+
+def a_spillway_over_a_dug_pool(runtime, target):
+    """The dam, the weir and the pool solve in one plan, as in two steps with the pool first. In
+    both the footing ends under the bed, the water stays in the walled drop, and a second solve
+    writes nothing.
+    """
+    capture, box = shaped((4, 4), ground)
+    for level in (0, -2, -1):
+        built = []
+        for build in (one_plan, pool_first):
+            with private_site(target) as site:
+                if build is one_plan:
+                    case, _ = one_plan(runtime, site, capture, box, earthwork=earth(pool(level)))
+                else:
+                    case, _ = pool_first(runtime, site, capture, box, level)
+                built.append(case.now())
+                if build is pool_first and level == 0:
+                    # A dug pool lowered under its standing spillway still stops.
+                    declare(case, DESIGN, earth(pool(-2)))
+                    reason = reasons(case)
+                    print(f"the dug pool lowered under the standing spillway: {reason}")
+                    assert "spill" in reason and "water_as_stated" in reason, reason
+            label = f"level {level}, {build.__name__.replace('_', ' ')}"
+            under_the_bed(label, built[-1], level)
+            held(label, built[-1], level)
+        compare_with_two_steps(level, *built)
+
+    with private_site(target) as site:
+        case, _ = one_plan(runtime, site, capture, box, earthwork=earth(CHANNEL))
+        straight = ((29, 35), (35, 35), (35, 37), (29, 37))
+        under_the_bed("a channel for a pool", case.now(), 0, points=straight)
+        held("a channel for a pool", case.now(), 0)
+
+    def deep(x, z):
+        return -3 if abs(x - 32) <= 6 and 35 <= z <= 40 else ground(x, z)
+
+    deeper, box = shaped((4, 4), deep)
+    with private_site(target) as site:
+        case, _ = one_plan(runtime, site, deeper, box)
+        held("a deep valley", case.now(), 0)
+
+
+def a_dam_that_stands_before_its_pool_is_planned(runtime, target):
+    """The dam's next solve reads the new pool and takes its footing under the bed. It comes to the
+    blocks that the three give when they are planned together on bare ground.
+    """
+    capture, box = shaped((4, 4), ground)
+    with private_site(target) as site:
+        together = one_plan(runtime, site, capture, box)[0].now()
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, capture, box)
+        declare(case, DAM, grade(AREA, ("dam", "lake")) + LAKE)
+        settle(case)
+        standing = case.now()
+        assert standing[30, 0, 37] == FOOTING, standing[30, 0, 37]
+        declare(case, DESIGN, earth(pool(0)))
+        print("a dam built first:", settle(case))
+        under_the_bed("a dam built first", case.now(), 0)
+        held("a dam built first", case.now(), 0)
+        differing = differences(case.now(), together)
+        print("a dam built first: differs from one plan in", len(differing), "cells", differing[:6])
+        assert not differing, differing[:8]
+
+
+def a_raised_join_over_a_planned_pool(runtime, target):
+    """A footing whose last step rises into the pool, also where it bears deeper and the join
+    rises all the way back.
+    """
+
+    def deep_soil(land):
+        land.fill((26, 38), (-4, -3), (35, 40), block("dirt"))
+
+    points = ((26, 35), (38, 35), (38, 37), (26, 37))
+    # The lake is a block deeper, so that its bed stays under the ground at its higher level.
+    earthwork = earth(pool(0, points=points)).replace("level = 4\n  depth = 4", "level = 5\n  depth = 5")
+    with private_site(target) as site:
+        case, _ = one_plan(runtime, site, *shaped((4, 4), ground), RAISED, earthwork)
+        under_the_bed("a raised join", case.now(), 0, points=points)
+    # Deeper bearing puts the last step past the pool, on ground that bears higher than the bed.
+    # The join rises from there back into the pool, dug or not, until the pool reaches past it.
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, *shaped((4, 4), ground, deep_soil))
+        wide = WIDE_FOOT + RAISED.replace("std_dam", "wide_foot")
+        declare(case, wide, earthwork)
+        reason = case.stopped()
+        print("a raised join on a wide foot:", reason)
+        for part in ("footing of dam", "[30, 0, 37]", "Draw the water body pool out past"):
+            assert part in reason, reason
+        longer = earthwork.replace("37]", "40]")
+        assert longer != earthwork
+        declare(case, wide, longer)
+        print("a raised join on a wide foot, the pool drawn out:", settle(case))
+        under_the_bed("a raised join on a wide foot, drawn out", case.now(), 0)
+    # On a front toe with faces = back the ground is held at the footing, not the surface.
+    low_toe = WIDE_FOOT.replace("wide_foot", "low_toe").replace("deep = 5", "deep = 1")
+    wall = DESIGN.replace("type = std_dam", "type = low_toe\n  faces = back")
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, *shaped((4, 4), ground))
+        declare(case, low_toe + wall, earth(pool(0)))
+        # The upstream retaining face has its own ground requirements. Check the spillway alone.
+        solve_by_name(case.ae, site, case.inputs, {"spill": ("urban_infrastructure", "weir")})
+
+
+def a_pool_with_no_bearing_under_it_is_dug_first(runtime, target):
+    """Where the dam has nothing to bear on low enough it stands as it did, and the spillway says
+    what to do. A weir whose pool the dam cannot know says why it stops as before.
+    """
+
+    # The bottom of the world bears, so only a type that asks no bearing, on a site that ends just
+    # under the pool's bed, has nothing to stand on low enough.
+    capture, (low, high) = shaped((4, 4), ground)
+    shallow = earth(pool(0)).replace("[9, -19, 3]", "[9, -6, 3]")
+    assert shallow != earth(pool(0))
+    loose = WIDE_FOOT.replace("wide_foot", "loose").replace("water\n", "water\n  bearing = none\n")
+    loose = loose.replace("out = 1", "out = 2").replace("deep = 5", "deep = 3")
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, capture, ((low[0], -6, low[2]), high))
+        declare(case, loose + DESIGN.replace("std_dam", "loose"), shallow)
+        reason = case.stopped()
+        print("no bearing under the bed:", reason)
+        for part in ("footing of dam", "keep water out of pool", "Dig the pool first"):
+            assert part in reason, reason
+    for label, design, expected in (
+        (
+            "a weir without lower",
+            DESIGN.replace("  lower = pool\n", ""),
+            "Draw a water_body up to the dam's face and name it in lower.",
+        ),
+        (
+            "a lower that is no water body",
+            DESIGN.replace("lower = pool", "lower = dam"),
+            "The element dam, named in lower, is not a water_body.",
+        ),
+    ):
+        with private_site(target) as site:
+            case = Wet(runtime / "ae", site, *shaped((4, 4), ground))
+            declare(case, design, earth(pool(0)))
+            reason = reasons(case)
+            print(f"{label}: {reason}")
+            assert "for spill cannot finish" in reason and expected in reason, (label, reason)
+
+
+def a_change_to_a_planned_pool_under_a_spillway(runtime, target):
+    """A pool that is deepened, moved, raised or replaced, and a pool or a weir that goes, each
+    settle in one plan. Taking out what is left then gives the ground back.
+    """
+    capture, box = shaped((4, 4), ground)
+    moved = ((26, 36), (38, 36), (38, 41), (26, 41))
+    other = earth(pool(0, 6, name="other"), ("dam", "spill", "lake", "other"))
+    no_pool = earth("", ("dam", "spill", "lake"))
+    gone = removed(DESIGN, "spill").replace("  lower = pool\n", "")
+    # The design and earthwork changed to, the first earthwork, and the pool afterwards.
+    changes = (
+        ("deepened", DESIGN, earth(pool(0, 6)), pool(0), (0, 6, POINTS)),
+        ("moved", DESIGN, earth(pool(0, points=moved)), pool(0), (0, 3, moved)),
+        ("raised", DESIGN, earth(pool(0)), pool(-2), (0, 3, POINTS)),
+        ("repointed", DESIGN.replace("= pool", "= other"), other, pool(0), (0, 6, POINTS)),
+        ("pool and weir out", gone, no_pool, pool(0), None),
+        ("weir out", removed(DESIGN, "spill"), earth(pool(0)), pool(0), None),
+    )
+    for label, design, earthwork, first, after in changes:
+        with private_site(target) as site:
+            case = Wet(runtime / "ae", site, capture, box)
+            bare_ground = case.now()
+            declare(case, DESIGN, earth(first))
+            settle(case)
+            built = case.now()
+            declare(case, design, earthwork)
+            solved, wrote = settle(case)
+            print(f"{label}: solved {solved} and wrote {wrote} cells in one plan")
+            assert "dam" in solved and wrote and differences(case.now(), built), (label, solved)
+            if after:
+                under_the_bed(label, case.now(), *after)
+            take_out_the_rest(label, case, design, bare_ground)
+
+    with private_site(target) as site:
+        case, _ = one_plan(runtime, site, capture, box)
+        declare(case, removed(DESIGN, "spill"), earth(pool(0)))
+        settle(case)
+        declare(case, DESIGN.split("weir spill")[0], earth(pool(0), ("dam", "lake", "pool")))
+        for saved in (site / "data/solved").glob("spill.*"):
+            saved.unlink()
+        shutil.rmtree(site / "data/stores/urban_infrastructure/spill")
+        _, wrote = settle(case)
+        print(f"the weir's declaration deleted once it is gone: {wrote} cells written")
+        assert not wrote, wrote
+
+    with private_site(target) as site:
+        case, _ = one_plan(runtime, site, capture, box)
+        declare(case, DESIGN, no_pool)
+        reason = reasons(case)
+        print("the pool gone and still named:", reason)
+        assert "solved data for dam is stale" in reason and "named pool" in reason, reason
+
+
+def take_out_the_rest(label, case, design, bare_ground):
+    left = bare(removed(design.replace("  remove = yes\n", ""), "dam", "spill"))
+    declare(case, left, grade(AREA, ("dam", "spill")))
+    solved, wrote = settle(case)
+    differing = differences(case.now(), bare_ground)
+    print(f"{label}, all taken out: wrote {wrote} cells, {len(differing)} differ from the ground")
+    assert wrote and not differing, (label, differing[:8])
+
+
+def a_spillway_and_its_pool_taken_out_in_any_order(runtime, target):
+    capture, box = shaped((4, 4), ground)
+    without_weir = removed(DESIGN, "spill")
+    for build in (one_plan, pool_first):
+        for order in ((), ("spill",), ("spill", "pool")):
+            with private_site(target) as site:
+                bare_ground = Wet(runtime / "ae", site, capture, box).now()
+            with private_site(target) as site:
+                case, _ = build(runtime, site, capture, box)
+                if order:
+                    declare(case, without_weir, earth(pool(0)))
+                    settle(case)
+                if "pool" in order:
+                    unnamed = without_weir.replace("  lower = pool\n", "")
+                    declare(case, unnamed, earth("", ("dam", "spill", "lake")))
+                    settle(case)
+                label = f"{build.__name__}, {' then '.join(order) or 'all at once'}"
+                take_out_the_rest(label, case, DESIGN, bare_ground)
+
+    with private_site(target) as site:
+        case, _ = one_plan(runtime, site, capture, box)
+        declare(case, removed(DESIGN, "dam"), earth(pool(0)))
+        reason = reasons(case)
+        print("the dam taken out before its weir:", reason)
+        assert "Take spill out too" in reason, reason
+
+
+POOL_CHECKS = (
+    a_spillway_over_a_dug_pool,
+    a_dam_that_stands_before_its_pool_is_planned,
+    a_raised_join_over_a_planned_pool,
+    a_pool_with_no_bearing_under_it_is_dug_first,
+    a_change_to_a_planned_pool_under_a_spillway,
+    a_spillway_and_its_pool_taken_out_in_any_order,
+)
