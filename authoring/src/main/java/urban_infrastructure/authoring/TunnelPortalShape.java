@@ -1,0 +1,115 @@
+package urban_infrastructure.authoring;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.assemblyengine.extension.api.space.Position;
+
+/// The columns of a headwall or collar where the line leaves its mouth at a slant, at height 0,
+/// each with whether it is over the opening.
+///
+/// The way out of a mouth is a vector `(dx, dz)` of whole blocks. Its longer component names the
+/// axis nearer to the line, x where the two are equal, and the slant is the shorter over the
+/// longer. A square face, for a slant of up to 1 in 3, is one column thick across that axis. An
+/// even frame, for a steeper one, takes in each row across that axis the column nearest to the
+/// plane square to the line.
+///
+/// Both measure the width square to the line, through the station's cell, so that the two sides of
+/// the line get the same. An offset `n` to one side ends half a block past `n`. All of it is in
+/// whole numbers: a column is `c / |d|` blocks to the right of the line, where `c = sign * (dx * z
+/// - dz * x)` from the station's cell and `sign` is 1 at the far end of the line and -1 at the near
+///   end.
+///
+/// @param at the cell of the mouth's station on the line
+/// @param dx the way out of the mouth along x
+/// @param dz the way out of the mouth along z
+/// @param sign 1 at the far end of the line, -1 at the near end
+record TunnelPortalShape(Position at, long dx, long dz, int sign) {
+  /// The steepest slant at a mouth that takes a square face is 1 in this.
+  private static final long STEEPEST_SQUARE = 3;
+
+  /// Whether the line leaves the mouth at a slant. Along x or z there is neither shape.
+  boolean slanted() {
+    return dx != 0 && dz != 0;
+  }
+
+  /// Whether the slant of a slanted mouth is slight enough for a square face.
+  boolean square() {
+    long major = Math.max(Math.abs(dx), Math.abs(dz));
+    long minor = Math.min(Math.abs(dx), Math.abs(dz));
+    return slanted() && minor * STEEPEST_SQUARE <= major;
+  }
+
+  /// The columns of a square face.
+  ///
+  /// @param front the coordinate of the face on the axis nearer to the line
+  /// @param left the outermost offset of the portal to the left, negative
+  /// @param right the outermost offset of the portal to the right
+  /// @param open the offsets of the opening, from the left to the right
+  Map<Position, Boolean> squareFace(long front, long left, long right, Offsets open) {
+    var face = new LinkedHashMap<Position, Boolean>();
+    // Where the line meets the face, and past it every row that half a diagonal can reach.
+    long middle = middle(front);
+    long reach = 2 * Math.max(-left, right) + 2;
+    for (long row = middle - reach; row <= middle + reach; row++) {
+      add(face, column(front, row), left, right, open);
+    }
+    return face;
+  }
+
+  /// The columns of an even frame, with the parameters of [#squareFace] other than the front.
+  Map<Position, Boolean> evenFrame(long left, long right, Offsets open) {
+    var face = new LinkedHashMap<Position, Boolean>();
+    long reach = Math.max(-left, right) + 1;
+    long origin = alongX() ? at.z() : at.x();
+    for (long row = origin - reach; row <= origin + reach; row++) {
+      add(face, column(square(row), row), left, right, open);
+    }
+    return face;
+  }
+
+  /// The offsets of the opening.
+  record Offsets(long left, long right) {}
+
+  private void add(
+      Map<Position, Boolean> face, Position column, long left, long right, Offsets open) {
+    if (within(column, left, right)) {
+      face.put(column, within(column, open.left(), open.right()));
+    }
+  }
+
+  /// Whether a column is no further to a side than half a block past the outermost offset there.
+  private boolean within(Position column, long left, long right) {
+    long across = 2 * sign * (dx * (column.z() - at.z()) - dz * (column.x() - at.x()));
+    long half = across < 0 ? 1 - 2 * left : 2 * right + 1;
+    return across * across <= half * half * (dx * dx + dz * dz);
+  }
+
+  private boolean alongX() {
+    return Math.abs(dx) >= Math.abs(dz);
+  }
+
+  private Position column(long along, long row) {
+    return alongX() ? new Position(along, 0, row) : new Position(row, 0, along);
+  }
+
+  /// The row where the line crosses a face at a coordinate on its nearer axis.
+  private long middle(long front) {
+    return alongX()
+        ? at.z() + nearest((front - at.x()) * dz, dx)
+        : at.x() + nearest((front - at.z()) * dx, dz);
+  }
+
+  /// The coordinate, on the nearer axis, of the plane square to the line in one row.
+  private long square(long row) {
+    return alongX()
+        ? at.x() - nearest((row - at.z()) * dz, dx)
+        : at.z() - nearest((row - at.x()) * dx, dz);
+  }
+
+  /// The whole number nearest to a quotient, a half going away from zero, so that the two sides of
+  /// the line round as mirror images.
+  private static long nearest(long over, long under) {
+    long whole = (2 * Math.abs(over) + Math.abs(under)) / (2 * Math.abs(under));
+    return Long.signum(over) * Long.signum(under) * whole;
+  }
+}
