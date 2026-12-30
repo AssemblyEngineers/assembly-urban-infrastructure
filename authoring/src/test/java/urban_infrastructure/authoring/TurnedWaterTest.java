@@ -137,9 +137,11 @@ final class TurnedWaterTest {
   @Test
   void leavesAStreamThatDoesNotFallAlone() {
     before.clear();
-    before.put(UNDER, water(2));
-    before.put(new Position(-1, 0, 0), water(1));
-    before.put(new Position(1, 0, 0), water(3));
+    before.put(WEST, water(1));
+    before.put(WATER, water(2));
+    before.put(EAST, water(3));
+    plan.clear();
+    plan.put(WATER, STONE);
 
     assertEquals(Optional.empty(), turned());
   }
