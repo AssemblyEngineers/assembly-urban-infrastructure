@@ -84,16 +84,67 @@ final class TunnelApproach {
 
   private final Map<Position, Pin> pins = new TreeMap<>(ORDER);
 
+  /// The ground before a front that a portal would hold, up to the height that it has.
+  private final Map<Position, Long> opened = new TreeMap<>(ORDER);
+
   private TunnelApproach() {}
 
   /// What the portals of a tunnel ask.
   static TunnelApproach of(Site site, List<TunnelMouth> mouths) {
     var approach = new TunnelApproach();
     mouths.forEach(mouth -> approach.hold(site, mouth));
+    var before = mouths.stream().map(mouth -> before(site, mouth)).toList();
+    before.forEach(approach::open);
     var held = new TreeSet<Position>(ORDER);
     held.addAll(approach.pins.keySet());
-    mouths.forEach(mouth -> approach.cut(site, mouth, held));
+    for (int i = 0; i < mouths.size(); i++) {
+      approach.cut(site, mouths.get(i), before.get(i), held);
+    }
     return approach;
+  }
+
+  /// The columns before the front of a slanted mouth that no station past it has. A front leaves
+  /// the plane square to the line, so on one side it stands further into the tunnel than the
+  /// station of its mouth, and what is between the two is approach all the same. The columns of
+  /// that station which its lining could reach are left: the station stands there for the ground
+  /// over them, and would move once an earthwork had cut it.
+  private static Set<Position> before(Site site, TunnelMouth mouth) {
+    var before = new TreeSet<Position>(ORDER);
+    var front = mouth.slant().flatMap(TunnelMouth.Slant::front);
+    if (front.isEmpty()) {
+      return before;
+    }
+    TunnelPortalShape shape = front.get().shape();
+    Position out = shape.out();
+    List<Position> stations = site.written().stations();
+    var nearest = HostLine.firstStations(stations, 0, stations.size() - 1);
+    var lined = new TreeMap<Position, Long>(ORDER);
+    add(lined, site.written(), half(mouth.left(), mouth.right()), 0, stations.size() - 1);
+    long most = 2 * half(mouth.portalLeft(), mouth.portalRight()) + 2;
+    for (Position face : front.get().face().keySet()) {
+      for (long step = 1; step <= most; step++) {
+        var at = new Position(face.x() + step * out.x(), 0, face.z() + step * out.z());
+        int inward = (HostLine.nearest(at, nearest) - mouth.station()) * mouth.sign();
+        if (front.get().ahead(at)
+            && shape.within(at, mouth.portalLeft(), mouth.portalRight())
+            && (inward < 0 || inward == 0 && !lined.containsKey(at))) {
+          before.add(at);
+        }
+      }
+    }
+    return before;
+  }
+
+  /// Lets go of the ground that is held before a front, which would stand in front of it. The
+  /// tunnel still takes from it what is in its way in.
+  private void open(Set<Position> before) {
+    for (Position column : before) {
+      Pin pin = pins.get(column);
+      if (pin != null) {
+        pins.remove(column);
+        opened.put(column, pin.top());
+      }
+    }
   }
 
   /// Holds the ground over the portal as it is, and over the tunnel behind it as far as the slopes
@@ -171,7 +222,7 @@ final class TunnelApproach {
 
   /// Asks for the floor level outside a portal: over the stations that were left out, and a little
   /// way past the portal where nothing was.
-  private void cut(Site site, TunnelMouth mouth, Set<Position> held) {
+  private void cut(Site site, TunnelMouth mouth, Set<Position> before, Set<Position> held) {
     StructureLine written = site.written();
     int station = mouth.station();
     int stations = written.stations().size();
@@ -200,6 +251,7 @@ final class TunnelApproach {
     if (beyond > 0 && !meets) {
       extend(columns, written, wide, end, mouth.sign(), beyond);
     }
+    before.forEach(column -> columns.putIfAbsent(column, written.stations().get(station).y()));
     boolean fills = site.cover().covered(station - site.built().first());
     columns.forEach((column, line) -> {
       // A column before the portal that the tunnel writes in, as at the stair of a slanted mouth,
@@ -294,6 +346,10 @@ final class TunnelApproach {
   /// The height up to which the ground of a column is asked to stay as it stands, which is below
   /// all ground where the floor level is asked for. Empty where nothing is asked.
   OptionalLong kept(Position column) {
+    Long before = opened.get(column);
+    if (before != null) {
+      return OptionalLong.of(before);
+    }
     Pin pin = pins.get(column);
     if (pin == null) {
       return OptionalLong.empty();

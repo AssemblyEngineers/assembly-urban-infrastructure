@@ -206,6 +206,53 @@ final class TunnelSlantedPortalTest {
     }
   }
 
+  /// A square face leaves the plane square to the line, so on one side of it there is ground before
+  /// the face and beside the mouth's own station.
+  @Test
+  void anEarthworkClearsTheGroundBeforeTheWholeFace() {
+    for (Line line : List.of(new Line(0, -20, 96, 11), new Line(96, 11, 0, -20))) {
+      BridgeSite site = site("std_bored", line, false);
+      site.bridge.put("clear_width", 7L);
+      site.ground = (x, _) -> 64 + Math.clamp((x + 16) / 2, 0, 24);
+
+      Solution solution = TunnelPortalSolveTest.solved(site);
+      site.build(TunnelPortalSolveTest.accept(site, solution));
+      TunnelPortalSolveTest.cut(site, TunnelPortalSolveTest.formation(solution));
+
+      assertTrue(solution.summary().contains(SQUARE), solution.summary());
+      assertEquals(List.of(), groundBeforeTheFace(site, line), line.toString());
+    }
+  }
+
+  /// The ground above the floor straight out from the face, as far as the face reaches to either
+  /// side of the line.
+  private static List<Position> groundBeforeTheFace(BridgeSite site, Line line) {
+    List<Position> face =
+        site.changes().entrySet().stream()
+            .filter(change -> change.getValue().equals("test:portal"))
+            .map(Map.Entry::getKey)
+            .toList();
+    long front = face.stream().mapToLong(Position::x).min().orElseThrow();
+    double widest =
+        face.stream()
+            .filter(at -> at.x() == front)
+            .mapToDouble(at -> Math.abs(line.aside(at)))
+            .max()
+            .orElseThrow();
+    var found = new ArrayList<Position>();
+    for (Position at : face) {
+      for (long x = front - 4; at.x() == front && x < front; x++) {
+        var before = new Position(x, at.y(), at.z());
+        if (at.y() > 64
+            && Math.abs(line.aside(before)) <= widest
+            && site.now(before).block().equals("minecraft:stone")) {
+          found.add(before);
+        }
+      }
+    }
+    return found;
+  }
+
   /// The lining nearer to the low ground, toward negative x, than any of the portal.
   private static List<Position> aheadOfTheFace(BridgeSite site) {
     long face =
