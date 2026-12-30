@@ -424,6 +424,120 @@ final class TunnelSlantedPortalTest {
     assertClear(site, line);
   }
 
+  /// Where the line climbs, the stations past an end reach higher than the mouth. The way in stops
+  /// at the mouth's own height, or it would take the ground from under the sand over the road.
+  @Test
+  void theWayInOfARisingLineLeavesNoSandHanging() {
+    Line line = new Line(new Position(60, 64, -22), new Position(98, 66, -10));
+    BridgeSite site = site("wide_ring", line, false);
+    site.bridge.put("clear_width", 4L);
+    site.types +=
+        TunnelPortalSolveTest.type(
+            "wide_ring",
+            "portal_form = collar\n  portal = portal\n  portal_out = 2\n  portal_up = 1");
+    site.rock = "minecraft:sand";
+    site.ground =
+        (x, z) -> {
+          var column = new Position(x, 0, z);
+          double inside = Math.min(line.along(column), line.length() - line.along(column));
+          return Math.clamp(64 + Math.round((inside + 0.3 * line.aside(column) - 5) * 3), 64, 100);
+        };
+
+    Solution solution = TunnelPortalSolveTest.solved(site);
+
+    assertTrue(solution.summary().contains("The near mouth is on a slant and " + SQUARE));
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+  }
+
+  /// A portal wider than the way reaches columns at its sides that need no cover, as those of a
+  /// portal that follows the stations don't, though the lining is all that stands in them.
+  @Test
+  void theLiningInAColumnOfThePortalNeedsNoCover() {
+    Line line = new Line(60, -22, 82, -10);
+    BridgeSite site = site("std_bored", line, false);
+    site.bridge.put("clear_width", 4L);
+    site.ground = (x, _) -> x >= 68 && x <= 74 ? 90 : 64;
+
+    Solution solution = TunnelPortalSolveTest.solved(site);
+
+    assertTrue(
+        solution.summary().contains("The near mouth is on a slant and " + EVEN),
+        solution.summary());
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+  }
+
+  /// The sweep also fills columns between two offsets on a slant, which no station is walked to.
+  /// One of those past the mouth station is the portal's too.
+  @Test
+  void aColumnThatTheSweepFillsPastAMouthNeedsNoCover() {
+    Line line = new Line(32, 0, 44, 38);
+    BridgeSite site = site("std_bored", line, false);
+    site.bridge.put("clear_width", 7L);
+    double half = line.length() / 2 - 4;
+    site.ground =
+        (x, z) -> {
+          double far = Math.abs((x - 38) * 0.46 + (z - 19) * 0.89);
+          double wave = 1.4 * (Math.sin(x / 4.1 + 1.4) + Math.sin(z / 5.3 + 3.6));
+          return 64 + Math.round(Math.clamp(half - far + wave, 0, 24));
+        };
+
+    Solution solution = TunnelPortalSolveTest.solved(site);
+
+    assertTrue(
+        solution.summary().contains("The near mouth is on a slant and " + SQUARE),
+        solution.summary());
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+  }
+
+  /// A front opens cells that the line's own portal would leave shut. Where water stands beside one
+  /// of them, the mouth keeps its own front instead of stopping the tunnel.
+  @Test
+  void waterBesideTheOpeningOfAFrontLeavesTheMouthAsItWas() {
+    Line line = new Line(60, -22, 77, 12);
+    BridgeSite site = site("wide_head", line, false);
+    site.bridge.put("clear_width", 4L);
+    site.types +=
+        TunnelPortalSolveTest.type(
+            "wide_head", "portal = portal\n  portal_out = 6\n  portal_up = 4");
+    site.ground =
+        (x, z) -> {
+          double along = line.along(new Position(x, 0, z));
+          boolean inside = z >= -13 && z <= 3 || along >= 9 && along <= line.length() - 9;
+          return inside ? 90 : 64;
+        };
+    for (long x = 63; x <= 65; x++) {
+      for (long z = -17; z <= -15; z++) {
+        site.blocks.put(new Position(x, 64, z), "minecraft:water");
+        site.blocks.put(new Position(x, 65, z), "minecraft:water");
+      }
+    }
+
+    Solution solution = TunnelPortalSolveTest.solved(site);
+
+    assertTrue(solution.summary().contains("open beside water or lava"), solution.summary());
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+  }
+
+  /// The way straight out of a front is judged with the front, so that a box that it would empty
+  /// gives the mouth another shape.
+  @Test
+  void aProtectedBoxInTheWayOutOfAFrontGivesTheMouthAnotherShape() {
+    Line line = new Line(60, -22, 62, 18);
+    BridgeSite site = site("ringed", line, false);
+    site.bridge.put("clear_width", 4L);
+    site.ground =
+        (x, z) -> {
+          double along = line.along(new Position(x, 0, z));
+          return along >= 9 && along <= line.length() - 9 ? 90 : 64;
+        };
+    site.protections.add(new Box(new Position(58, 68, 9), new Position(59, 71, 10)));
+
+    Solution solution = TunnelPortalSolveTest.solved(site);
+
+    assertTrue(solution.summary().contains("reach into a protected box"), solution.summary());
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+  }
+
   /// A tunnel through a ridge that crosses the line and rises a block a block from four blocks
   /// inside each end, so that both mouths stand in the middle of the line.
   private static BridgeSite underARidge(String type, Line line, long width) {

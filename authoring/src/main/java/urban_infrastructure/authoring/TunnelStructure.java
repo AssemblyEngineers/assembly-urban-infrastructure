@@ -506,11 +506,26 @@ final class TunnelStructure extends StructureDesign {
                 .isPresent();
   }
 
+  /// The cells where water or lava stood before this tunnel.
+  private Predicate<Position> liquid() {
+    var context = new StructureContext(problem, world, NaturalGround.read(problem), this);
+    return at ->
+        context
+            .block(at)
+            .filter(
+                state -> SupportBlocks.holdsWater(state) || state.block().equals("minecraft:lava"))
+            .isPresent();
+  }
+
   @Override
   protected TypeLayout lay() {
     var room =
         new TunnelRoom(
-            Optional.of(problem.bounds()), crossed, TunnelNeighbors.of(problem, written), built());
+            Optional.of(problem.bounds()),
+            crossed,
+            TunnelNeighbors.of(problem, written),
+            built(),
+            liquid());
     layout = TypeLayout.lay(type, request, stretch.ends(), room);
     bore = layout.clear();
     emptied = bore;
@@ -773,8 +788,8 @@ final class TunnelStructure extends StructureDesign {
     survey.requireUnbuilt(context.subject(), emptied);
   }
 
-  /// The columns, at height 0, of the fronts of slanted mouths and of what joins them to the walked
-  /// lining. They are of the portals and need no cover, as a collar doesn't.
+  /// The columns, at height 0, of the fronts of slanted mouths, of what joins them to the walked
+  /// lining and of what else is the portal's there. None of them need cover, as a collar doesn't.
   private static Set<Position> fronts(List<TunnelMouth> mouths) {
     var found = new LinkedHashSet<Position>();
     mouths.stream()
@@ -782,6 +797,7 @@ final class TunnelStructure extends StructureDesign {
         .forEach(front -> {
           found.addAll(front.face().keySet());
           found.addAll(front.behind().keySet());
+          found.addAll(front.portal());
         });
     return found;
   }

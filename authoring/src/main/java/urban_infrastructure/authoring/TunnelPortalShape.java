@@ -97,6 +97,11 @@ record TunnelPortalShape(Position at, long dx, long dz, int sign) {
     return ahead >= 0 || ahead * ahead <= 2 * (dx * dx + dz * dz);
   }
 
+  /// Whether a column is further out than the mouth station.
+  boolean past(Position column) {
+    return dx * (column.x() - at.x()) + dz * (column.z() - at.z()) > 0;
+  }
+
   /// Whether the way in from past the end can still take a column: it reaches no more than two
   /// blocks into the tunnel.
   boolean taken(Position column) {

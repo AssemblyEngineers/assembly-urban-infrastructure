@@ -27,12 +27,17 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param face the columns of the front, each with whether it is over the opening
 /// @param behind the columns within the lining that are ahead of the walked lining, those of the
 ///   front among them, each with its offset from the line
+/// @param portal the further columns that are the portal's and need no cover: those of a portal of
+///   the line's own shape, and those behind the front that are past the mouth station and no
+///   further to a side than such a portal, which that one would leave to its way in. The lining
+///   that is walked may be all that stands in them
 record TunnelFront(
     TunnelPortalShape shape,
     boolean square,
     long shift,
     Map<Position, Boolean> face,
-    Map<Position, Long> behind) {
+    Map<Position, Long> behind,
+    Set<Position> portal) {
 
   private static final List<Position> SIDES =
       List.of(
@@ -104,11 +109,23 @@ record TunnelFront(
                     reach.open())
                 : shape.evenFrame(
                     shift, reach.portal().left(), reach.portal().right(), reach.open()));
-    var front = new TunnelFront(shape, square, shift, face, new LinkedHashMap<>());
+    var portal =
+        new LinkedHashSet<>(
+            TunnelFace.columns(
+                    walk,
+                    reach.station(),
+                    shape.sign(),
+                    reach.open().left(),
+                    reach.open().right(),
+                    reach.portal().left(),
+                    reach.portal().right())
+                .keySet());
+    var front = new TunnelFront(shape, square, shift, face, new LinkedHashMap<>(), portal);
     if (!square) {
       front.joinCorners(reach);
     }
     front.reachBack(reach, walked, nearest);
+    front.takePast(reach);
     face.keySet().removeIf(theirs);
     front.behind().keySet().removeIf(theirs);
     walked.removeIf(theirs);
@@ -215,6 +232,22 @@ record TunnelFront(
             && (back < stop && shape.unreached(column)
                 || standsFor(column, row, reach.open(), walked))) {
           behind.put(column, shape.offset(column));
+        }
+      }
+    }
+  }
+
+  /// A column past the mouth station that the line's own portal would be wide enough for is the
+  /// portal's, also where the sweep alone fills it, between two offsets on a slant.
+  private void takePast(Reach reach) {
+    long rows = reach.depth() + 2 * Math.abs(square ? 0 : shift);
+    long middle = shape.row(shape.at());
+    for (long row = middle - rows; row <= middle + rows; row++) {
+      for (long back = 0; back < reach.depth(); back++) {
+        Position column = column(row, back);
+        if (shape.past(column)
+            && shape.within(column, reach.portal().left(), reach.portal().right())) {
+          portal.add(column);
         }
       }
     }

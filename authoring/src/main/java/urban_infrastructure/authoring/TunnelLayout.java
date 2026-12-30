@@ -730,7 +730,10 @@ final class TunnelLayout {
       }
       columns.put(column, frame.world(foot));
     }
-    return room.met(frame.request, columns, frame.world(line + across.top()));
+    var opening = new LinkedHashSet<Position>();
+    mouthOf(front, station, opening, false);
+    outOf(front, station, Closing.reach(frame.right - frame.left + 1), opening);
+    return room.met(frame.request, columns, frame.world(line + across.top()), opening);
   }
 
   /// Sets the columns of a front and of the lining behind it one by one, since no section of the
@@ -864,14 +867,26 @@ final class TunnelLayout {
   /// and beside the clear width is none of the way, and what lies straight out of its opening is.
   /// Within the clear width the way goes on behind the front, where the lining of the stations
   /// inside would stand in it. Each station's cell strays from the line, so the far end of a short
-  /// tunnel may count a column beside the opening of the near one to its clear width.
+  /// tunnel may count a column beside the opening of the near one to its clear width. Behind the
+  /// front the way is only as high as the mouth: where the line climbs, a station past the end
+  /// reaches into the roof, and ground would hang there over the road.
   private void openAhead(TunnelFront front, int station, int reach, Set<Position> cells) {
     Set<Position> jambs = jambs();
+    long bottom = frame.world(floor(station));
+    long top = frame.world(crown(station));
     cells.removeIf(at -> {
       var column = new Position(at.x(), 0, at.z());
       return !front.ahead(column)
-          && (jambs.contains(column) || !front.shape().within(column, frame.left, frame.right));
+          && (at.y() < bottom
+              || at.y() > top
+              || jambs.contains(column)
+              || !front.shape().within(column, frame.left, frame.right));
     });
+    outOf(front, station, reach, cells);
+  }
+
+  /// The cells straight out of the opening of a front, as far as its way goes and the site does.
+  private void outOf(TunnelFront front, int station, int reach, Set<Position> cells) {
     Position step = front.shape().out();
     front
         .face()
