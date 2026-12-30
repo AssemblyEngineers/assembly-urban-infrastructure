@@ -159,6 +159,43 @@ final class SupplyParityTest {
   }
 
   @Test
+  void aNeighborsReturnedGroundCannotGiveBearingToAnUnknownRoadBlock() {
+    var design = fixed().design();
+    var road =
+        new Supports.Below(ROAD, Supports.Below.Kind.ROADWAY, List.of(new Position(8, 49, 0)));
+    var neighbor = new Supports.Below(LANE, Supports.Below.Kind.BESIDE, List.of());
+    var claimed = new Position(20, 53, 0);
+    var ground =
+        Map.of(
+            claimed,
+            SolvedExample.STONE,
+            new Position(20, 52, 0),
+            SolvedExample.STONE,
+            new Position(20, 51, 0),
+            SolvedExample.STONE);
+    var supplies =
+        Map.of(
+            ROAD, new TypeSupports.Supply(Set.of(claimed), Map.of()),
+            LANE, new TypeSupports.Supply(Set.of(), ground, ground.keySet()));
+
+    var result =
+        TypeSupports.of(design.type(), design.request())
+            .settle(
+                design.problem(),
+                design.problem().world(),
+                Set.of(),
+                List.of(road, neighbor),
+                false,
+                Set.of(LANE),
+                Optional.empty(),
+                supplies);
+
+    assertEquals(SolvedExample.STONE, result.question().world().block(claimed).orElseThrow());
+    var refusal = assertInstanceOf(Supports.Answer.Refused.class, result.answer());
+    assertEquals(Optional.of(ROAD), refusal.rejections().getFirst().crossed());
+  }
+
+  @Test
   void refusesGroundThatIsAlsoTakenOrHasNoState() {
     var design = fixed().design();
     var at = new Position(20, 51, 0);

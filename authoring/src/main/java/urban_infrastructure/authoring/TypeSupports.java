@@ -294,7 +294,7 @@ public final class TypeSupports {
             returns(host),
             supplied,
             missing);
-    var trial = new BridgeTrialWorld(problem, before, crossings, given, candidate, designOnly);
+    var trial = new BridgeTrialWorld(problem, before, crossings, given, candidate, supplied);
     Placement placement =
         place(
             Optional.of(trial),

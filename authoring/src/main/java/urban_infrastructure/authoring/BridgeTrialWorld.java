@@ -38,7 +38,7 @@ final class BridgeTrialWorld implements SnapshotWorld {
       StructureCrossings.TrialCrossings crossings,
       Set<Name> bridges,
       Optional<Name> candidate,
-      List<Name> designOnly) {
+      Map<Name, TypeSupports.Supply> supplies) {
     this.problem = problem;
     this.snapshot = new Reread.Shown(before, crossings.shown());
     this.shown = crossings.shown().keySet();
@@ -47,20 +47,21 @@ final class BridgeTrialWorld implements SnapshotWorld {
     this.known = new HashSet<>(bridges);
     known.add(problem.element().name());
     candidate.ifPresent(known::add);
-    this.designOnly = new HashSet<>(designOnly);
+    this.designOnly = supplies.keySet();
     crossings
         .below()
         .forEach(one -> {
           known.add(one.name());
-          if (this.designOnly.contains(one.name())
+          var supply = supplies.get(one.name());
+          if (supply != null
               && one.kind() != Supports.Below.Kind.WATER
               && one.kind() != Supports.Below.Kind.ROADWAY) {
-            unrecorded.addAll(one.cells());
+            // A different element can show ground here without accounting for this claim.
+            for (var at : one.cells()) {
+              if (!supply.shown().containsKey(at)) unrecorded.add(at);
+            }
           }
         });
-    // A known state is surveyed exactly as a write from a solved file. Only an unknown
-    // block of the design needs to be kept out of the search for bearing.
-    unrecorded.removeAll(shown);
   }
 
   /// The laid deck can reach cells that a survey of the ground never reads.
