@@ -83,26 +83,60 @@ record BridgeDesign(
 
   /// The world as the supports see it. What the carried element holds of its deck is its block, and
   /// what is built in a column of a structure that meets this one is that one's: neither bears nor
-  /// stands in a support's way.
+  /// stands in a support's way. What a crossed element built is no ground, so no support stands on
+  /// it.
   SupportWorld supportWorld() {
-    return supportWorld(request, world, ground, hostSet);
-  }
-
-  static SupportWorld supportWorld(
-      TypeRequest request, SnapshotWorld world, NaturalGround ground, Set<Position> hostSet) {
-    return supportWorld(request, world, ground, hostSet::contains);
+    return supportWorld(
+        request, world, ground, hostSet::contains, StructureCrossings.built(crossed));
   }
 
   /// A trial can also identify blocks of its candidate among the cells that the site owns.
   static SupportWorld supportWorld(
-      TypeRequest request, SnapshotWorld world, NaturalGround ground, Predicate<Position> owned) {
+      TypeRequest request,
+      SnapshotWorld world,
+      NaturalGround ground,
+      Predicate<Position> owned,
+      Set<Position> crossedBuilt) {
     var joined = new JoinedEnds(request);
     SupportWorld all = SupportWorld.of(world, ground, _ -> false, StructureBlocks.WORLD_BOTTOM);
-    return SupportWorld.of(
-        world,
-        ground,
-        at -> owned.test(at) || joined.theirs(at) && !all.natural(at),
-        StructureBlocks.WORLD_BOTTOM);
+    SupportWorld standing =
+        SupportWorld.of(
+            world,
+            ground,
+            at -> owned.test(at) || joined.theirs(at) && !all.natural(at),
+            StructureBlocks.WORLD_BOTTOM);
+    return noGround(standing, crossedBuilt::contains);
+  }
+
+  /// The world with the blocks of `built` as no ground: they neither bear nor pass for natural, so
+  /// that a column reads on past them.
+  static SupportWorld noGround(SupportWorld world, Predicate<Position> built) {
+    return new SupportWorld() {
+      @Override
+      public Optional<BlockState> block(Position at) {
+        return world.block(at);
+      }
+
+      @Override
+      public boolean bears(Position at) {
+        return world.bears(at) && !built.test(at);
+      }
+
+      @Override
+      public boolean firm(Position at) {
+        return world.firm(at) && !built.test(at);
+      }
+
+      @Override
+      public boolean natural(Position at) {
+        return world.natural(at) && !built.test(at);
+      }
+
+      @Override
+      public boolean owned(Position at) {
+        return world.owned(at);
+      }
+    };
   }
 
   /// Reads the design of the solve's target.

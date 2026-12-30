@@ -471,9 +471,14 @@ public final class TypeSupports {
     SnapshotWorld snapshot = trial.<SnapshotWorld>map(world -> world).orElse(before);
     List<Supports.Below> below = crossings.below();
     Predicate<Position> unrecorded = at -> trial.filter(view -> view.owned(at)).isPresent();
+    Set<Position> crossedBuilt = StructureCrossings.built(below);
     SupportWorld base =
         BridgeDesign.supportWorld(
-            request, snapshot, natural, at -> carriedCells.contains(at) || unrecorded.test(at));
+            request,
+            snapshot,
+            natural,
+            at -> carriedCells.contains(at) || unrecorded.test(at),
+            crossedBuilt);
     SupportWorld world = trial.map(view -> view.survey(base)).orElse(base);
 
     // The candidate's own block cannot hold the deck or cover an obstruction when the site
@@ -481,8 +486,8 @@ public final class TypeSupports {
     Function<Position, Optional<BlockState>> ground =
         at ->
             StructureBlocks.block(snapshot, at)
-                .filter(
-                    _ -> !unrecorded.test(at) && trial.filter(view -> view.built(at)).isEmpty());
+                .filter(_ -> !unrecorded.test(at) && !crossedBuilt.contains(at))
+                .filter(_ -> trial.filter(view -> view.built(at)).isEmpty());
     Contact contact = contact(walk, at -> BridgeStructure.soilOrRock(natural, ground.apply(at)));
     Function<Map<Integer, Integer>, Supports.Question> questions =
         moves ->

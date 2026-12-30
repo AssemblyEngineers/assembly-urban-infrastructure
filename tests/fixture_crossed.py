@@ -128,6 +128,31 @@ def a_pier_beside_a_wall_off_a_roads_width(block, runtime, target):
         again(built)
 
 
+def a_pier_does_not_stand_on_a_stone_wall_over_rock(runtime, target):
+    """Over rock, a stone wall is as deep as a footing asks of ground. It is the road's all the
+    same, so the pier wanted over it takes another place."""
+
+    def rock(x, y, z):
+        return "stone" if y <= STREET_Y else "air"
+
+    with private_site(target) as site:
+        built = site_of(runtime, site, rock)
+        (site / "data/kits/street.aekit").write_text(
+            STREET_KIT.replace("minecraft:smooth_stone", "minecraft:stone")
+        )
+        built.write("road.ae", road("walled"))
+        built.write("bridge.ae", over("arch", 16, "crosses = [road]", first=6))
+        summaries = built.build()
+        assert "road is in the way" in summaries["arch"], summaries
+        stands = built.standing()
+        for x in (15, 23):
+            assert stands[x, STREET_Y + 1, 16]["block"] == "minecraft:stone", x
+            over_it = stands.get((x, STREET_Y + 2, 16))
+            assert over_it is None or over_it["block"] == AIR, (x, over_it)
+        assert summaries_of(built)["arch"] == summaries["arch"]
+        again(built)
+
+
 def a_block_over_a_wall_is_not_the_roads(runtime, target):
     """A road's blocks off its width name their own cells, not the columns they stand in."""
     # Over the wall and under the deck.
@@ -342,6 +367,7 @@ def a_shaft_under_a_road_that_hangs_over_it(runtime, target):
 
 CROSSED_CHECKS = (
     a_pier_beside_a_wall_on_a_road,
+    a_pier_does_not_stand_on_a_stone_wall_over_rock,
     *(functools.partial(a_pier_beside_a_wall_off_a_roads_width, block)
       for block in ("minecraft:smooth_stone", "minecraft:stone")),
     a_block_over_a_wall_is_not_the_roads,

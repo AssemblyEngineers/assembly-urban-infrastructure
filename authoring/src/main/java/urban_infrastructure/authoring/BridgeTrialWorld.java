@@ -126,33 +126,7 @@ final class BridgeTrialWorld implements SnapshotWorld {
   /// Keep the captured state but classify blocks of a supplied element as built. In particular an
   /// actual wall of stone is neither natural ground nor a footing, even off the design.
   SupportWorld survey(SupportWorld world) {
-    if (designOnly.isEmpty()) return world;
-    return new SupportWorld() {
-      @Override
-      public Optional<BlockState> block(Position at) {
-        return world.block(at);
-      }
-
-      @Override
-      public boolean bears(Position at) {
-        return world.bears(at) && !built(at);
-      }
-
-      @Override
-      public boolean firm(Position at) {
-        return world.firm(at) && !built(at);
-      }
-
-      @Override
-      public boolean natural(Position at) {
-        return world.natural(at) && !built(at);
-      }
-
-      @Override
-      public boolean owned(Position at) {
-        return world.owned(at);
-      }
-    };
+    return designOnly.isEmpty() ? world : BridgeDesign.noGround(world, this::built);
   }
 
   /// A layout can include a cell before the world is asked about it. Only a builder query, not

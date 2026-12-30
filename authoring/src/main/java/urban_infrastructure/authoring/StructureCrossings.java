@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
@@ -425,6 +426,16 @@ final class StructureCrossings {
   ///   then z, then y: every cell that a structure fills, and of any other element those off its
   ///   roadway that hold neither air, water nor ground
   record Blocks(Map<Position, BlockState> shown, List<Position> built) {}
+
+  /// The cells that what a structure crosses built, by what the structure reads below itself.
+  static Set<Position> built(List<Supports.Below> below) {
+    return below.stream()
+        .filter(crossing ->
+            crossing.kind() == Supports.Below.Kind.BLOCKS
+                || crossing.kind() == Supports.Below.Kind.BUILT)
+        .flatMap(crossing -> crossing.cells().stream())
+        .collect(Collectors.toSet());
+  }
 
   /// Reads the blocks of an element that the caller has in `crosses`. The solve of a structure that
   /// crosses it reads them here, so a caller that reads the world through the shown blocks and

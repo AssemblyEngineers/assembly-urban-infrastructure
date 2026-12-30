@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -98,7 +99,7 @@ final class SupplyParityTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
-  void aShownStoneWallHoldsTheFootingAsInTheBridgeSolve(boolean standing) {
+  void aShownStoneWallIsNoGroundForTheFooting(boolean standing) {
     var site = fixed();
     var shown = new TreeMap<Position, BlockState>();
     for (int x = 18; x <= 22; x++) {
@@ -118,15 +119,15 @@ final class SupplyParityTest {
 
     var result = trial(site.design(), road, new TypeSupports.Supply(Set.of(), shown));
 
-    var placed = assertInstanceOf(Supports.Answer.Placed.class, result.answer());
-    assertEquals(List.of(OptionalLong.of(54)), placed.places().getFirst().footings());
+    var refusal = assertInstanceOf(Supports.Answer.Refused.class, result.answer());
+    assertEquals(Optional.of(LANE), refusal.rejections().getFirst().crossed());
     var blocks = result.question().below().getLast();
     assertEquals(Supports.Below.Kind.BLOCKS, blocks.kind());
     assertEquals(shown.keySet(), Set.copyOf(blocks.cells()));
   }
 
   @Test
-  void aThreeBlockWallUnderThePierBearsInTheNamedTrialAndTheBridgeSolve() {
+  void aThreeBlockWallUnderThePierBearsInNeitherTheNamedTrialNorTheBridgeSolve() {
     var site = fixed();
     var cells = new ArrayList<SolvedCell>();
     for (int y = 49; y <= 51; y++) {
@@ -135,10 +136,11 @@ final class SupplyParityTest {
 
     var result = compare(site, Supports.Below.Kind.ROADWAY, cells, "stone wall");
 
-    var placed = assertInstanceOf(Supports.Answer.Placed.class, result.answer());
-    assertEquals(List.of(OptionalLong.of(52)), placed.places().getFirst().footings());
-    assertEquals(placed, TypeSupports.place(site.design()).outcome().answer());
-    site.solved();
+    var refusal = assertInstanceOf(Supports.Answer.Refused.class, result.answer());
+    assertEquals(Optional.of(LANE), refusal.rejections().getFirst().crossed());
+    assertEquals(refusal, TypeSupports.place(site.design()).outcome().answer());
+    var stop = site.stopped().stops().getFirst();
+    assertEquals(refusal.rejections().getFirst().box(), stop.box());
   }
 
   @Test
@@ -209,8 +211,8 @@ final class SupplyParityTest {
 
   @ParameterizedTest
   @ValueSource(ints = {204, 10464})
-  void threeStackedBlocksOfACrossedStructureGiveTheSameBearingAsItsFile(int seed) {
-    // Keep only the three blocks that changed the answer in each seeded world.
+  void threeStackedBlocksOfACrossedStructureGiveNoBearingAsInItsFile(int seed) {
+    // Keep only the three blocks of each seeded world that a footing could stand on.
     boolean piers = seed == 204;
     int length = piers ? 49 : 24;
     int floor = piers ? 44 : 45;
@@ -226,13 +228,20 @@ final class SupplyParityTest {
     }
     var cells = new ArrayList<SolvedCell>();
     int bottom = piers ? 46 : 61;
+    int column = piers ? 19 : 20;
     for (int y = bottom; y < bottom + 3; y++) {
-      cells.add(new SolvedCell(new Position(piers ? 19 : 20, y, -1), null, SolvedExample.DECK));
+      cells.add(new SolvedCell(new Position(column, y, -1), null, SolvedExample.DECK));
     }
 
     var result = compare(site, Supports.Below.Kind.BUILT, cells, "seed " + seed);
 
-    assertInstanceOf(Supports.Answer.Refused.class, result.answer());
+    var placed = assertInstanceOf(Supports.Answer.Placed.class, result.answer());
+    var onTheStack = OptionalLong.of(bottom + 3);
+    for (var place : placed.places()) {
+      assertFalse(
+          place.station() == column && place.footings().contains(onTheStack), place.toString());
+    }
+    assertEquals(placed, TypeSupports.place(site.design()).outcome().answer());
   }
 
   @Test
