@@ -1304,14 +1304,17 @@ cover.
 A headwall reaches `portal_out` past the lining on each side and `portal_up` over the roof. Its
 columns beside the clear space go down to [bearing](#words) on `rock` with three courses or more, as
 the columns of a wall do, and its lintel lies on them. The mouth stays as wide and as high as the
-clear space. Past an end that carries a road, nothing of a portal stands over the deck up to the
-clear height, except that the front of a slanted mouth can take a column or two at the deck's edge,
-beside the clear width. Where the line leaves a mouth at a slant to x and z, a headwall or collar takes one of
-[two shapes](../README.md#tunnel-portals). On a bend that is more than a shape allows, and on a
-slant where neither shape has room, its front follows the stations: where their offsets skip a column
-seen from the front, the portal fills it from the floor to the top of its face, or over the clear
-height alone above the opening. The portal also fills gaps between its front and the lining. The front row of a tunnel's own floor across
-the opening takes the `portal` block as a sill. A tunnel that carries a road keeps the road's floor.
+clear space, short of a block's jag: where one of the two shapes below crosses a slanted line, a
+block of it can reach into the edge of the clear width by less than a block. Past an end that
+carries a road, nothing of a portal stands over the deck up to the clear height, except that the
+front of a slanted mouth can take a column or two at the deck's edge, beside the clear width. Where
+the line leaves a mouth at a slant to x and z, a headwall or collar takes one of [two
+shapes](../README.md#tunnel-portals). On a bend that is more than a shape allows, and on a slant
+where neither shape has room, its front follows the stations: where their offsets skip a column seen
+from the front, the portal fills it from the floor to the top of its face, or over the clear height
+alone above the opening. The portal also fills gaps between its front and the lining. The front row
+of a tunnel's own floor across the opening takes the `portal` block as a sill. A tunnel that carries
+a road keeps the road's floor.
 
 These three are short ways to write common portals. A type with `portal_section` draws any other from
 a section of the kit, and gives no `portal`, `portal_form`, `portal_up` or `portal_out`.
