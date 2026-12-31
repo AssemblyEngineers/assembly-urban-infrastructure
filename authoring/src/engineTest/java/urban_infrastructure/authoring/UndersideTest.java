@@ -327,6 +327,52 @@ final class UndersideTest {
     lined.solved();
   }
 
+  /// A station of a slanted deck can stand in two columns, and rock under one of them leaves the
+  /// other open unless the underside is set there.
+  @Test
+  void coversAColumnWhoseNeighborAlongTheStationStandsOnRock() {
+    var line = List.of(at(0, 64, 0), at(36, 64, 17));
+    BridgeSite site =
+        site(new Deck("slanted", line, List.of(), 5, false), underside(UNDER_DECK, 3));
+    site.ground = (x, z) -> Math.floorMod(x + z, 2) == 0 ? 62 : 40;
+
+    Map<Position, String> with = built(site);
+
+    var open = new ArrayList<Position>();
+    with.forEach((cell, block) -> {
+      if (block.equals("test:deck") && site.ground.applyAsLong(cell.x(), cell.z()) == 40) {
+        for (long y = 61; y <= 63; y++) {
+          if (!with.containsKey(at(cell.x(), y, cell.z()))) {
+            open.add(at(cell.x(), y, cell.z()));
+          }
+        }
+      }
+    });
+    assertEquals(List.of(), open.stream().limit(20).toList());
+  }
+
+  /// Where a road climbs round and crosses over itself, a column has a deck on each pass, and each
+  /// of the two is covered.
+  @Test
+  void coversBothDecksOfARoadThatPassesOverItself() {
+    var corners =
+        List.of(at(0, 64, 0), at(40, 64, 0), at(40, 68, 20), at(20, 68, 20), at(20, 68, -20));
+    var deck = new Deck("crossing", corners, List.of(0L, 0L, 0L), 5, true);
+    BridgeSite site = site(deck, underside(UNDER_DECK, 1));
+    // The two passes are side by side at the edge of the crossing, which reads as one step.
+    site.bridge.put("max_step", 4L);
+
+    Map<Position, String> with = built(site);
+
+    var surface = CarriedDeck.whole(StructureLine.read(site.problem()), deck.width());
+    assertEquals(
+        List.of(),
+        surface.stream()
+            .filter(top -> !with.containsKey(at(top.x(), top.y() - 1, top.z())))
+            .limit(20)
+            .toList());
+  }
+
   /// A road or water whose top is at 55, under the middle of a span.
   private static void passUnder(String setting, BridgeSite site) {
     if (setting.equals("clear_over_road")) {

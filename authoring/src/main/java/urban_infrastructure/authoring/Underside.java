@@ -75,7 +75,7 @@ final class Underside {
       }
       for (long y = lowest - 1; y >= bottom && y > rock; y--) {
         var at = new Position(top.x(), y, top.z());
-        if (!frame.gapped(at) && !frame.reserved.contains(at)) {
+        if (!frame.reserved.contains(at)) {
           frame.loose.merge(at, held, Spare::winner);
         }
       }
