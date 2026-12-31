@@ -1,5 +1,5 @@
-"""A bridge over another bridge. The lower one passes under as its road does, so the upper one
-keeps a support in its place unless the support would fill one of its blocks."""
+"""A bridge over another bridge. The two pass each other, so each keeps a support in its place
+unless the support would fill one of the other's blocks."""
 
 import functools
 from contextlib import contextmanager
@@ -50,6 +50,10 @@ def ground(x, y, z):
     return "stone" if y <= 61 else "dirt" if y <= 64 else "air"
 
 
+def rock(x, y, z):
+    return "stone" if y <= 61 else "air"
+
+
 def road(name, line, width=13):
     return (
         f"road {name} {{\n  line = {line}\n  width = {width}\n"
@@ -76,14 +80,14 @@ def upper_texts(*members, crosses="lower", line="[[40, 84, 28], [40, 84, 52]]"):
 
 
 @contextmanager
-def crossing(runtime, target, lower=COVERED):
+def crossing(runtime, target, lower=COVERED, upper=COVERED, floor=ground):
     with private_site(target) as site:
-        built = Built(runtime, site, chunks=(4, 4), ground=ground)
+        built = Built(runtime, site, chunks=(4, 4), ground=floor)
         text = (site / "site.ae").read_text()
         (site / "site.ae").write_text(text.replace("max = [63, 8, 63]", "max = [63, 120, 63]"))
         (site / "data/kits/wide.aekit").write_text(KIT)
         (site / "types.ae").write_text(
-            f"bridge_type lower_t {{\n{lower}}}\nbridge_type upper_t {{\n{COVERED}}}\n"
+            f"bridge_type lower_t {{\n{lower}}}\nbridge_type upper_t {{\n{upper}}}\n"
         )
         yield built
 
@@ -102,12 +106,12 @@ def settled(built):
     built.settle()
 
 
-def stays_as_built(line, street, runtime, target):
+def stays_as_built(line, street, runtime, target, over="[[40, 84, 28], [40, 84, 52]]", **scene):
     """Built in one run or one after the other, the two bridges stand alike, and solving either
     again writes nothing. The upper one may also cross a road on the ground, which no bridge
     carries."""
-    upper = upper_texts(crosses="lower, street" if street else "lower")
-    with crossing(runtime, target) as built:
+    upper = upper_texts(crosses="lower, street" if street else "lower", line=over)
+    with crossing(runtime, target, **scene) as built:
         if street:
             built.write("street.ae", road("street", street, width=3))
         built.write("lower.ae", *lower_texts(line))
@@ -115,7 +119,7 @@ def stays_as_built(line, street, runtime, target):
         built.build()
         settled(built)
         at_once = built.standing()
-    with crossing(runtime, target) as built:
+    with crossing(runtime, target, **scene) as built:
         if street:
             built.write("street.ae", road("street", street, width=3))
         built.write("lower.ae", *lower_texts(line))
@@ -189,6 +193,16 @@ COVERED_CHECKS = (
     functools.partial(stays_as_built, SLANTED, None),
     functools.partial(stays_as_built, BENT, None),
     functools.partial(stays_as_built, ACROSS, "[[28, 64, 32], [52, 64, 32]]"),
+    # On rock a footing of the upper bridge ends under a cap of the lower one.
+    functools.partial(
+        stays_as_built,
+        "[[30, 74, 40], [54, 74, 40]]",
+        None,
+        over="[[40, 84, 10], [40, 84, 62]]",
+        lower=PIERS.replace("footing = footing", "footing = footing cap = beam"),
+        upper=PIERS,
+        floor=rock,
+    ),
     a_bridge_beside_below_leaves_a_support_out,
     a_cap_wider_than_its_road_is_cleared,
     the_lower_bridge_is_taken_out_again,
