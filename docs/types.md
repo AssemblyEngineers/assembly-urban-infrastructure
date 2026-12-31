@@ -241,9 +241,9 @@ every 6 blocks.
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `supports` | Records | None | What holds the bridge up |
+| `heads` | Records | None | The [steps of the tops](#the-top-of-a-support) of supports. Bridges only |
 | `guides` | Records | None | The named lines of its shape |
 | `points` | Records | None | The [points](#points) that guides go through |
-| `heads` | Records | None | The [steps of the tops](#the-top-of-a-support) of supports. Bridges only |
 | `sections` | Records | None | Kit sections drawn along guides |
 | `braces` | Records | None | Straight members between guides |
 | `slots` | Records | None | Places other elements bind to |
