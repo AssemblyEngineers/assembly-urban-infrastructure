@@ -534,12 +534,69 @@ final class WeirDamTest {
       site.dam.put("path", List.of(at(0, 64, -12), at(0, 64, 12)));
       site.weir.put("remove", 1);
       builtAgain(site);
-      site.blocks.replaceAll(
-          (_, state) -> StructureRecord.flows(state) ? WeirSite.AIR : state);
+      site.blocks.replaceAll((_, state) -> StructureRecord.flows(state) ? WeirSite.AIR : state);
       site.dam.put("path", moved);
 
       assertInstanceOf(Solution.class, site.solveDam(), "moved to " + moved);
     }
+  }
+
+  /// A rolled back take-out leaves the solver the same files and world as one that was never
+  /// applied, so these cover both.
+  @Test
+  void aDamRaisedAfterADroppedTakeOutStillGivesBackTheFirstGround() {
+    changedAfterADroppedTakeOut(
+        WeirSite::dammed,
+        site -> {
+          site.dam.put("path", List.of(at(0, 65, -12), at(0, 65, 12)));
+          // A higher crest leaves the lake where it was.
+          site.dam.put("water_level", 64L);
+        });
+  }
+
+  @Test
+  void aDamMadeLongerAfterADroppedTakeOutStillGivesBackTheFirstGround() {
+    changedAfterADroppedTakeOut(
+        WeirDamTest::overShallowPool,
+        site -> site.dam.put("path", List.of(at(0, 64, -12), at(0, 64, 13))));
+  }
+
+  /// The changed dam and its weir are what they are where no take-out was dropped, and taking both
+  /// out leaves nothing behind.
+  private static void changedAfterADroppedTakeOut(
+      Supplier<WeirSite> pool, Consumer<WeirSite> change) {
+    var direct = built(pool.get());
+    var dropped = dropped(built(pool.get()));
+    dropped.weir.remove("remove");
+    change.accept(direct);
+    change.accept(dropped);
+
+    assertEquals(builtAgain(direct), builtAgain(dropped));
+
+    assertEquals(Map.of(), takenOutWithItsWeir(direct));
+    assertEquals(Map.of(), takenOutWithItsWeir(dropped));
+  }
+
+  @Test
+  void aWeirPutBackUnderRunningWaterIsTakenOutAsIfTheTakeOutWereNeverDropped() {
+    var direct = running(overShallowPool());
+    var dropped = dropped(running(overShallowPool()));
+    dropped.weir.remove("remove");
+
+    originals(dropped.solved())
+        .forEach((at, original) -> assertFalse(StructureRecord.flows(original), at.toString()));
+    assertEquals(builtAgain(direct), builtAgain(dropped));
+
+    direct.weir.put("remove", 1);
+    dropped.weir.put("remove", 1);
+    assertEquals(builtAgain(direct), builtAgain(dropped));
+    assertEquals(takenOutWithItsWeir(direct), takenOutWithItsWeir(dropped));
+  }
+
+  private static Map<Position, BlockState> takenOutWithItsWeir(WeirSite site) {
+    site.weir.put("remove", 1);
+    site.dam.put("remove", 1);
+    return builtAgain(site);
   }
 
   /// A dam and its weir in the world, with the lake running through the weir's opening.
