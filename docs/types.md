@@ -305,6 +305,13 @@ comes up into the rows of the underside, as at a bank of bare rock, it sets noth
 solve can stop with `braces_reach_both_ends` or `nothing_floats`. Neither message names the
 underside or the rock. Raising the guide, or the end of the brace, by the underside's depth solves it.
 
+A guide beside the deck that counts from the soffit moves down with it, and into a bank of rock it
+can stop with `nothing_floats` too.
+
+Under a carried deck in a cutting about four blocks deep or deeper, an earthwork that fits the
+bridge covers the rock held at the ends of the deck with soil. The next solve finds no rock there
+and sets the underside, so a second plan writes a few blocks at the ends of the deck.
+
 The underside counts as the deck where two parts [reach one cell](#which-cell-wins). A guide,
 section or slot that counts from `deck` and lies where the underside is gives way to it, as it would
 to a thicker deck. To hang something under it, count from `soffit`.
