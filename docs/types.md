@@ -500,9 +500,11 @@ first solve. If a pier has no place clear of that tunnel, the solve stops and na
 
 A column that a leg, a footing or an abutment stands in lets nothing be, whatever the support's
 `bearing`, wherever its own blocks end and whether the deck covers it or not. A cap whose place would
-reach down to a built block cannot stand there either. A support moves off such a place where it has
-another within its range, and otherwise the solve stops and names the block. Where the places that are
-left keep neither the least distance nor `max_span`, the stop says that and names a block that took one.
+reach down to a built block cannot stand there either. The one exception is a bridge that carries a
+road which this one crosses: its blocks under this deck count only where a support would stand in
+them. A support moves off a taken place where it has another within its range, and otherwise the
+solve stops and names the block. Where the places that are left keep neither the least distance nor
+`max_span`, the stop says that and names a block that took one.
 
 When the solver moves a support that has `at` and `to` to find ground, every end of a built guide at
 the same fraction moves by as many stations, so a cable still peaks over its tower. A guide that is

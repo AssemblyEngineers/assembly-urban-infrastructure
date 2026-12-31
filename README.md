@@ -2537,8 +2537,10 @@ The built blocks of a bridge that `beside` does not link to this one, either way
 a solve where this one sets nothing. Where it wants a support, the place is not free, and the message
 suggests `beside`. That holds for a bridge that is built already, too: after another bridge was built
 under it, its next solve can move a pier. Let the new bridge name the older one, and the older one
-stays as it is. A block that a person placed stops the solve as before, and so does a block of
-another element that is not a bridge.
+stays as it is. A bridge that carries a road which this one crosses is the exception: its blocks
+under this deck take a support's place only where the support would stand in them, and a bridge that
+had moved a support for this reason before moves it back at its next solve. A block that a person
+placed stops the solve as before, and so does a block of another element that is not a bridge.
 A bridge that found another bridge's built block where it builds is solved again when another
 bridge of the site is added, changed or taken away.
 
