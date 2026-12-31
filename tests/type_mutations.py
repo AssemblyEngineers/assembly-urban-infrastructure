@@ -47,9 +47,9 @@ WORDS = {
     "section": {"conduit": "culvert"},
     "ladder": {"rungs": "bollard"},
 }
-ROLES = ("part", "footing", "cap", "coping", "abutment", "rib", "portal")
+ROLES = ("part", "footing", "cap", "coping", "abutment", "rib", "portal", "underside")
 SPARE_ROLE = "gate"
-REFERENCES = ("to", "from", "follows")
+REFERENCES = ("to", "from", "follows", "support")
 
 
 def types():
