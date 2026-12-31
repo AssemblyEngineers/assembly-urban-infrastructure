@@ -106,7 +106,7 @@ final class BridgeFormation {
   }
 
   /// The faces that [#claim] asks for at the ends with an abutment, which Studio draws.
-  static List<Face> faces(BridgeDesign design, Lowered lowered, Map<Position, Long> leftToRock) {
+  static List<Face> faces(BridgeDesign design, Map<Position, Long> leftToRock) {
     var rows = new TreeMap<Position, Held>(ORDER);
     Supports.Walked walk =
         Supports.walked(design.line(), design.problem()::lower, design.request().roles());

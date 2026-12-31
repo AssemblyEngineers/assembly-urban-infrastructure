@@ -56,16 +56,15 @@ final class BridgeDrawing {
                 width));
     bands.addAll(
         drawn.water(BridgeCheck.overWater(design, lowered), design.clearOverWater(), width));
-    return drawn.drawing(tracks, marks, bands, faces(design, layout, lowered));
+    return drawn.drawing(tracks, marks, bands, faces(design, layout));
   }
 
   /// The sides that the abutments' faces are on, each straight run of them as one line at the top
   /// of the block that the earthwork holds there.
-  private static List<SolvedDrawing.Line> faces(
-      BridgeDesign design, TypeLayout layout, Lowered lowered) {
+  private static List<SolvedDrawing.Line> faces(BridgeDesign design, TypeLayout layout) {
     Set<Position> alongX = new LinkedHashSet<>();
     Set<Position> alongZ = new LinkedHashSet<>();
-    for (BridgeFormation.Face face : BridgeFormation.faces(design, lowered, layout.leftToRock())) {
+    for (BridgeFormation.Face face : BridgeFormation.faces(design, layout.leftToRock())) {
       FormationDrawing.add(face.x(), face.top() + 1L, face.z(), face.side(), alongX, alongZ);
     }
     return FormationDrawing.joined(alongX, alongZ);
