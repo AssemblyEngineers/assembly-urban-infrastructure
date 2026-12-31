@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.LongBinaryOperator;
 import java.util.stream.Collectors;
@@ -318,7 +319,7 @@ final class TunnelLineTest {
         """
             .formatted(form);
 
-    TypeLayout layout = EngineSite.lay(type, TUNNEL, line, TypeDeck.none(), LOW);
+    TypeLayout layout = builtAround(type, line, LOW);
     Map<Position, Part> cells = blocks(layout);
     var spec =
         StructureType.read(TypeSite.problem(TypeText.read(type)), new Name("t"), TUNNEL)
@@ -460,10 +461,29 @@ final class TunnelLineTest {
     var ground = new TypeCells.Uneven((x, z) -> x == 37 && z == 390 ? 87 : 90, 90, 0, false);
     String type = "tunnel_type t { clear_width = 7 lining = [{ part = one }] portal = two }";
 
-    Map<Position, Part> cells = blocks(EngineSite.lay(type, TUNNEL, line, TypeDeck.none(), ground));
+    Map<Position, Part> cells = blocks(builtAround(type, line, ground));
 
     assertEquals("test:two", cells.get(at(37, 88, 390)).content().block());
     assertFalse(cells.containsKey(at(37, 87, 390)));
+  }
+
+  @Test
+  void aHeadwallNeedsRockUnderAColumnOfASquareFace() {
+    StructureLine line =
+        EngineSite.part(
+            List.of(at(6, 100, 384), at(88, 100, 412), at(130, 100, 392)),
+            List.of(0L, 40L, 0L),
+            39,
+            115);
+    var ground = new TypeCells.Uneven((x, z) -> x == 33 && z == 388 ? 87 : 90, 90, 0, false);
+    String type = "tunnel_type t { clear_width = 7 lining = [{ part = one }] portal = two }";
+
+    TypeLayout layout = EngineSite.lay(type, TUNNEL, line, TypeDeck.none(), ground);
+    Map<Position, Part> cells = blocks(layout);
+
+    assertTrue(layout.mouths().getFirst().slant().orElseThrow().front().orElseThrow().square());
+    assertEquals("test:two", cells.get(at(33, 88, 388)).content().block());
+    assertFalse(cells.containsKey(at(33, 87, 388)));
   }
 
   @Test
@@ -716,6 +736,37 @@ final class TunnelLineTest {
             .toList();
     assertEquals(0, taken.size(), () -> "blocks taken, such as " + taken.getFirst());
     assertFalse(named(with, "test:lamp").isEmpty());
+  }
+
+  /// Lays a tunnel with built blocks all round, so that neither shape of a front has room and both
+  /// mouths keep the front that follows the stations.
+  private static TypeLayout builtAround(String source, StructureLine line, Ground ground) {
+    var types = TypeText.read(source);
+    var name = new Name(types.keySet().iterator().next());
+    var room =
+        new TunnelRoom(
+            Optional.empty(),
+            List.of(),
+            new TunnelNeighbors(List.of()),
+            _ -> true,
+            _ -> false,
+            Set.of());
+    TypeLayout layout =
+        TypeLayout.lay(
+            StructureType.read(TypeSite.problem(types), name, TUNNEL),
+            new TypeRequest(
+                line,
+                forms -> EngineLowering.lower(EngineSite.BOX, forms),
+                TypeSite.kit(),
+                ground,
+                TypeSite.ROLES,
+                TypeDeck.none()),
+            TunnelEnds.BOTH,
+            room);
+    for (TunnelMouth mouth : layout.mouths()) {
+      assertEquals(Optional.empty(), mouth.slant().orElseThrow().front());
+    }
+    return layout;
   }
 
   private static TypeLayout tunnel(String members, StructureLine line, Ground ground) {
