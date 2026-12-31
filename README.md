@@ -2458,16 +2458,17 @@ carried element holds in its own formation. In a column of an end that the eleme
 end of a bridge with an underside holds the element's height, with the underside from that block
 down and the abutment below it, since an earthwork that lists both in `fits` takes one height in a
 column. A column of the end that the element does not hold, as at the corner of a slanted end, stays
-held under the underside. Under each support it holds the columns of the legs and footings at the
-highest rock or soil there and keeps the room above them clear up to the soffit, under a carried
-deck too, but for the columns that the carried element holds in its own formation. It holds in the
-same way each column where the ground takes the place of a leg, a footing or a cap, so that a
-support which the ground holds keeps its ground. It also holds the rock that took the place of an
-underside, at the rock's own height, so that an earthwork does not dig the deck open from below.
-Where the ground holds a station, by lying under the deck or under the legs of a support that is
-left out, it also holds each column of the deck that rests on that ground, and none of a gap. It
-asks for nothing else under a span, so an earthwork whose own grade lies over the ground there still
-fills it.
+held under the underside. Beside such a column, an underside 3 or more blocks deep can leave a step
+that the slopes of the earthwork can't take, and its solve stops. Under each support it holds the
+columns of the legs and footings at the highest rock or soil there and keeps the room above them
+clear up to the soffit, under a carried deck too, but for the columns that the carried element holds
+in its own formation. It holds in the same way each column where the ground takes the place of a
+leg, a footing or a cap, so that a support which the ground holds keeps its ground. It also holds
+the rock that took the place of an underside, at the rock's own height, so that an earthwork does
+not dig the deck open from below. Where the ground holds a station, by lying under the deck or under
+the legs of a support that is left out, it also holds each column of the deck that rests on that
+ground, and none of a gap. It asks for nothing else under a span, so an earthwork whose own grade
+lies over the ground there still fills it.
 
 Where the ground beside the deck reaches the soffit's height, as on a hillside, a support's column
 there is held at the top of that ground, so that the earthwork leaves the hill as it is, and so is

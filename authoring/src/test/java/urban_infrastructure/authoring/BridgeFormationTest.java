@@ -301,6 +301,7 @@ final class BridgeFormationTest {
   @ParameterizedTest
   @CsvSource({
     "true, 63, '-1 at 63 clear 9, 0 at 63 clear 9, 1 at 60 clear 12'",
+    "true, 62, '-1 at 62 clear 10, 0 at 62 clear 10, 1 at 60 clear 12'",
     "false, 62, '-1 at 63 clear 9, 0 at 63 clear 9, 1 at 63 clear 9'"
   })
   void holdsAnEndAtTheHeightThatTheCarriedElementHoldsThere(
