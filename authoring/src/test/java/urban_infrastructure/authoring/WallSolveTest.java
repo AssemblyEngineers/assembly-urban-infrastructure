@@ -1404,6 +1404,32 @@ final class WallSolveTest {
     }
   }
 
+  /// The claim on a cell is what a take-out gives back. It stays the ground where the line comes
+  /// back before any plan is built, though water runs in the cell by then.
+  @Test
+  void claimsTheGroundWhereItComesBackOverRunningWaterBeforeThePlan() {
+    BridgeSite site = wall("std_retaining", 44);
+    Solution first = solved(site);
+    site.build(accepted(site));
+    site.bridge.put("path", List.of(new Position(0, 44, 20), new Position(16, 44, 20)));
+    Position channel = givenGround(accepted(site)).getFirst();
+    site.put(channel, new BlockState("minecraft:water", Map.of("level", "8")));
+    site.bridge.put("path", List.of(new Position(0, 44, 0), new Position(16, 44, 0)));
+
+    Solution back = solved(site);
+
+    assertEquals(claimed(first, channel), claimed(back, channel));
+  }
+
+  private static BlockState claimed(Solution solution, Position at) {
+    return Formation.decode(solution.others().getFirst().data()).claims().stream()
+        .filter(claim -> claim.x() == at.x() && claim.z() == at.z())
+        .filter(claim -> claim.fromY() <= at.y() && at.y() <= claim.toY())
+        .findFirst()
+        .orElseThrow()
+        .original();
+  }
+
   /// A wall of blocks that hold water, as slabs and stairs do, moved back before any plan over a
   /// cell that water has taken, sets its block there waterlogged.
   @Test

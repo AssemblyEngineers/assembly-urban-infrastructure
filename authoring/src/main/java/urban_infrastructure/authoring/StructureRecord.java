@@ -1484,7 +1484,9 @@ final class StructureRecord {
     }
     set.put(at, true);
     // Shown the ground, the history would take the water still here at the next solve for a change.
-    if (recalled.contains(at)) {
+    // While water runs here it keeps being shown the ground, or it would record the water as the
+    // block from before and no take-out could give that back.
+    if (recalled.contains(at) && now(at).filter(StructureRecord::flows).isEmpty()) {
       shown.remove(at);
       filled.remove(at);
     }

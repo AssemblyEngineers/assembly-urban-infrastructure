@@ -376,11 +376,31 @@ def a_change_to_a_planned_pool_under_a_spillway(runtime, target):
         assert "solved data for dam is stale" in reason and "named pool" in reason, reason
 
 
-def take_out_the_rest(label, case, design, bare_ground):
+def drained(cells, bare_ground):
+    """The cells as the game leaves them once the running water has gone from the air: a capture
+    keeps the water that was built into it by hand."""
+    return {
+        at: AIR
+        if content["block"] == "minecraft:water"
+        and content["properties"]["level"] != "0"
+        and bare_ground.get(at, AIR) == AIR
+        else content
+        for at, content in cells.items()
+    }
+
+
+def take_out_the_rest(label, case, design, bare_ground, water_ran=False):
     left = bare(removed(design.replace("  remove = yes\n", ""), "dam", "spill"))
     declare(case, left, grade(AREA, ("dam", "spill")))
-    solved, wrote = settle(case)
-    differing = differences(case.now(), bare_ground)
+    wrote = 0
+    if water_ran:
+        # Where water runs, some of the ground comes back in a second plan, dropped solve or not.
+        case.solve()
+        wrote = len(applied(case, CUTS))
+    solved, again = settle(case)
+    wrote += again
+    left_behind = drained(case.now(), bare_ground) if water_ran else case.now()
+    differing = differences(left_behind, bare_ground)
     print(f"{label}, all taken out: wrote {wrote} cells, {len(differing)} differ from the ground")
     assert wrote and not differing, (label, differing[:8])
 
@@ -479,7 +499,8 @@ def a_dam_solves_again_over_a_take_out_that_was_dropped(runtime, target):
     """The take-out's solve puts the spillway's walls into the dam's record, though the world holds
     them until its plan is applied. The dam takes them back, also where water runs through the
     spillway into cells that the record gives to the dam: it builds what it builds where no solve
-    was dropped, and taking both out still ends at the ground from before them.
+    was dropped, and taking both out still ends at the ground from before them. A spillway put back
+    under running water keeps that ground, so it can be taken out on its own and with its dam.
     """
     capture, box = shaped((4, 4), ground)
     shallow = earth(pool(-2, 1))
@@ -494,11 +515,23 @@ def a_dam_solves_again_over_a_take_out_that_was_dropped(runtime, target):
         settle(case)
         direct = case.now()
 
-    for label, roll_back, wet, design in (
-        ("rolled back, then nothing changed", True, False, gone),
-        ("not applied, then the weir put back", False, False, DESIGN),
-        ("not applied, then both taken out", False, False, None),
-        ("rolled back, then the weir put back under running water", True, True, DESIGN),
+    # The same under running water.
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, capture, box)
+        declare(case, DESIGN, shallow)
+        settle(case)
+        let_water_run(case, "direct under running water")
+        declare(case, gone, shallow)
+        settle(case)
+        direct_wet = case.now()
+
+    for label, roll_back, wet, design, weir_first in (
+        ("rolled back, then nothing changed", True, False, gone, False),
+        ("not applied, then the weir put back", False, False, DESIGN, False),
+        ("not applied, then both taken out", False, False, None, False),
+        ("rolled back, then the weir put back under running water", True, True, DESIGN, True),
+        ("rolled back, then put back under water and both taken out", True, True, DESIGN, False),
+        ("not applied, then put back under water and the weir taken out", False, True, DESIGN, True),
     ):
         with private_site(target) as site:
             case = Wet(runtime / "ae", site, capture, box)
@@ -521,8 +554,16 @@ def a_dam_solves_again_over_a_take_out_that_was_dropped(runtime, target):
                 assert not differing, (label, differing[:8])
                 if design == DESIGN:
                     assert not wrote, (label, wrote)
-                    continue
-            take_out_the_rest(label, case, DESIGN, bare_ground)
+                    if not wet:
+                        continue
+            if weir_first:
+                declare(case, gone, shallow)
+                settle(case)
+                left = drained(case.now(), bare_ground)
+                differing = differences(left, drained(direct_wet, bare_ground))
+                print(f"{label}, the weir taken out: {len(differing)} differ")
+                assert not differing, (label, differing[:8])
+            take_out_the_rest(label, case, DESIGN, bare_ground, wet)
 
 
 POOL_CHECKS = (
