@@ -13,16 +13,20 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.LongBinaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolvedMember;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import urban_infrastructure.Solved;
 
@@ -31,8 +35,12 @@ final class BridgeFormationTest {
   private static Map<Integer, List<Formation.Row>> rows(Solution solution) {
     SolvedMember member = solution.others().getFirst();
     assertEquals("formation", member.member().text());
+    return rows(member.data());
+  }
+
+  private static Map<Integer, List<Formation.Row>> rows(ByteBuffer data) {
     var rows = new TreeMap<Integer, List<Formation.Row>>();
-    for (Formation.Row row : Formation.decode(member.data()).rows()) {
+    for (Formation.Row row : Formation.decode(data).rows()) {
       rows.computeIfAbsent(row.x(), _ -> new ArrayList<>()).add(row);
     }
     return rows;
@@ -65,11 +73,16 @@ final class BridgeFormationTest {
 
   /// Piers along 40 blocks whose deck has three layers of an underside below it.
   private static BridgeSite linedPiers() {
-    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    return lined("std_piers", 40, 3);
+  }
+
+  private static BridgeSite lined(String type, long length, long deep) {
+    BridgeSite site = BridgeSite.straight(type, length);
     site.types =
         TypeSources.library()
             .replaceFirst(
-                "(?m)^bridge_type std_piers \\{", "$0\n  underside = belly\n  underside_deep = 3");
+                "(?m)^bridge_type " + type + " \\{",
+                "$0\n  underside = belly\n  underside_deep = " + deep);
     return site;
   }
 
@@ -134,6 +147,58 @@ final class BridgeFormationTest {
     assertNull(rows.get(12));
   }
 
+  /// On a slanted line, another station sets blocks of the bridge down through columns where rock
+  /// took the place of the underside. Earthworks fits no surface with a dip two blocks below all
+  /// around it, so the rows there stay at the rock.
+  @ParameterizedTest
+  @CsvSource({"std_arch, 5, 2", "std_arch, 5, 3", "std_piers, 7, 2", "std_piers, 7, 3"})
+  void holdsTheRockUnderASlantedDeckWithoutAPit(String type, long width, long deep) {
+    BridgeSite site = lined(type, 24, deep);
+    // The stand-in lays braces only on a line along an axis, so the arch here is its ribs.
+    site.types =
+        site.types.replaceFirst(
+            "(?ms)(^bridge_type std_arch \\{.*?)^  braces = \\[.*?^  \\]\\R", "$1");
+    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(24, 64, 8)));
+    site.bridge.put("width", width);
+    // A gorge between two banks, with one block of soil over the rock.
+    site.ground = (x, _) -> x < 7 || x > 17 ? 63 : 51;
+    for (long x = -8; x <= 32; x++) {
+      for (long z = -8; z <= 16; z++) {
+        site.blocks.put(new Position(x, site.ground.applyAsLong(x, z), z), "minecraft:dirt");
+      }
+    }
+
+    var tops = new TreeMap<String, Long>();
+    var at = new HashMap<Position, Long>();
+    rows(site.solved())
+        .values()
+        .forEach(column ->
+            column.forEach(row -> at.put(new Position(row.x(), 0, row.z()), (long) row.topY())));
+    at.forEach((column, top) -> {
+      long lowest =
+          Stream.of(new long[] {-1, 0}, new long[] {1, 0}, new long[] {0, -1}, new long[] {0, 1})
+              .map(side -> new Position(column.x() + side[0], 0, column.z() + side[1]))
+              .filter(at::containsKey)
+              .mapToLong(at::get)
+              .min()
+              .orElse(Long.MIN_VALUE);
+      if (lowest >= top + 2) {
+        tops.put(column.x() + "," + column.z(), top);
+      }
+    });
+    assertEquals(Map.of(), tops, "pits");
+    var under = new TreeMap<String, Long>();
+    at.forEach((column, top) -> {
+      if ((column.x() < 7 || column.x() > 17) && top < 62) {
+        under.put(column.x() + "," + column.z(), top);
+      }
+    });
+    assertEquals(Map.of(), under, "rows on a bank under the rock");
+    // Under the middle of the deck the rock at 62 closes it on both banks.
+    assertEquals(62L, at.get(new Position(2, 0, 1)));
+    assertEquals(62L, at.get(new Position(22, 0, 7)));
+  }
+
   /// With one layer of an underside, the block over the soffit is the carried deck.
   @Test
   void asksNothingOfAColumnUnderACarriedDeckThatAHillStandsOver() {
@@ -152,13 +217,95 @@ final class BridgeFormationTest {
         claimed.hold(x, z, 64, 64, new BlockState("minecraft:air", Map.of()));
       }
     }
-    var file = new ByteArrayOutputStream();
-    assertDoesNotThrow(() -> claimed.writeTo(file));
-    site.roadFiles.put("formation", ByteBuffer.wrap(file.toByteArray()));
+    site.roadFiles.put("formation", file(claimed));
 
     var rows = rows(site.solved());
 
     assertNull(rows.get(20), String.valueOf(rows.get(20)));
+  }
+
+  private static ByteBuffer file(Formation.Builder formation) {
+    var file = new ByteArrayOutputStream();
+    assertDoesNotThrow(() -> formation.writeTo(file));
+    return ByteBuffer.wrap(file.toByteArray());
+  }
+
+  /// The rows that [BridgeFormation#claim] asks for of the abutments of a bridge and of the columns
+  /// that are left to rock, by x.
+  private static Map<Integer, List<Formation.Row>> claimed(
+      BridgeSite site, Map<Position, Long> leftToRock) {
+    BridgeDesign design = site.design();
+    var formation = Formation.builder();
+    BridgeFormation.claim(
+        design,
+        new Lowered(Map.of(), Map.of()),
+        List.of(),
+        Set.of(),
+        leftToRock,
+        new StructureFormation(formation, StructureRecord.open(design.problem())));
+    return rows(file(formation));
+  }
+
+  /// The abutments hold their columns at 60, under the soffit at 61. Rock over that takes a row and
+  /// the face that is drawn on it up to its own top, and rock under it moves neither.
+  @Test
+  void raisesAnAbutmentToTheRockAndNeverLowersIt() {
+    BridgeSite site = linedPiers();
+    Map<Position, Long> rock =
+        Map.of(
+            new Position(0, 0, 0), 62L,
+            new Position(40, 0, 0), 55L,
+            new Position(20, 0, 0), 55L);
+
+    var rows = claimed(site, rock);
+
+    assertEquals(
+        List.of("-1 at 60 clear 12", "0 at 62 clear 10", "1 at 60 clear 12"), heights(rows.get(0)));
+    assertEquals(
+        List.of("-1 at 60 clear 12", "0 at 60 clear 12", "1 at 60 clear 12"),
+        heights(rows.get(40)));
+    // A column under a span gets a row of its own, with the air over it clear up to the soffit.
+    assertEquals(List.of("0 at 55 clear 5"), heights(rows.get(20)));
+    assertEquals(
+        List.of("0,-1 at 60", "0,0 at 62", "0,1 at 60", "40,-1 at 60", "40,0 at 60", "40,1 at 60"),
+        BridgeFormation.faces(site.design(), rock).stream()
+            .map(face -> face.x() + "," + face.z() + " at " + face.top())
+            .toList());
+  }
+
+  /// The carried element holds its columns at the height of its own deck.
+  @Test
+  void leavesAColumnThatTheCarriedDeckHoldsToIt() {
+    BridgeSite site = linedPiers();
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+    site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
+    site.road.put("width", 3L);
+    var carried = Formation.builder();
+    for (int x = 0; x <= 40; x++) {
+      for (int z = -1; z <= 1; z++) {
+        carried.column(x, z, 64, 0);
+      }
+    }
+    site.roadFiles.put("formation", file(carried));
+
+    var rows = claimed(site, Map.of(new Position(20, 0, 0), 55L, new Position(20, 0, 2), 55L));
+
+    assertEquals(List.of(2), rows.get(20).stream().map(Formation.Row::z).toList());
+  }
+
+  /// Across a slanted line, one column lies in the stretches of two stations, and one of them finds
+  /// lower rock further along. The column keeps the higher, which is its own.
+  @Test
+  void keepsTheHigherRockOfTwoStationsInOneColumn() {
+    BridgeSite site = lined("std_piers", 24, 3);
+    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(24, 64, 12)));
+    site.ground = (x, _) -> x < 12 ? 63 : 61;
+
+    var rows = rows(site.solved());
+
+    assertTrue(heights(rows.get(11)).contains("6 at 63 clear 0"), heights(rows.get(11)).toString());
   }
 
   /// The blocks of every cell around the deck of 40 blocks, as the world now is.
