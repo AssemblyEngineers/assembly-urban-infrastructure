@@ -88,8 +88,8 @@ final class SupportHeadTest {
         + "}\n";
   }
 
-  /// The blocks that a type lays on a line over level ground at 40.
-  private static Map<Position, BlockState> lay(
+  /// The layout of a type on a line over level ground at 40.
+  private static TypeLayout layout(
       String type, long width, List<Position> corners, List<Long> radii) {
     var types = TypeText.read(type);
     StructureType read = StructureType.read(TypeSite.problem(types), new Name("t"), BRIDGE);
@@ -102,8 +102,14 @@ final class SupportHeadTest {
             TypeSite.ROLES,
             TypeDeck.section(new Name("deck_" + width)),
             TypeRequest.Choices.none());
-    var lowered =
-        (Lowered) EngineLowering.lower(EngineSite.BOX, TypeLayout.lay(read, request).forms());
+    return TypeLayout.lay(read, request);
+  }
+
+  /// The blocks that a type lays on a line over level ground at 40.
+  private static Map<Position, BlockState> lay(
+      String type, long width, List<Position> corners, List<Long> radii) {
+    var forms = layout(type, width, corners, radii).forms();
+    var lowered = (Lowered) EngineLowering.lower(EngineSite.BOX, forms);
     var blocks = new HashMap<Position, BlockState>();
     lowered.cells().forEach((at, cell) -> blocks.put(at, cell.state()));
     return blocks;
@@ -516,6 +522,36 @@ final class SupportHeadTest {
     assertEquals(Map.of(), built(site));
   }
 
+  /// Under a cap a step starts below the cap, and what bars it there is told with its columns.
+  @Test
+  void judgesAStepUnderACapWhereItIsLaid() {
+    var pier =
+        "{ name = pier part = leg at = 1/2 side = center long = 1 wide = 1 within = 0 cap = cap"
+            + " cap_deep = 2 }";
+    var steps = "{ support = pier part = flare out = 3 }";
+    var step =
+        built(site(pier, steps)).entrySet().stream()
+            .filter(block -> block.getValue().equals("test:flare"))
+            .map(Map.Entry::getKey)
+            .max(java.util.Comparator.comparingLong(Position::x))
+            .orElseThrow();
+    BridgeSite plain = site(pier, "");
+    BridgeSite headed = site(pier, steps);
+    for (BridgeSite site : List.of(plain, headed)) {
+      var kept = new Box(step, step);
+      site.protections.add(kept);
+      // A trial is of a new bridge.
+      site.newProtections.add(kept);
+    }
+
+    assertInstanceOf(Supports.Answer.Placed.class, plain.trial().answer());
+    plain.solved();
+    var refused = assertInstanceOf(Supports.Answer.Refused.class, headed.trial().answer());
+    var box = refused.rejections().getFirst().box();
+    assertEquals(step.x(), box.max().x(), box.toString());
+    headed.stopped();
+  }
+
   /// A road or water that only a step of a support is over, close under it.
   @ParameterizedTest
   @CsvSource({"clear_over_road", "clear_over_water"})
@@ -639,6 +675,66 @@ final class SupportHeadTest {
     Map<Position, String> laid = built(two);
 
     assertEquals(List.of(), laid.keySet().stream().filter(standing::containsKey).toList());
+  }
+
+  /// A step of a tower that reaches from over the road to under it is cut off at the road.
+  @Test
+  void keepsAStepBesideTheDeckOverTheRoad() {
+    var type =
+        """
+        bridge_type t {
+          max_span = 96
+          guides = [ { name = cable side = both across = 2 up = 10 } ]
+          supports = [ { name = mast part = tower at = 1/2 to = cable side = both across = 2 rise = 2 } ]
+          heads = [ { support = mast part = flare out = 1 deep = 16 } ]
+        }
+        """;
+
+    // What the head adds beside the mast, the column of which is there without it.
+    var beside = head(lay(type, 3, at(48, 64, 0)));
+    var plain = lay(type.replaceFirst("\n  heads = .*", ""), 3, at(48, 64, 0));
+    beside.keySet().removeIf(block -> Math.abs(block.z()) <= 1 || plain.containsKey(block));
+
+    assertEquals(65, beside.keySet().stream().mapToLong(Position::y).min().orElseThrow());
+  }
+
+  /// A leg that stands square in a bend turns its whole head by its middle station, so the rims
+  /// that face one way make one straight side.
+  @Test
+  void turnsTheHeadOfASquareLegAsOneInABend() {
+    var pier = "{ name = pier part = leg at = 1/2 side = center wide = 3 long = 5 }";
+    var steps = "{ support = pier part = flare edge = lip out = 1 }";
+    var corners = List.of(at(0, 64, 0), at(30, 64, 0), at(30, 64, 30));
+
+    var sides =
+        lay(type(pier, steps, ""), 7, corners, List.of(0L, 20L, 0L)).entrySet().stream()
+            .filter(cell -> cell.getValue().block().equals("test:lip"))
+            .collect(
+                java.util.stream.Collectors.groupingBy(
+                    cell -> cell.getValue().properties().get("facing")));
+
+    assertEquals(Set.copyOf(FACINGS), sides.keySet());
+    for (var side : sides.values()) {
+      var xs = side.stream().map(cell -> cell.getKey().x()).distinct().count();
+      var zs = side.stream().map(cell -> cell.getKey().z()).distinct().count();
+      assertEquals(1, Math.min(xs, zs), side.toString());
+    }
+  }
+
+  /// The checks hold a support to its cells, so those of its steps are told with its column.
+  @Test
+  void tellsTheCheckTheCellsOfTheStepsWithTheSupport() {
+    var type = type(ONE_PIER, TWO_STEPS, "");
+    var line = List.of(at(0, 64, 0), at(48, 64, 0));
+
+    var told =
+        layout(type, 3, line, List.of(0L, 0L)).members().supports().stream()
+            .flatMap(support -> support.cells().stream())
+            .collect(java.util.stream.Collectors.toSet());
+
+    var missed = new HashSet<>(head(lay(type, 3, at(48, 64, 0))).keySet());
+    missed.removeAll(told);
+    assertEquals(Set.of(), missed);
   }
 
   /// A step gives way to every column, cap and footing, whichever support is written first. Each
