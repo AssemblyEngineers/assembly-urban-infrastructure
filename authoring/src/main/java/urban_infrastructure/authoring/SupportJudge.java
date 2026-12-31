@@ -315,7 +315,7 @@ final class SupportJudge {
     long high = trial.headTop();
     for (Supports.Step step : steps) {
       long low = high - step.deep() + 1;
-      for (LegShapes.Ringed ringed : shapes.ring(leg, placed(trial.row, trial.from), step)) {
+      for (LegShapes.Ringed ringed : shapes.ring(leg, placed(trial.row, trial.from), step, high)) {
         LegShapes.Piece piece = ringed.piece();
         long bottom = Math.max(low, overGround(trial, piece.columns(), foot));
         long[] kept = shapes.kept(piece, bottom, high, this::lowest, 0);

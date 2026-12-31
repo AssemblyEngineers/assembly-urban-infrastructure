@@ -537,7 +537,7 @@ final class SupportLayout {
       TypeSpec.Head head = support.heads().get(i);
       long low = high - head.deep() + 1;
       for (LegShapes.Ringed ringed :
-          frame.shapes().ring(shape, placed(place, support), steps.get(i))) {
+          frame.shapes().ring(shape, placed(place, support), steps.get(i), high + frame.base)) {
         LegShapes.Piece piece = ringed.piece();
         long[] ground = bearing(support, piece.columns(), foot - 1);
         long bottom = Math.max(low, ground.length == 0 ? foot : Math.max(foot, lowest(ground) + 1));

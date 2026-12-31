@@ -289,8 +289,12 @@ final class LegShapes {
 
   /// The blocks that one step of a head takes beside the column of a leg: the leg's rectangle grown
   /// by the reach of the step and cut at the ends of the structure. A rim is what lies farthest on
-  /// a side that the step reaches past.
-  List<Ringed> ring(Shape leg, Placed place, Supports.Step step) {
+  /// a side that the step reaches past. Beside the deck of a leg along the line, a step that stays
+  /// under the road is left out before the line is walked there, since [#kept] would cut it off and
+  /// the line may leave the site there.
+  ///
+  /// @param top the world height of the step's highest block
+  List<Ringed> ring(Shape leg, Placed place, Supports.Step step, long top) {
     var ring = new ArrayList<Ringed>();
     long from = leg.offsets().from() - step.left();
     long to = leg.offsets().to() + step.right();
@@ -302,7 +306,7 @@ final class LegShapes {
         aside = 1;
       }
       for (int k = (int) Math.max(0, back); k <= Math.min(length, on); k++) {
-        if (stem(leg.offsets(), place, across, k)) {
+        if (stem(leg.offsets(), place, across, k) || leg.turn() == null && cut(across, k, top)) {
           continue;
         }
         int ahead = step.along() > 0 && k == back ? -1 : 0;
@@ -313,6 +317,13 @@ final class LegShapes {
       }
     }
     return ring;
+  }
+
+  /// Whether an offset is beside the deck at a station and a height is under the road there.
+  private boolean cut(long across, int k, long top) {
+    Supports.Across columns = deck.columns();
+    return (across < columns.from() || across > columns.to())
+        && top <= deck.surface().applyAsLong(first + k);
   }
 
   /// A block of a step, turned by the way its leg faces.

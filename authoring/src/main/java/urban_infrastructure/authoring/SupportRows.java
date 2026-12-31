@@ -151,8 +151,10 @@ final class SupportRows {
     }
     for (Supports.Row row : rows()) {
       for (int from = 0; from <= frame.length + 1 - row.thick(); from++) {
-        for (Supports.Across leg : row.at(from).legs()) {
-          reach = Math.max(reach, Math.max(-leg.from(), leg.to()) + row.spread());
+        Supports.Row at = row.at(from);
+        long out = beside(at, from);
+        for (Supports.Across leg : at.legs()) {
+          reach = Math.max(reach, Math.max(-leg.from(), leg.to()) + out);
         }
       }
       if (row.cap().isPresent()) {
@@ -161,6 +163,35 @@ final class SupportRows {
       }
     }
     return reach;
+  }
+
+  /// How far beside a leg of a support something of it can be laid, with its first station `from`
+  /// stations from the start. A step counts only where one can stand above the road, as beside a
+  /// tower, since the deck cuts off what stays under it.
+  private long beside(Supports.Row row, int from) {
+    if (row.heads().isEmpty()) {
+      return row.footingOut();
+    }
+    int middle = frame.first + Places.middle(from, row.thick(), frame.length);
+    long top = row.top().applyAsLong(middle);
+    if (row.cap().isPresent()) {
+      Supports.Cap cap = row.cap().get();
+      top = Math.min(top, cap.top().applyAsLong(middle) - cap.deep());
+    }
+    long along = 0;
+    for (List<Supports.Step> steps : row.heads()) {
+      for (Supports.Step step : steps) {
+        along = Math.max(along, step.along());
+      }
+    }
+    IntToLongFunction surface = frame.deck().surface();
+    long end = Math.min(frame.length, from + row.thick() - 1 + along);
+    for (long k = Math.max(0, from - along); k <= end; k++) {
+      if (top > surface.applyAsLong(frame.first + (int) k)) {
+        return row.spread();
+      }
+    }
+    return row.footingOut();
   }
 
   /// How far out a leg or its footing can be where a guide that changes across holds it.

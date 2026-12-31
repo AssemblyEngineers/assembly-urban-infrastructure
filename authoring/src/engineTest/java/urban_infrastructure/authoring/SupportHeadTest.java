@@ -708,6 +708,32 @@ final class SupportHeadTest {
     built(site);
   }
 
+  /// The deck cuts the steps off before the edge of the site, so the bridge does not reach past it.
+  @Test
+  void countsNoStepThatTheDeckCutsInHowFarTheBridgeReaches() {
+    var pier = "{ name = pier part = leg every = 12 side = both cap = cap footing = footing }";
+    var steps = "{ support = pier part = leg out = 2 }, { support = pier part = leg out = 1 }";
+    BridgeSite plain = site(pier, "");
+    BridgeSite headed = site(pier, steps);
+    for (BridgeSite site : List.of(plain, headed)) {
+      var edge = new Box(at(-128, 0, -3), at(191, 127, 63));
+      site.bridge.put("width", 5L);
+      site.captured = site.bounds;
+      site.bounds = edge;
+      site.engine = forms -> EngineLowering.lower(edge, forms);
+    }
+    built(plain);
+    var after = built(headed);
+    assertEquals(
+        List.of(),
+        after.keySet().stream().filter(block -> block.z() < -3 || block.z() > 3).toList());
+    // With room on both sides, so that the site does not cut the box that either declares.
+    for (BridgeSite site : List.of(plain, headed)) {
+      site.bounds = site.captured;
+    }
+    assertEquals(plain.design().declared(), headed.design().declared());
+  }
+
   @ParameterizedTest
   @CsvSource({
     "nothing,nothing",
