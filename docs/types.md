@@ -579,8 +579,9 @@ level cap.
 Under the deck a step is cut off at the deck's outermost columns and at the ends of the bridge:
 below the deck's surface it reaches neither beside the deck nor past an end. A bridge's
 [gaps](../README.md#bridges) take the deck away and leave the steps there, as they leave the column.
-A leg that is shorter than its steps ends where its foot is, and no block of a step goes into the
-ground.
+A leg that is shorter than its steps ends where its foot is. No block of a step goes into ground
+that carries the support. Soil and thin rock that do not carry it make way for a step, as they do for
+the column.
 
 A support finds its place with its steps counted, by the same rules as for a cap: it keeps
 `clear_over_road` and `clear_over_water`, and it moves before the solve stops.
