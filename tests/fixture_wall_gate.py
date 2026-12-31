@@ -13,7 +13,7 @@ import json
 import shutil
 
 from fixture_acceptance import solved_payload
-from fixture_ae import run
+from fixture_ae import approved, run
 from fixture_capture import AIR, planned_cells
 from fixture_publication import private_site
 from fixture_road import formation_rows
@@ -72,7 +72,7 @@ def solve_by_name(ae, site, inputs, elements):
         by_name = (element, "--component", component, "--solver", solver)
         result = run(ae, site, "solve", *by_name, *inputs)[-1]["result"]
         assert result["outcome"] == "done", (element, result["report"]["summary"])
-        accept_offer(site, result)
+        accept_offer(site, approved(ae, site, inputs, {element: result})[element])
 
 
 def solve_again_over_the_walls(ae, site, inputs, elements):

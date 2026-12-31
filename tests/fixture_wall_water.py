@@ -280,8 +280,17 @@ def applied(case, *allowed):
     placed = {tuple(cell["at"]): cell.get("to", AIR) for cell in cells}
     if placed:
         apply(case, event["plan_id"])
-        case.inputs = with_hand_built(case.site, case.inputs, placed)
+        case.inputs = taken_after(case.site, with_hand_built(case.site, case.inputs, placed))
     return placed
+
+
+def taken_after(site, inputs):
+    """The inputs with a capture taken after the applies, as a real one is. The Engine tells what a
+    cell first held only from such a capture."""
+    folder = site / ".ae/snapshots"
+    capture = json.loads((folder / (inputs[3] + ".json")).read_bytes())
+    # The scripted mod ends every apply at tick 1728003.
+    return (*inputs[:3], save_capture(folder, capture | {"tick": 1728004}))
 
 
 def a_lake_drawn_over_a_quay_and_past_its_ends(runtime, target):

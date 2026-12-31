@@ -16,13 +16,14 @@ from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_tunnels import block
 from fixture_wall_gate import solve_by_name
-from fixture_wall_water import CUTS, Wet, applied, grade, water_body
+from fixture_wall_water import CUTS, Wet, applied, grade, taken_after, water_body
 from fixture_walls import differences, shaped
 from fixture_weirs import flooded, outside
 
 AREA = ((9, -19, 3), (55, 26, 43))
 LAKE = water_body("lake", [(20, 7), (44, 7), (44, 28), (20, 28)], 4, 4)
 POINTS = ((26, 35), (38, 35), (38, 40), (26, 40))
+SMALL = ((28, 35), (36, 35), (36, 38), (28, 38))
 FITS = ("dam", "spill", "lake", "pool")
 FOOTING = block("cobblestone")
 # Cells of the weir's side walls on the dam's lower face. Over a pool 1 deep the dam has its footing
@@ -323,25 +324,41 @@ def a_pool_with_no_bearing_under_it_is_dug_first(runtime, target):
             assert "for spill cannot finish" in reason and expected in reason, (label, reason)
 
 
+def freshly(runtime, target, capture, box, design, earthwork):
+    """What a design builds on ground where nothing stood before."""
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, capture, box)
+        declare(case, design, earthwork)
+        settle(case)
+        return case.now()
+
+
 def a_change_to_a_planned_pool_under_a_spillway(runtime, target):
-    """A pool that is deepened, moved, raised or replaced, and a pool or a weir that goes, each
-    settle in one plan. Taking out what is left then gives the ground back.
+    """A pool that is deepened, shrunk, moved, raised or replaced, and a pool or a weir that goes,
+    each settle in one plan. Where the dam gets back ground that a pool held, it builds what it
+    builds on bare ground. Taking out what is left then gives the ground back.
     """
     capture, box = shaped((4, 4), ground)
     moved = ((26, 36), (38, 36), (38, 41), (26, 41))
     other = earth(pool(0, 6, name="other"), ("dam", "spill", "lake", "other"))
     no_pool = earth("", ("dam", "spill", "lake"))
     gone = removed(DESIGN, "spill").replace("  lower = pool\n", "")
-    # The design and earthwork changed to, the first earthwork, and the pool afterwards.
+    small, shallow = earth(pool(0, points=SMALL)), earth(pool(0, 2))
+    alone = earth("", ("dam", "lake"))
+    beside = earth(pool(0), ("dam", "lake", "pool"))
+    # The design and earthwork changed to, the first earthwork, the pool afterwards, and the design
+    # and earthwork that give the same world on bare ground, where the change has to.
     changes = (
-        ("deepened", DESIGN, earth(pool(0, 6)), pool(0), (0, 6, POINTS)),
-        ("moved", DESIGN, earth(pool(0, points=moved)), pool(0), (0, 3, moved)),
-        ("raised", DESIGN, earth(pool(0)), pool(-2), (0, 3, POINTS)),
-        ("repointed", DESIGN.replace("= pool", "= other"), other, pool(0), (0, 6, POINTS)),
-        ("pool and weir out", gone, no_pool, pool(0), None),
-        ("weir out", removed(DESIGN, "spill"), earth(pool(0)), pool(0), None),
+        ("deepened", DESIGN, earth(pool(0, 6)), pool(0), (0, 6, POINTS), None),
+        ("shallower", DESIGN, shallow, pool(0, 6), (0, 2, POINTS), (DESIGN, shallow)),
+        ("smaller", DESIGN, small, pool(0), (0, 3, SMALL), (DESIGN, small)),
+        ("moved", DESIGN, earth(pool(0, points=moved)), pool(0), (0, 3, moved), None),
+        ("raised", DESIGN, earth(pool(0)), pool(-2), (0, 3, POINTS), None),
+        ("repointed", DESIGN.replace("= pool", "= other"), other, pool(0), (0, 6, POINTS), None),
+        ("pool and weir out", gone, no_pool, pool(0), None, (DAM, alone)),
+        ("weir out", removed(DESIGN, "spill"), earth(pool(0)), pool(0), None, (DAM, beside)),
     )
-    for label, design, earthwork, first, after in changes:
+    for label, design, earthwork, first, after, same in changes:
         with private_site(target) as site:
             case = Wet(runtime / "ae", site, capture, box)
             bare_ground = case.now()
@@ -354,6 +371,9 @@ def a_change_to_a_planned_pool_under_a_spillway(runtime, target):
             assert "dam" in solved and wrote and differences(case.now(), built), (label, solved)
             if after:
                 under_the_bed(label, case.now(), *after)
+            if same:
+                differing = differences(case.now(), freshly(runtime, target, capture, box, *same))
+                assert not differing, (label, differing[:8])
             take_out_the_rest(label, case, design, bare_ground)
 
     with private_site(target) as site:
@@ -492,7 +512,7 @@ def dropped(case, roll_back):
     case.inputs = with_hand_built(case.site, case.inputs, placed)
     restored = {tuple(cell["at"]): cell["write"] for cell in rollback(case, receipt)}
     assert restored == {at: before[at] for at in placed}, sorted(restored.items())[:6]
-    case.inputs = with_hand_built(case.site, case.inputs, restored)
+    case.inputs = taken_after(case.site, with_hand_built(case.site, case.inputs, restored))
 
 
 def a_dam_solves_again_over_a_take_out_that_was_dropped(runtime, target):
@@ -566,6 +586,44 @@ def a_dam_solves_again_over_a_take_out_that_was_dropped(runtime, target):
             take_out_the_rest(label, case, DESIGN, bare_ground, wet)
 
 
+def a_pool_that_leaves_from_under_a_spillway(runtime, target):
+    """The dam gets the ground of a dug pool back and builds what it builds on bare ground, also
+    where the take-out was first dropped or rolled back, or water runs through the spillway. Both
+    can be put back and taken out again.
+    """
+    capture, box = shaped((4, 4), ground)
+    dug = earth(pool(0, 6))
+    gone = removed(DESIGN, "spill").replace("  lower = pool\n", "")
+    no_pool = earth("", ("dam", "spill", "lake"))
+    fresh = freshly(runtime, target, capture, box, DAM, earth("", ("dam", "lake")))
+    for label, roll_back, wet in (
+        ("a dropped take-out", False, False),
+        ("a rolled back take-out", True, False),
+        ("a take-out under running water", None, True),
+    ):
+        with private_site(target) as site:
+            case = Wet(runtime / "ae", site, capture, box)
+            bare_ground = case.now()
+            declare(case, DESIGN, dug)
+            settle(case)
+            if wet:
+                let_water_run(case, label)
+            declare(case, gone, no_pool)
+            if not wet:
+                dropped(case, roll_back)
+            for again in (False, True):
+                if again:
+                    declare(case, DESIGN, dug)
+                    settle(case)
+                    declare(case, gone, no_pool)
+                settle(case)
+                left = drained(case.now(), fresh) if wet else case.now()
+                differing = differences(left, fresh)
+                print(f"{label}: {len(differing)} cells differ from the dam on bare ground")
+                assert not differing, (label, again, differing[:8])
+            take_out_the_rest(label, case, gone, bare_ground, wet)
+
+
 POOL_CHECKS = (
     a_spillway_over_a_dug_pool,
     a_dam_that_stands_before_its_pool_is_planned,
@@ -575,4 +633,5 @@ POOL_CHECKS = (
     a_spillway_and_its_pool_taken_out_in_any_order,
     a_weir_over_a_shallow_pool_is_taken_out,
     a_dam_solves_again_over_a_take_out_that_was_dropped,
+    a_pool_that_leaves_from_under_a_spillway,
 )
