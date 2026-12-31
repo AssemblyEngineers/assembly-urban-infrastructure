@@ -16,6 +16,12 @@ final class PartClasses {
   static final int SECTION = 700;
   static final int SUPPORT = 600;
   static final int ABUTMENT = 500;
+
+  /// What the steps of a support's head set beside its column: the steps of the first entry of the
+  /// type's supports, each later entry one lower. Below every column, cap, footing and abutment, so
+  /// that a step never takes a block of one, whichever is written first.
+  static final int STEP = ABUTMENT - 1;
+
   static final int BRACE = 400;
   static final int RIB = 290;
   static final int LINING = 280;

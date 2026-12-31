@@ -141,17 +141,23 @@ final class CheckCells {
     return set.containsKey(at) || request.carried().contains(at) || members.shared().contains(at);
   }
 
-  /// What a cell is of a support or an abutment: the rank that tells them apart, and whether it is
-  /// a cap's, the rest being their columns.
-  record Held(int rank, boolean cap) {}
+  /// What a cell is of a support or an abutment: the rank that tells them apart, whether it is a
+  /// cap's or a step's, the rest being their columns, and whether it is a step's. The rank of a
+  /// step is that of its support's columns.
+  record Held(int rank, boolean cap, boolean step) {}
 
   /// Empty for a cell that is of no support and no abutment.
   Optional<Held> support(Position at) {
     return tag(at)
         .flatMap(tag -> {
           int rank = Integer.parseInt(tag.group(1));
+          // Steps are numbered down from one below an abutment as columns are from the first entry
+          // of the supports, and stay above every brace.
+          if (rank > FIRST_BRACE && rank < ABUTMENT) {
+            return Optional.of(new Held(rank + FIRST_SUPPORT - ABUTMENT + 1, true, true));
+          }
           return rank >= ABUTMENT && rank <= FIRST_SUPPORT
-              ? Optional.of(new Held(rank, !tag.group(2).isEmpty()))
+              ? Optional.of(new Held(rank, !tag.group(2).isEmpty(), false))
               : Optional.empty();
         });
   }

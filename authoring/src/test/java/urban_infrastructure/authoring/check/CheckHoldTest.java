@@ -89,6 +89,18 @@ final class CheckHoldTest {
   }
 
   @Test
+  void aStepThatNothingHoldsReachesNoBearing() {
+    HandBuilt bridge = HandBuilt.bridge().set(7, 5, 5, 7, 5, 6, HandBuilt.part("t499"));
+
+    assertEquals(List.of(at(7, 5, 5), at(7, 5, 6)), failed(bridge.check()).get(SUPPORTS));
+  }
+
+  @Test
+  void aStepIsHeldByAColumnBesideItAndHoldsTheStepThatItTouches() {
+    assertSound(HandBuilt.bridge().set(6, 5, 0, 6, 5, 1, HandBuilt.part("t499")));
+  }
+
+  @Test
   void aPartOfAnotherClassIsNoSupportWhateverItsTag() {
     assertSound(HandBuilt.bridge().set(2, 11, 1, BEAM).set(2, 12, 1, HandBuilt.edge()));
   }

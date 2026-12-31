@@ -641,6 +641,73 @@ final class SupportHeadTest {
     assertEquals(List.of(), laid.keySet().stream().filter(standing::containsKey).toList());
   }
 
+  /// A step gives way to every column, cap and footing, whichever support is written first. Each
+  /// step is of its column's own part, so a head adds blocks and changes none.
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      textBlock =
+          """
+          3 | 48 | { name = pier part = leg every = 12 side = both cap = cap cap_deep = 2 footing = footing } | { support = pier part = leg edge = lip out = 1 }
+          3 | 48 | { name = pier part = leg every = 16 side = both across = 1 } | { support = pier part = leg edge = lip corner = nib out = 2 }
+          5 | 48 | { name = pier part = leg every = 3 } | { support = pier part = leg edge = lip corner = nib out = 2 }
+          7 | 40 | { name = pier part = leg every = 8 }, { name = main part = cap at = 1/2 wide = 3 long = 3 } | { support = pier part = leg edge = lip out = 2 }, { support = main part = cap edge = nib out = 2 }
+          7 | 40 | { name = main part = cap at = 1/2 wide = 3 long = 3 }, { name = pier part = leg every = 8 } | { support = pier part = leg edge = lip out = 2 }, { support = main part = cap edge = nib out = 2 }
+          """)
+  void takesNoBlockOfAColumnACapOrAFooting(long width, long length, String supports, String heads) {
+    var plain = lay(type(supports, "", ""), width, at(length, 64, 0));
+    var headed = lay(type(supports, heads, ""), width, at(length, 64, 0));
+
+    assertNotEquals(Map.of(), head(headed));
+    assertEquals(
+        List.of(),
+        plain.entrySet().stream()
+            .filter(set -> !set.getValue().equals(headed.get(set.getKey())))
+            .map(Map.Entry::getKey)
+            .toList());
+  }
+
+  /// A step's outer block that a column or a cap of another support owns is held by that support,
+  /// so neither check of what hangs takes it for a loose one.
+  @Test
+  void solvesWhereAnotherSupportHoldsTheEndOfAStep() {
+    BridgeSite site =
+        site(
+            "{ name = near part = leg every = 6 cap = cap },"
+                + " { name = far part = leg at = 3/7 side = both across = 2 wide = 3 long = 2 }",
+            "{ support = far part = flare out = 1 }, { support = far part = neck out = 3 },"
+                + " { support = far part = flare out = 3 }, { support = far part = neck }");
+    site.bridge.put("width", 1L);
+    site.bridge.put("path", List.of(at(0, 64, 0), at(14, 64, 0)));
+
+    built(site);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"3", "7", "11"})
+  void solvesASuspensionBridgeWithStepsOnItsTowersAndAnchorages(long width) {
+    String library = TypeSources.library();
+    int start = library.indexOf("bridge_type std_suspension {");
+    String body =
+        library
+            .substring(start, library.indexOf("\n}\n", start))
+            .replace("bridge_type std_suspension {", "bridge_type t {")
+            .replace("{ part = anchorage at = 0 ", "{ name = west part = anchorage at = 0 ")
+            .replace("{ part = anchorage at = 1 ", "{ name = east part = anchorage at = 1 ");
+    var steps = new ArrayList<String>();
+    for (String name : List.of("tower", "tower_end", "west", "east")) {
+      for (int out = 2; out > 0; out--) {
+        steps.add("{ support = " + name + " part = tower out = " + out + " }");
+      }
+    }
+    BridgeSite site = site(ONE_PIER, "");
+    retype(site, body + "\n  heads = [ " + String.join(", ", steps) + " ]\n}\n");
+    site.bridge.put("width", width);
+    site.bridge.put("path", List.of(at(0, 64, 0), at(25, 64, 0)));
+
+    built(site);
+  }
+
   @ParameterizedTest
   @CsvSource({
     "nothing,nothing",

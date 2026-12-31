@@ -180,15 +180,15 @@ final class BridgeCheck {
     return StructureBlocks.waterUnder(design.world(), column, lowest, down);
   }
 
-  /// Whether a part holds the deck up rather than hanging from it: a support, its cap or an
-  /// abutment.
+  /// Whether a part holds the deck up rather than hanging from it: a support, its cap, the steps of
+  /// its head or an abutment.
   static boolean holding(Part part) {
     if (part.role().spatialClass() != SpatialClass.BODY) {
       return false;
     }
     // A cap's tag ends in `c`, and a key of an odd station has tags one letter longer.
     String tag = part.tag().replaceAll("c?x?$", "");
-    for (int rank = PartClasses.ABUTMENT; rank <= PartClasses.SUPPORT; rank++) {
+    for (int rank = PartClasses.BRACE + 1; rank <= PartClasses.SUPPORT; rank++) {
       if (tag.equals(PartClasses.tag(rank))) {
         return true;
       }

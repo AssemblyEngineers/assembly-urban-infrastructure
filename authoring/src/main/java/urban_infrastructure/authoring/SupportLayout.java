@@ -448,6 +448,7 @@ final class SupportLayout {
     long lowest = top;
     long legFoot = top;
     long start = headStart(place, support, top);
+    int rank = PartClasses.SUPPORT - place.entry();
     for (LegShapes.Piece piece : shape.pieces()) {
       long bottom = lowest(bearing(support, piece.columns(), floor)) + 1;
       lowest = Math.min(lowest, bottom);
@@ -462,14 +463,14 @@ final class SupportLayout {
         if (!piece.stem()) {
           footed = Math.min(footed, underDeck(piece.columns()));
         }
-        set(shape, piece, bottom, footed, footing, place.entry());
+        set(shape, piece, bottom, footed, footing, rank);
         take(blocks, piece.columns(), bottom, footed);
       }
       if (piece.stem()) {
         long foot = footing == null ? bottom : Math.max(bottom, highest + deep + 1);
         legFoot = Math.min(legFoot, foot);
-        column(support, shape, piece, foot, start, column, place.entry());
-        set(shape, piece, Math.max(start + 1, foot), top, column, place.entry());
+        column(support, shape, piece, foot, start, column, rank);
+        set(shape, piece, Math.max(start + 1, foot), top, column, rank);
         take(stems, piece.columns(), foot, top);
       }
     }
@@ -509,15 +510,15 @@ final class SupportLayout {
       long foot,
       long top,
       Part column,
-      int entry) {
+      int rank) {
     long high = top;
     for (TypeSpec.Head head : support.heads()) {
       long low = high - head.deep() + 1;
-      Part part = headPart(head, LegShapes.Look.PART, 0, entry);
-      set(shape, piece, Math.max(low, foot), high, part, entry);
+      Part part = headPart(head, LegShapes.Look.PART, 0, rank);
+      set(shape, piece, Math.max(low, foot), high, part, rank);
       high = low - 1;
     }
-    set(shape, piece, foot, high, column, entry);
+    set(shape, piece, foot, high, column, rank);
   }
 
   /// Sets what the steps of a leg's head take beside its column, from `top` down. None of it goes
@@ -541,16 +542,9 @@ final class SupportLayout {
         long[] ground = bearing(support, piece.columns(), foot - 1);
         long bottom = Math.max(low, ground.length == 0 ? foot : Math.max(foot, lowest(ground) + 1));
         long[] kept = frame.shapes().kept(piece, bottom, high, this::deckFloor, frame.base);
-        Part part = headPart(head, ringed.look(), ringed.turns(), place.entry());
-        // Tagged as a cap is: the column beside it holds it, so it has no bearing of its own.
-        String held = PartClasses.capTag(PartClasses.SUPPORT - place.entry());
-        set(
-            shape,
-            piece,
-            kept[0],
-            kept[1],
-            Part.of(part.role(), held, part.content()),
-            place.entry());
+        int rank = PartClasses.STEP - place.entry();
+        Part part = headPart(head, ringed.look(), ringed.turns(), rank);
+        set(shape, piece, kept[0], kept[1], part, rank);
         take(blocks, piece.columns(), kept[0], kept[1]);
       }
       high = low - 1;
@@ -559,8 +553,7 @@ final class SupportLayout {
 
   /// What a block of a step is built as: its `edge` or `corner` turned to the side it is on, and
   /// its `part`, as the kit writes it, where it is on neither or the name is left out.
-  private Part headPart(TypeSpec.Head head, LegShapes.Look look, int turns, int entry) {
-    int rank = PartClasses.SUPPORT - entry;
+  private Part headPart(TypeSpec.Head head, LegShapes.Look look, int turns, int rank) {
     Optional<Name> rim =
         switch (look) {
           case PART -> Optional.empty();
@@ -674,8 +667,7 @@ final class SupportLayout {
   /// the piece is the walk's own stretch, and one by one where it is a block of a rectangle, which
   /// no sweep can set. Either way the first of one rank keeps a block, and a higher rank takes it.
   private void set(
-      LegShapes.Shape shape, LegShapes.Piece piece, long bottom, long top, Part part, int entry) {
-    int rank = PartClasses.SUPPORT - entry;
+      LegShapes.Shape shape, LegShapes.Piece piece, long bottom, long top, Part part, int rank) {
     if (!shape.oneByOne()) {
       claim(piece.across(), frame.first + piece.station(), bottom, top, part, rank);
       return;

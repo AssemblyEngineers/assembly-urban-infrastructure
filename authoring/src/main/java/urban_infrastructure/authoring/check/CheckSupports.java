@@ -40,15 +40,20 @@ final class CheckSupports {
   private CheckSupports() {}
 
   /// The lowest cells of the columns of supports and abutments that do not reach bearing, and the
-  /// cells of the caps that nothing holds. A support that may end in the air is not asked about its
-  /// columns.
+  /// cells of the caps and steps that nothing holds. A support that may end in the air is not asked
+  /// about its columns.
   static Set<Position> unsupported(CheckCells cells) {
     var columns = new TreeMap<Integer, Set<Position>>();
     var caps = new TreeMap<Integer, Set<Position>>();
+    var steps = new TreeMap<Position, Integer>();
     for (Position at : cells.set().keySet()) {
       cells
           .support(at)
           .ifPresent(of -> {
+            if (of.step()) {
+              steps.put(at, of.rank());
+              return;
+            }
             var into = of.cap() ? caps : columns;
             into.computeIfAbsent(of.rank(), _ -> new HashSet<>()).add(at);
           });
@@ -69,6 +74,7 @@ final class CheckSupports {
                 cap,
                 columns.getOrDefault(rank, Set.of()),
                 bearings.getOrDefault(rank, Bearing.ROCK))));
+    unsupported.addAll(looseSteps(cells, steps, bearings));
     unsupported.addAll(cutShort(cells));
     return unsupported;
   }
@@ -279,6 +285,38 @@ final class CheckSupports {
                   : stretch.stream()
                       .anyMatch(at ->
                           under(cells, cap, at) || faces(at).stream().anyMatch(columns::contains)));
+      if (!held) {
+        loose.addAll(stretch);
+      }
+    }
+    return loose;
+  }
+
+  /// The cells of the stretches of steps that nothing holds. The steps of two legs or of two
+  /// supports make one stretch where they share a face. A stretch is held by anything of the whole
+  /// that it shares a face with and that is no step: a column, whether of its own leg or another, a
+  /// cap, the deck or another part. Bearing rock that it lies on holds it too.
+  private static List<Position> looseSteps(
+      CheckCells cells, Map<Position, Integer> steps, Map<Integer, Bearing> bearings) {
+    var loose = new ArrayList<Position>();
+    var seen = new HashSet<Position>();
+    for (Position start : steps.keySet()) {
+      if (!seen.add(start)) {
+        continue;
+      }
+      var stretch = new ArrayList<Position>(List.of(start));
+      boolean held = false;
+      for (int i = 0; i < stretch.size(); i++) {
+        Position at = stretch.get(i);
+        held |= onBearing(cells, at, bearings.getOrDefault(steps.get(at), Bearing.ROCK));
+        for (Position next : faces(at)) {
+          if (!steps.containsKey(next)) {
+            held |= cells.whole(next);
+          } else if (seen.add(next)) {
+            stretch.add(next);
+          }
+        }
+      }
       if (!held) {
         loose.addAll(stretch);
       }

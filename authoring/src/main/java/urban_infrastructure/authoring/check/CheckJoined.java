@@ -19,11 +19,17 @@ final class CheckJoined {
   private CheckJoined() {}
 
   /// The fixed supports that are on no bearing. One with blocks has all of them there and each of
-  /// its columns reaches bearing. A block beside a column that is tagged as a cap is, as a step of
-  /// a support's head is, is held by the column. One without rests on bearing at the height of its
-  /// top, under all of its columns. One that may end in the air is not held to it.
+  /// its columns reaches bearing. A block beside a column that is another part's, or a cap's or a
+  /// step's, is held by that part, and what holds caps and steps is asked about on its own. One
+  /// without blocks rests on bearing at the height of its top, under all of its columns. One that
+  /// may end in the air is not held to it.
   static Set<Position> unfounded(CheckCells cells) {
     var unfounded = new TreeSet<Position>();
+    var listed = new HashMap<Position, Integer>();
+    cells
+        .members()
+        .supports()
+        .forEach(support -> support.cells().forEach(at -> listed.merge(at, 1, Integer::sum)));
     for (CheckMembers.Support support : cells.members().supports()) {
       if (!support.fixed() || support.bearing() == CheckMembers.Bearing.NONE) {
         continue;
@@ -41,7 +47,7 @@ final class CheckJoined {
       for (Position at : support.cells()) {
         boolean held =
             !support.column().contains(at)
-                && cells.support(at).filter(CheckCells.Held::cap).isPresent();
+                && (listed.getOrDefault(at, 0) > 1 || another(cells, support, at));
         if (!cells.whole(at)
             || !held
                 && !support.cells().contains(CheckCells.up(at, -1))
@@ -51,6 +57,12 @@ final class CheckJoined {
       }
     }
     return unfounded;
+  }
+
+  /// Whether the cell at a place is no column or footing of the entry that a support is of.
+  private static boolean another(CheckCells cells, CheckMembers.Support support, Position at) {
+    int rank = CheckCells.rank(support.entry());
+    return cells.support(at).map(of -> of.cap() || of.rank() != rank).orElse(true);
   }
 
   /// The built guides that are broken: the blocks that are missing, those of every piece of a run

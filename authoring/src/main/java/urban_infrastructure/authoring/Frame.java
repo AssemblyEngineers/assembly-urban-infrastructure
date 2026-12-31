@@ -275,7 +275,7 @@ final class Frame {
   /// Whether a block that would be set at a rank is one that an end leaves to a bridge beside. A
   /// deck, a guide or a brace there is none of the end's, and keeps the block.
   boolean sharedAt(Position block, int rank) {
-    return rank >= PartClasses.ABUTMENT && rank <= PartClasses.SUPPORT && shared.contains(block);
+    return rank > PartClasses.BRACE && rank <= PartClasses.SUPPORT && shared.contains(block);
   }
 
   /// The rise and run of the leg of the line that a station is on, as it is drawn and not as its
