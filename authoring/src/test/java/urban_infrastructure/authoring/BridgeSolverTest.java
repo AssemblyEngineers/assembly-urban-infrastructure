@@ -43,6 +43,7 @@ import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.SolvedLine;
+import urban_infrastructure.SolvedSupport;
 import urban_infrastructure.SteppedHeights;
 import urban_infrastructure.StructureForms;
 import urban_infrastructure.StructureRoles;
@@ -881,6 +882,59 @@ final class BridgeSolverTest {
             + " road is in the way, with the clear height over it. The support wanted at station 26"
             + " stands at station 25: lane is in the way, with the clear height over it.",
         layout(site.solved()));
+  }
+
+  /// A pier that a road moves out of its place must not end up beside the next one.
+  @Test
+  void keepsTheFlaredPiersTheirLeastDistanceApartWhereARoadTakesThePlaceOfOne() {
+    for (long width : List.of(5L, 7L, 9L)) {
+      for (long at = 8; at <= 38; at++) {
+        BridgeSite site = BridgeSite.straight("std_flared", 46).valley(46);
+        site.bridge.put("width", 5L);
+        site.road.put("line", List.of(new Position(at, 55, -30), new Position(at, 55, 30)));
+        site.road.put("width", width);
+        site.bridge.put("crosses", List.of("road"));
+
+        List<Long> middles =
+            site.accept(site.solved()).line().supports().stream()
+                .filter(support -> support.outcome() != SolvedSupport.SKIPPED)
+                .map(support -> (support.firstStation() + support.lastStation()) / 2L)
+                .toList();
+        for (int next = 1; next < middles.size(); next++) {
+          assertTrue(
+              middles.get(next) - middles.get(next - 1) >= 9,
+              "road " + width + " wide at " + at + ": " + middles);
+        }
+      }
+    }
+  }
+
+  /// Something takes a pier's place in two ways: by so little that the pier stands `every` less
+  /// `least` stations back, or by one station more, so that it is left out.
+  @Test
+  void movesAFlaredPierSixStationsOutOfTheWayAndNoFurther() {
+    BridgeSite reached = keptUnderTheFirstPier(9);
+    BridgeSite beyond = keptUnderTheFirstPier(8);
+
+    String moved = layout(reached.solved());
+    String dropped = layout(beyond.solved());
+
+    assertTrue(
+        moved.endsWith(
+            "The support wanted at station 13 stands at station 7: a keep box is in the way."),
+        moved);
+    assertTrue(
+        dropped.endsWith("The support wanted at station 13 is left out: a keep box is in the way."),
+        dropped);
+  }
+
+  /// A flared bridge 38 long with a keep box from `from` to station 18, above the footings.
+  private static BridgeSite keptUnderTheFirstPier(long from) {
+    BridgeSite site = BridgeSite.straight("std_flared", 38);
+    site.bridge.put("width", 5L);
+    site.ground = (_, _) -> 40;
+    site.bridge.put("keep", List.of(new Box(new Position(from, 50, -4), new Position(18, 55, 4))));
+    return site;
   }
 
   /// A sharp corner of a climb, wide enough that the even grade would step two blocks beside it.

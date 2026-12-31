@@ -61,21 +61,21 @@ test_structure std_bents_curved_plain_stone {
 
 test_structure std_flared_straight_modern_concrete {
   type = std_flared
-  path = [[5, -53, 39], [37, -53, 39]]
+  path = [[5, -53, 39], [43, -53, 39]]
   width = 5
   kit = "urban_infrastructure:kits/modern_concrete.aekit"
 }
 
 test_structure std_flared_straight_plain_stone {
   type = std_flared
-  path = [[5, -53, 51], [37, -53, 51]]
+  path = [[5, -53, 51], [43, -53, 51]]
   width = 5
   kit = "urban_infrastructure:kits/plain_stone.aekit"
 }
 
 test_structure std_flared_curved_modern_concrete {
   type = std_flared
-  path = [[49, -53, 39], [69, -53, 39], [69, -53, 59]]
+  path = [[55, -53, 39], [75, -53, 39], [75, -53, 59]]
   radius = [8]
   width = 5
   kit = "urban_infrastructure:kits/modern_concrete.aekit"
@@ -83,7 +83,7 @@ test_structure std_flared_curved_modern_concrete {
 
 test_structure std_flared_curved_plain_stone {
   type = std_flared
-  path = [[81, -53, 39], [101, -53, 39], [101, -53, 59]]
+  path = [[87, -53, 39], [107, -53, 39], [107, -53, 59]]
   radius = [8]
   width = 5
   kit = "urban_infrastructure:kits/plain_stone.aekit"
@@ -91,21 +91,21 @@ test_structure std_flared_curved_plain_stone {
 
 test_structure std_beam_straight_modern_concrete {
   type = std_beam
-  path = [[113, -56, 39], [132, -56, 39]]
+  path = [[119, -56, 39], [138, -56, 39]]
   width = 5
   kit = "urban_infrastructure:kits/modern_concrete.aekit"
 }
 
 test_structure std_beam_straight_plain_stone {
   type = std_beam
-  path = [[113, -56, 51], [132, -56, 51]]
+  path = [[119, -56, 51], [138, -56, 51]]
   width = 5
   kit = "urban_infrastructure:kits/plain_stone.aekit"
 }
 
 test_structure std_beam_curved_modern_concrete {
   type = std_beam
-  path = [[144, -56, 39], [153, -56, 39], [153, -56, 48]]
+  path = [[150, -56, 39], [159, -56, 39], [159, -56, 48]]
   radius = [5]
   width = 5
   kit = "urban_infrastructure:kits/modern_concrete.aekit"
@@ -113,7 +113,7 @@ test_structure std_beam_curved_modern_concrete {
 
 test_structure std_beam_curved_plain_stone {
   type = std_beam
-  path = [[165, -56, 39], [174, -56, 39], [174, -56, 48]]
+  path = [[171, -56, 39], [180, -56, 39], [180, -56, 48]]
   radius = [5]
   width = 5
   kit = "urban_infrastructure:kits/plain_stone.aekit"

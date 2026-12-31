@@ -64,8 +64,8 @@ TYPES = {
     "std_piers": Shape("bridge", 21, 15, 7, 7, 5),
     # 31 take two bents 12 apart and one 13 apart.
     "std_bents": Shape("bridge", 31, 20, 8, 8, 6),
-    # 32 take two flared piers 12 apart and one 13 apart.
-    "std_flared": Shape("bridge", 32, 20, 8, 8, 5),
+    # 38 take two flared piers 15 apart and one 16 apart.
+    "std_flared": Shape("bridge", 38, 20, 8, 8, 5),
     # A span of exactly 16 stations on the straight line, the most `max_span` allows.
     "std_beam": Shape("bridge", 19, 9, 5, 5, 5),
     # High enough that the springings stand clear of the ground.

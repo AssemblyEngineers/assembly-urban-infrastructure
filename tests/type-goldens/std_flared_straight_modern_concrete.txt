@@ -1,19 +1,21 @@
 std_flared_straight_modern_concrete
-solve: 33 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, supports_keep_their_size, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+solve: 39 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, supports_keep_their_size, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
 slot parapet_left: across 0, up 1, every 1
   5,-52,3 e  6,-52,3 e  7,-52,3 e  8,-52,3 e  9,-52,3 e  10,-52,3 e
   11,-52,3 e  12,-52,3 e  13,-52,3 e  14,-52,3 e  15,-52,3 e  16,-52,3 e
   17,-52,3 e  18,-52,3 e  19,-52,3 e  20,-52,3 e  21,-52,3 e  22,-52,3 e
   23,-52,3 e  24,-52,3 e  25,-52,3 e  26,-52,3 e  27,-52,3 e  28,-52,3 e
   29,-52,3 e  30,-52,3 e  31,-52,3 e  32,-52,3 e  33,-52,3 e  34,-52,3 e
-  35,-52,3 e  36,-52,3 e  37,-52,3 e
+  35,-52,3 e  36,-52,3 e  37,-52,3 e  38,-52,3 e  39,-52,3 e  40,-52,3 e
+  41,-52,3 e  42,-52,3 e  43,-52,3 e
 slot parapet_right: across 0, up 1, every 1
   5,-52,7 e  6,-52,7 e  7,-52,7 e  8,-52,7 e  9,-52,7 e  10,-52,7 e
   11,-52,7 e  12,-52,7 e  13,-52,7 e  14,-52,7 e  15,-52,7 e  16,-52,7 e
   17,-52,7 e  18,-52,7 e  19,-52,7 e  20,-52,7 e  21,-52,7 e  22,-52,7 e
   23,-52,7 e  24,-52,7 e  25,-52,7 e  26,-52,7 e  27,-52,7 e  28,-52,7 e
   29,-52,7 e  30,-52,7 e  31,-52,7 e  32,-52,7 e  33,-52,7 e  34,-52,7 e
-  35,-52,7 e  36,-52,7 e  37,-52,7 e
+  35,-52,7 e  36,-52,7 e  37,-52,7 e  38,-52,7 e  39,-52,7 e  40,-52,7 e
+  41,-52,7 e  42,-52,7 e  43,-52,7 e
 a = body minecraft:gray_concrete
 b = body minecraft:light_gray_concrete
 c = body minecraft:white_concrete
@@ -23,53 +25,53 @@ f = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=false,wa
 g = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=false]
 h = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
 layer y -60
-  3 .....b........aaaaa.....aaaaa........b
-  4 .....b........aaaaa.....aaaaa........b
-  5 .....b........aaaaa.....aaaaa........b
-  6 .....b........aaaaa.....aaaaa........b
-  7 .....b........aaaaa.....aaaaa........b
+  3 .....b..........aaaaa.......aaaaa..........b
+  4 .....b..........aaaaa.......aaaaa..........b
+  5 .....b..........aaaaa.......aaaaa..........b
+  6 .....b..........aaaaa.......aaaaa..........b
+  7 .....b..........aaaaa.......aaaaa..........b
 layer y -59
-  3 .....b...............................b
-  4 .....b.........bbb.......bbb.........b
-  5 .....b.........bbb.......bbb.........b
-  6 .....b.........bbb.......bbb.........b
-  7 .....b...............................b
+  3 .....b.....................................b
+  4 .....b...........bbb.........bbb...........b
+  5 .....b...........bbb.........bbb...........b
+  6 .....b...........bbb.........bbb...........b
+  7 .....b.....................................b
 layer y -58
-  3 .....b...............................b
-  4 .....b.........bbb.......bbb.........b
-  5 .....b.........bbb.......bbb.........b
-  6 .....b.........bbb.......bbb.........b
-  7 .....b...............................b
+  3 .....b.....................................b
+  4 .....b...........bbb.........bbb...........b
+  5 .....b...........bbb.........bbb...........b
+  6 .....b...........bbb.........bbb...........b
+  7 .....b.....................................b
 layer y -57
-  3 .....b...............................b
-  4 .....b.........bbb.......bbb.........b
-  5 .....b.........bbb.......bbb.........b
-  6 .....b.........bbb.......bbb.........b
-  7 .....b...............................b
+  3 .....b.....................................b
+  4 .....b...........bbb.........bbb...........b
+  5 .....b...........bbb.........bbb...........b
+  6 .....b...........bbb.........bbb...........b
+  7 .....b.....................................b
 layer y -56
-  3 .....b........bbbbb.....bbbbb........b
-  4 .....b........bbbbb.....bbbbb........b
-  5 .....b........bbbbb.....bbbbb........b
-  6 .....b........bbbbb.....bbbbb........b
-  7 .....b........bbbbb.....bbbbb........b
+  3 .....b.....................................b
+  4 .....b...........bbb.........bbb...........b
+  5 .....b...........bbb.........bbb...........b
+  6 .....b...........bbb.........bbb...........b
+  7 .....b.....................................b
 layer y -55
-  3 .....b.......bbbbbbb...bbbbbbb.......b
-  4 .....b.......bbbbbbb...bbbbbbb.......b
-  5 .....b.......bbbbbbb...bbbbbbb.......b
-  6 .....b.......bbbbbbb...bbbbbbb.......b
-  7 .....b.......bbbbbbb...bbbbbbb.......b
+  3 .....b..........bbbbb.......bbbbb..........b
+  4 .....b..........bbbbb.......bbbbb..........b
+  5 .....b..........bbbbb.......bbbbb..........b
+  6 .....b..........bbbbb.......bbbbb..........b
+  7 .....b..........bbbbb.......bbbbb..........b
 layer y -54
-  3 .....ccccccccccccccccccccccccccccccccc
-  4 .....ccccccccccccccccccccccccccccccccc
-  5 .....ccccccccccccccccccccccccccccccccc
-  6 .....ccccccccccccccccccccccccccccccccc
-  7 .....ccccccccccccccccccccccccccccccccc
+  3 .....ccccccccccccccccccccccccccccccccccccccc
+  4 .....ccccccccccccccccccccccccccccccccccccccc
+  5 .....ccccccccccccccccccccccccccccccccccccccc
+  6 .....ccccccccccccccccccccccccccccccccccccccc
+  7 .....ccccccccccccccccccccccccccccccccccccccc
 layer y -53
-  3 .....eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-  4 .....ddddddddddddddddddddddddddddddddd
-  5 .....ddddddddddddddddddddddddddddddddd
-  6 .....ddddddddddddddddddddddddddddddddd
-  7 .....eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+  3 .....eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+  4 .....ddddddddddddddddddddddddddddddddddddddd
+  5 .....ddddddddddddddddddddddddddddddddddddddd
+  6 .....ddddddddddddddddddddddddddddddddddddddd
+  7 .....eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 layer y -52
-  3 .....ghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhf
-  7 .....ghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhf
+  3 .....ghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhf
+  7 .....ghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhf
