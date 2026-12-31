@@ -155,6 +155,12 @@ final class StructureRecord {
 
   private final Set<Position> clearedNotch = new LinkedHashSet<>();
 
+  /// Whether the claims are of a wall that keeps water out.
+  private boolean sealed;
+
+  /// Whether water runs in a cell that a wall keeping water out claims to hold.
+  private final boolean unclosed;
+
   /// The dam that the target names, where it is a weir.
   private final Optional<Name> namedDam;
 
@@ -205,6 +211,7 @@ final class StructureRecord {
     List<SolvedCell> lastCells = last.map(HostSlots::cells).orElse(List.of());
     Plan plan = shownOf(lastCells);
     showFirst(read, lastCells, plan);
+    unclosed = sealed && written.stream().anyMatch(this::runsOverGround);
     showAirWhereFilledOver(read, written);
     if (!fixtures) {
       showBuiltWhereEmptied(read, written, last);
@@ -537,6 +544,16 @@ final class StructureRecord {
         shown.put(at, asFirst(read, at, first));
       }
     }
+  }
+
+  /// Whether water runs in a claimed cell that held none before. A take-out that was never built
+  /// leaves the dam's opening like this, and its claims no longer say that the cells there are
+  /// cleared. This reads the captured world: a solve made again may show that water as drained.
+  private boolean runsOverGround(Position at) {
+    return !requireNonNull(originals.get(at)).block().equals(WATER.block())
+        && StructureBlocks.block(Reread.captured(problem), at)
+            .filter(StructureRecord::flows)
+            .isPresent();
   }
 
   /// The ground of a cell that the history no longer counts, so that only the claim remembers it. A
@@ -1253,7 +1270,7 @@ final class StructureRecord {
     }
     var cells = new HashSet<Position>();
     // Only a wall that sealed water could have left an opening for a spillway.
-    boolean dam = wall && last.claims().stream().anyMatch(Formation.Claim::sealing);
+    sealed = wall && last.claims().stream().anyMatch(Formation.Claim::sealing);
     for (Formation.Claim claim : last.claims()) {
       for (long y = claim.fromY(); y <= claim.toY(); y++) {
         var at = new Position(claim.x(), y, claim.z());
@@ -1263,7 +1280,7 @@ final class StructureRecord {
             && !claim.original().block().equals(WATER.block())) {
           givingBack.add(at);
         }
-        if (dam && claim.cleared() && !byItself(claim.original().block())) {
+        if (sealed && claim.cleared() && !byItself(claim.original().block())) {
           clearedNotch.add(at);
         }
         // A passage already empty before the build gives no evidence of an unfinished plan.
@@ -1474,7 +1491,7 @@ final class StructureRecord {
               new Box(at, at))
           .at(new StopSubject(problem.element().name(), StructureMembers.PATH.name()));
     }
-    if (!clearedNotch.isEmpty()
+    if ((unclosed || !clearedNotch.isEmpty())
         && !originals.containsKey(at)
         && now(at).filter(StructureRecord::flows).isPresent()) {
       throw new Refusal(

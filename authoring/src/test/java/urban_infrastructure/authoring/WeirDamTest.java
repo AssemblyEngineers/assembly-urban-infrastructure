@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
@@ -510,6 +511,34 @@ final class WeirDamTest {
       site.flooded(at(-20, 50, -12), at(3, 68, 12)).changed().forEach(site::put);
 
       assertEquals(Map.of(), WeirSite.planned(site.accept(site.solved())), "width " + width);
+    }
+  }
+
+  /// The opening of a take-out that the world does not show is still open, though the dam's claims
+  /// no longer say so. A dam moved or raised then would save the water as the block from before. It
+  /// stops as it does while the weir stands, and closing the opening first does as the stop says.
+  /// No earthwork runs here, so nothing else would stop it.
+  @Test
+  void aDamThatWouldBuildOverRunningWaterStopsAfterADroppedTakeOut() {
+    for (long[] to : new long[][] {{0, 65}, {-1, 64}}) {
+      var site = WeirSite.dammed();
+      running(site);
+      dropped(site);
+      site.weir.remove("remove");
+      var moved = List.of(at(to[0], to[1], -12), at(to[0], to[1], 12));
+      site.dam.put("path", moved);
+
+      var stopped = assertInstanceOf(Stopped.class, site.solveDam(), "moved to " + moved);
+      assertTrue(stopped.summary().contains("outside its previous opening"), stopped.summary());
+
+      site.dam.put("path", List.of(at(0, 64, -12), at(0, 64, 12)));
+      site.weir.put("remove", 1);
+      builtAgain(site);
+      site.blocks.replaceAll(
+          (_, state) -> StructureRecord.flows(state) ? WeirSite.AIR : state);
+      site.dam.put("path", moved);
+
+      assertInstanceOf(Solution.class, site.solveDam(), "moved to " + moved);
     }
   }
 
