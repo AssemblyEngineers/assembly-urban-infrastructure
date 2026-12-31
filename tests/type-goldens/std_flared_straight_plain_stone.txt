@@ -1,0 +1,75 @@
+std_flared_straight_plain_stone
+solve: 33 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, supports_keep_their_size, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+slot parapet_left: across 0, up 1, every 1
+  5,-52,3 e  6,-52,3 e  7,-52,3 e  8,-52,3 e  9,-52,3 e  10,-52,3 e
+  11,-52,3 e  12,-52,3 e  13,-52,3 e  14,-52,3 e  15,-52,3 e  16,-52,3 e
+  17,-52,3 e  18,-52,3 e  19,-52,3 e  20,-52,3 e  21,-52,3 e  22,-52,3 e
+  23,-52,3 e  24,-52,3 e  25,-52,3 e  26,-52,3 e  27,-52,3 e  28,-52,3 e
+  29,-52,3 e  30,-52,3 e  31,-52,3 e  32,-52,3 e  33,-52,3 e  34,-52,3 e
+  35,-52,3 e  36,-52,3 e  37,-52,3 e
+slot parapet_right: across 0, up 1, every 1
+  5,-52,7 e  6,-52,7 e  7,-52,7 e  8,-52,7 e  9,-52,7 e  10,-52,7 e
+  11,-52,7 e  12,-52,7 e  13,-52,7 e  14,-52,7 e  15,-52,7 e  16,-52,7 e
+  17,-52,7 e  18,-52,7 e  19,-52,7 e  20,-52,7 e  21,-52,7 e  22,-52,7 e
+  23,-52,7 e  24,-52,7 e  25,-52,7 e  26,-52,7 e  27,-52,7 e  28,-52,7 e
+  29,-52,7 e  30,-52,7 e  31,-52,7 e  32,-52,7 e  33,-52,7 e  34,-52,7 e
+  35,-52,7 e  36,-52,7 e  37,-52,7 e
+a = body minecraft:cobblestone
+b = body minecraft:polished_andesite
+c = body minecraft:stone_bricks
+d = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
+e = deck minecraft:stone_bricks
+f = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+g = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
+h = edge minecraft:stone_brick_wall[east=none,north=none,south=none,up=true,waterlogged=false,west=low]
+layer y -60
+  3 .....c........aaaaa.....aaaaa........c
+  4 .....c........aaaaa.....aaaaa........c
+  5 .....c........aaaaa.....aaaaa........c
+  6 .....c........aaaaa.....aaaaa........c
+  7 .....c........aaaaa.....aaaaa........c
+layer y -59
+  3 .....c...............................c
+  4 .....c.........ccc.......ccc.........c
+  5 .....c.........ccc.......ccc.........c
+  6 .....c.........ccc.......ccc.........c
+  7 .....c...............................c
+layer y -58
+  3 .....c...............................c
+  4 .....c.........ccc.......ccc.........c
+  5 .....c.........ccc.......ccc.........c
+  6 .....c.........ccc.......ccc.........c
+  7 .....c...............................c
+layer y -57
+  3 .....c...............................c
+  4 .....c.........ccc.......ccc.........c
+  5 .....c.........ccc.......ccc.........c
+  6 .....c.........ccc.......ccc.........c
+  7 .....c...............................c
+layer y -56
+  3 .....c........ccccc.....ccccc........c
+  4 .....c........ccccc.....ccccc........c
+  5 .....c........ccccc.....ccccc........c
+  6 .....c........ccccc.....ccccc........c
+  7 .....c........ccccc.....ccccc........c
+layer y -55
+  3 .....c.......ccccccc...ccccccc.......c
+  4 .....c.......ccccccc...ccccccc.......c
+  5 .....c.......ccccccc...ccccccc.......c
+  6 .....c.......ccccccc...ccccccc.......c
+  7 .....c.......ccccccc...ccccccc.......c
+layer y -54
+  3 .....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  4 .....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  5 .....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  6 .....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  7 .....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+layer y -53
+  3 .....ddddddddddddddddddddddddddddddddd
+  4 .....eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+  5 .....eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+  6 .....eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+  7 .....ddddddddddddddddddddddddddddddddd
+layer y -52
+  3 .....gfffffffffffffffffffffffffffffffh
+  7 .....gfffffffffffffffffffffffffffffffh

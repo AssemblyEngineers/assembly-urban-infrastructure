@@ -187,7 +187,7 @@ final class TypeLayoutTest {
   @Test
   void everyBuiltInTypeLaysOutOnAStraightAndACurvedLine() {
     Map<String, Element> types = builtIn();
-    assertEquals(18, types.size());
+    assertEquals(19, types.size());
 
     for (String name : types.keySet()) {
       var lines = new ArrayList<>(slants(length(name)));

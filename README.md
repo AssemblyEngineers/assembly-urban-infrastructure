@@ -17,7 +17,7 @@ fall to a lower level. [`fixtures`](#fixtures) are things such as lamps, pylons 
 again and again.
 
 A type says what a structure is made like, such as how far apart its piers stand. A kit says which
-blocks its parts are. [The library](#the-library) has 18 types and two kits, so you need neither of
+blocks its parts are. [The library](#the-library) has 19 types and two kits, so you need neither of
 your own to start.
 
 * **Builders** start with [Your first bridge](#your-first-bridge) and read [Limits](#limits) before
@@ -465,7 +465,7 @@ Kits and [Copy style](#copy-style):
 
 ## The library
 
-The component's jar carries a library with the 18 [built-in types](docs/types.md#the-built-in-types)
+The component's jar carries a library with the 19 [built-in types](docs/types.md#the-built-in-types)
 and [two kits](#the-shipped-kits). `ae component add` installs it with the component and locks it in
 `ae.lock` under `urban_infrastructure`. With `"urban_infrastructure"` in `uses`, a design can name a
 type, such as `type = std_bents`.
@@ -951,7 +951,7 @@ structure is two names.
 
 | Type | Slots | Where the places are |
 | --- | --- | --- |
-| `std_piers`, `std_bents`, `std_beam`, `std_arch`, `std_suspension` | `parapet_left`, `parapet_right` | One over the edge of the deck, where the parapet stands |
+| `std_piers`, `std_bents`, `std_flared`, `std_beam`, `std_arch`, `std_suspension` | `parapet_left`, `parapet_right` | One over the edge of the deck, where the parapet stands |
 | `std_truss` | `chord_left`, `chord_right` | One over the top chord |
 | `std_retaining`, `std_dam` | `coping` | Two over the crown |
 | `std_quay` | `mooring` | Two over the crown, one block across it |
@@ -2178,7 +2178,7 @@ carries. It takes [the members of a structure](#the-members-of-a-structure) and 
 | `max_step` | Integer | The most blocks the deck may step between two columns that share a side, 1 to 384, 1 by default |
 | `formation` | Data file | What the solver saved for earthworks, in Earthworks' format. The solver writes it |
 
-`type` is any bridge type, `std_piers` by default: one of the six that ship, or one the site has,
+`type` is any bridge type, `std_piers` by default: one of the seven that ship, or one the site has,
 such as [a copy](#copy-a-type) of one. A wall or tunnel type stops the solve. No shipped type has
 markings, so no part of a bridge takes the `overlay` role. `kit` left out is the shipped plain
 stone.
@@ -2283,8 +2283,8 @@ The underside follows the deck under it, also where the deck of one road is wide
 next. Supports, caps, abutments and what a type hangs from its soffit move down by its depth, and the
 clearance over a road or water counts the added blocks, so a bridge with little room below may need a
 higher line. A built bridge that gets the setting plans the new layer and what moves for it, and
-taking the setting out gives back what stood before. None of the shipped types has an underside.
-[docs/types.md](docs/types.md#undersides) has the rules.
+taking the setting out gives back what stood before. Of the shipped types only `std_flared` has an
+underside. [docs/types.md](docs/types.md#undersides) has the rules.
 
 ### The top of a support
 
@@ -2324,9 +2324,9 @@ The last one is a flare: each record names its support, and `out` is how far tha
 the column. `along`, `outward` and `inward` set the sides apart, so `along = 0` gives brackets on
 two sides, and `edge` and `corner` put stairs or slabs on the rim. Under the deck a step never
 reaches past the deck's outermost columns, and it gives way to the columns, caps and footings of
-other legs and supports. None of the shipped types has a shaped top. To give one
-to a type, copy the type, name its support and add `heads`. [docs/types.md](docs/types.md#the-top-of-a-support)
-has the rules and more shapes.
+other legs and supports. Of the shipped types only `std_flared` has a shaped top. To give one
+to another type, copy the type, name its support and add `heads`.
+[docs/types.md](docs/types.md#the-top-of-a-support) has the rules and more shapes.
 
 ### Supports in water
 
@@ -3834,6 +3834,11 @@ every block of either has one of its own kind within a block of it in the other.
 hold the shipped types to that. The pier, bent, truss and beam copies are the same cell for cell and
 state for state. The arch and suspension copies of those checks differ in under 2% of their cells,
 each within a block.
+
+The flared type is not held to this. Copy style reads no shaped top of a support and no covered
+underside: it proposes a cap two deep and crossbeams in their place, and the copy leaves out the
+steps that reach along the line (60 of 1570 blocks on one bridge 49 long, each within a block of one
+that it draws).
 
 What it does not do:
 

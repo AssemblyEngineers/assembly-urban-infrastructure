@@ -166,7 +166,14 @@ final class CarriedSlantTest {
   private static Stream<Arguments> table() {
     var rows = new ArrayList<Arguments>();
     for (String type :
-        List.of("std_piers", "std_bents", "std_beam", "std_truss", "std_arch", "std_suspension")) {
+        List.of(
+            "std_piers",
+            "std_bents",
+            "std_flared",
+            "std_beam",
+            "std_truss",
+            "std_arch",
+            "std_suspension")) {
       boolean beam = type.equals("std_beam");
       long[][] directions =
           beam

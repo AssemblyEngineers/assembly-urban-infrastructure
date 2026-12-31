@@ -443,7 +443,7 @@ def bridge_cases():
     built_in = (ROOT / "library/bridges.ae").read_text()
     own = (ROOT / "fixture/types.ae").read_text()
     types = re.findall(r"^bridge_type (\w+) \{$(.*?)^\}", built_in + own, re.M | re.S)
-    assert len(types) == 8, [name for name, _ in types]
+    assert len(types) == 9, [name for name, _ in types]
 
     cases = {}
     for type_name, body in types:

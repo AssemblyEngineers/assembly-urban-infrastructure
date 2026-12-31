@@ -12,7 +12,14 @@ import org.assemblyengine.extension.api.space.Position;
 /// the solver's review says of them. It stands in this package to reach the authoring tests' sites.
 public final class UnevenBridges {
   private static final List<String> TYPES =
-      List.of("std_piers", "std_bents", "std_beam", "std_arch", "std_truss", "std_suspension");
+      List.of(
+          "std_piers",
+          "std_bents",
+          "std_flared",
+          "std_beam",
+          "std_arch",
+          "std_truss",
+          "std_suspension");
 
   private UnevenBridges() {}
 

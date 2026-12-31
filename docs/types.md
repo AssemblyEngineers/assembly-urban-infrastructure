@@ -335,7 +335,7 @@ bridge_type lined_piers {
 }
 ```
 
-Without `underside`, nothing is added under the deck. None of the shipped types has one.
+Without `underside`, nothing is added under the deck. Of the shipped types only `std_flared` has one.
 
 ### Supports
 
@@ -1867,9 +1867,10 @@ between its two ends.
 | --- | --- | --- | --- | --- | --- | --- |
 | `std_piers` | `std_retaining` | `std_bored` | `std_sewer` | `std_lock` | `std_culvert` | `std_weir` |
 | `std_bents` | `std_headwall` | `std_covered` | `std_drain` | | | |
-| `std_beam` | `std_quay` | | | | | |
-| `std_arch` | `std_dam` | | | | | |
-| `std_truss` | `std_barrier` | | | | | |
+| `std_flared` | `std_quay` | | | | | |
+| `std_beam` | `std_dam` | | | | | |
+| `std_arch` | `std_barrier` | | | | | |
+| `std_truss` | | | | | | |
 | `std_suspension` | | | | | | |
 
 No member says which family a type belongs to. `std_arch` is a single span because its supports are

@@ -39,7 +39,7 @@ final class ShippedKitTest {
   void everyBuiltInTypeSolvesWithTheKit(String name) {
     Kit kit = shipped(name);
     Map<String, Element> types = TypeLayoutTest.builtIn();
-    assertEquals(18, types.size());
+    assertEquals(19, types.size());
     var failures = new ArrayList<String>();
 
     for (String type : types.keySet()) {

@@ -170,7 +170,14 @@ final class BridgeSolverTest {
             List.of(new Position(0, 64, 0), new Position(27, 64, 0), new Position(-5, 64, 5)),
             List.of(2L));
     for (String type :
-        List.of("std_piers", "std_bents", "std_beam", "std_arch", "std_truss", "std_suspension")) {
+        List.of(
+            "std_piers",
+            "std_bents",
+            "std_flared",
+            "std_beam",
+            "std_arch",
+            "std_truss",
+            "std_suspension")) {
       turns.forEach((path, radius) -> {
         BridgeSite site = BridgeSite.straight(type, 40).valley(40);
         site.bridge.put("path", path);

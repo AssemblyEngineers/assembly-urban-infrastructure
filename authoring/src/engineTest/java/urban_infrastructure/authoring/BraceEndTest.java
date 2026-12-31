@@ -39,6 +39,7 @@ final class BraceEndTest {
       List.of(
           "std_piers",
           "std_bents",
+          "std_flared",
           "std_beam",
           "std_arch",
           "std_truss",

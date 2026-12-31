@@ -115,6 +115,7 @@ final class TypePictures {
     var views = new LinkedHashMap<String, View>();
     views.put("std_piers", View.VIADUCT);
     views.put("std_bents", View.VIADUCT);
+    views.put("std_flared", View.VIADUCT);
     views.put("std_beam", View.SPAN);
     views.put("std_arch", View.SPAN);
     views.put("std_truss", View.SPAN);

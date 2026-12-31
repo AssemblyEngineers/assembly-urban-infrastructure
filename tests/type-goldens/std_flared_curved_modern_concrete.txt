@@ -1,0 +1,170 @@
+std_flared_curved_modern_concrete
+solve: 41 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, supports_keep_their_size, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+slot parapet_left: across 0, up 1, every 1
+  5,-52,3 e  6,-52,3 e  7,-52,3 e  8,-52,3 e  9,-52,3 e  10,-52,3 e
+  11,-52,3 e  12,-52,3 e  13,-52,3 e  14,-52,3 e  15,-52,3 e  16,-52,3 e
+  17,-52,3 e  18,-52,3 e  20,-52,4 e  20,-52,4 e  20,-52,4 e  22,-52,5 e
+  22,-52,5 e  22,-52,5 e  24,-52,6 e  25,-52,8 s  25,-52,8 s  25,-52,8 s
+  26,-52,10 s  26,-52,10 s  26,-52,10 s  27,-52,12 s  27,-52,13 s  27,-52,14 s
+  27,-52,15 s  27,-52,16 s  27,-52,17 s  27,-52,18 s  27,-52,19 s  27,-52,20 s
+  27,-52,21 s  27,-52,22 s  27,-52,23 s  27,-52,24 s  27,-52,25 s
+slot parapet_right: across 0, up 1, every 1
+  5,-52,7 e  6,-52,7 e  7,-52,7 e  8,-52,7 e  9,-52,7 e  10,-52,7 e
+  11,-52,7 e  12,-52,7 e  13,-52,7 e  14,-52,7 e  15,-52,7 e  16,-52,7 e
+  17,-52,7 e  18,-52,7 e  19,-52,7 e  19,-52,7 e  19,-52,7 e  21,-52,8 e
+  21,-52,8 e  21,-52,8 e  21,-52,8 e  22,-52,9 s  22,-52,9 s  22,-52,9 s
+  23,-52,11 s  23,-52,11 s  23,-52,11 s  23,-52,12 s  23,-52,13 s  23,-52,14 s
+  23,-52,15 s  23,-52,16 s  23,-52,17 s  23,-52,18 s  23,-52,19 s  23,-52,20 s
+  23,-52,21 s  23,-52,22 s  23,-52,23 s  23,-52,24 s  23,-52,25 s
+a = body minecraft:gray_concrete
+b = body minecraft:light_gray_concrete
+c = body minecraft:white_concrete
+d = deck minecraft:light_gray_concrete
+e = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
+f = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=true,waterlogged=false,west=true]
+g = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=false,waterlogged=false,west=false]
+h = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=true,waterlogged=false,west=false]
+i = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=false]
+j = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
+k = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=false]
+layer y -60
+  3 .....b..........aaaaa
+  4 .....b..........aaaaa
+  5 .....b..........aaaaa
+  6 .....b..........aaaaa
+  7 .....b..........aaaaa
+ 10 .......................aaaaa
+ 11 .......................aaaaa
+ 12 .......................aaaaa
+ 13 .......................aaaaa
+ 14 .......................aaaaa
+ 25 .......................bbbbb
+layer y -59
+  3 .....b
+  4 .....b...........bbb
+  5 .....b...........bbb
+  6 .....b...........bbb
+  7 .....b
+ 11 ........................bbb
+ 12 ........................bbb
+ 13 ........................bbb
+ 25 .......................bbbbb
+layer y -58
+  3 .....b
+  4 .....b...........bbb
+  5 .....b...........bbb
+  6 .....b...........bbb
+  7 .....b
+ 11 ........................bbb
+ 12 ........................bbb
+ 13 ........................bbb
+ 25 .......................bbbbb
+layer y -57
+  3 .....b
+  4 .....b...........bbb
+  5 .....b...........bbb
+  6 .....b...........bbb
+  7 .....b
+ 11 ........................bbb
+ 12 ........................bbb
+ 13 ........................bbb
+ 25 .......................bbbbb
+layer y -56
+  3 .....b..........bbbbb
+  4 .....b..........bbbbb
+  5 .....b..........bbbbb
+  6 .....b..........bbbbb
+  7 .....b..........bbbbb
+ 10 .......................bbbbb
+ 11 .......................bbbbb
+ 12 .......................bbbbb
+ 13 .......................bbbbb
+ 14 .......................bbbbb
+ 25 .......................bbbbb
+layer y -55
+  3 .....b.........bbbbbb
+  4 .....b.........bbbbbbb
+  5 .....b.........bbbbbbb
+  6 .....b.........bbbbbbb
+  7 .....b.........bbbbbbb
+  8 ...................bbb
+  9 ......................bbbbb
+ 10 ......................bbbbbb
+ 11 ......................bbbbbb
+ 12 .......................bbbbb
+ 13 .......................bbbbb
+ 14 .......................bbbbb
+ 15 .......................bbbbb
+ 25 .......................bbbbb
+layer y -54
+  3 .....cccccccccccccccc
+  4 .....cccccccccccccccccc
+  5 .....cccccccccccccccccccc
+  6 .....ccccccccccccccccccccc
+  7 .....ccccccccccccccccccccc
+  8 ...................cccccccc
+  9 .....................cccccc
+ 10 ......................cccccc
+ 11 ......................cccccc
+ 12 .......................ccccc
+ 13 .......................ccccc
+ 14 .......................ccccc
+ 15 .......................ccccc
+ 16 .......................ccccc
+ 17 .......................ccccc
+ 18 .......................ccccc
+ 19 .......................ccccc
+ 20 .......................ccccc
+ 21 .......................ccccc
+ 22 .......................ccccc
+ 23 .......................ccccc
+ 24 .......................ccccc
+ 25 .......................ccccc
+layer y -53
+  3 .....eeeeeeeeeeeeeeee
+  4 .....dddddddddddddddeee
+  5 .....dddddddddddddddddeee
+  6 .....dddddddddddddddddddee
+  7 .....eeeeeeeeeeeeeeeddddde
+  8 ...................eeedddee
+  9 .....................eeddde
+ 10 ......................edddee
+ 11 ......................eeddde
+ 12 .......................eddde
+ 13 .......................eddde
+ 14 .......................eddde
+ 15 .......................eddde
+ 16 .......................eddde
+ 17 .......................eddde
+ 18 .......................eddde
+ 19 .......................eddde
+ 20 .......................eddde
+ 21 .......................eddde
+ 22 .......................eddde
+ 23 .......................eddde
+ 24 .......................eddde
+ 25 .......................eddde
+layer y -52
+  3 .....ijjjjjjjjjjjjjjf
+  4 ....................kjf
+  5 ......................kjf
+  6 ........................kf
+  7 .....ijjjjjjjjjjjjjf.....h
+  8 ...................kjf...kf
+  9 .....................kf...h
+ 10 ......................h...kf
+ 11 ......................kf...h
+ 12 .......................h...h
+ 13 .......................h...h
+ 14 .......................h...h
+ 15 .......................h...h
+ 16 .......................h...h
+ 17 .......................h...h
+ 18 .......................h...h
+ 19 .......................h...h
+ 20 .......................h...h
+ 21 .......................h...h
+ 22 .......................h...h
+ 23 .......................h...h
+ 24 .......................h...h
+ 25 .......................g...g
