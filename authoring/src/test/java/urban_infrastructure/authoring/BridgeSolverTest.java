@@ -895,18 +895,45 @@ final class BridgeSolverTest {
         site.road.put("width", width);
         site.bridge.put("crosses", List.of("road"));
 
-        List<Long> middles =
-            site.accept(site.solved()).line().supports().stream()
-                .filter(support -> support.outcome() != SolvedSupport.SKIPPED)
-                .map(support -> (support.firstStation() + support.lastStation()) / 2L)
-                .toList();
-        for (int next = 1; next < middles.size(); next++) {
-          assertTrue(
-              middles.get(next) - middles.get(next - 1) >= 9,
-              "road " + width + " wide at " + at + ": " + middles);
-        }
+        List<Long> middles = middles(site);
+        assertTrue(closest(middles) >= 9, "road " + width + " wide at " + at + ": " + middles);
       }
     }
+  }
+
+  /// Two roads close together leave a pier fewer places, so here some come to the limit itself.
+  @Test
+  void putsFlaredPiersNoCloserThanTheirLeastDistanceBetweenTwoRoads() {
+    long closest = Long.MAX_VALUE;
+    for (long at = 8; at <= 40; at++) {
+      BridgeSite site = BridgeSite.straight("std_flared", 60);
+      site.ground = (_, _) -> 50;
+      site.bridge.put("width", 5L);
+      site.road.put("line", List.of(new Position(at, 50, -30), new Position(at, 50, 30)));
+      site.road.put("width", 5L);
+      site.lane.put("line", List.of(new Position(at + 8, 50, -30), new Position(at + 8, 50, 30)));
+      site.lane.put("width", 5L);
+      site.bridge.put("crosses", List.of("road", "lane"));
+
+      closest = Math.min(closest, closest(middles(site)));
+    }
+    assertEquals(9, closest);
+  }
+
+  /// The station in the middle of each support that is built.
+  private static List<Long> middles(BridgeSite site) {
+    return site.accept(site.solved()).line().supports().stream()
+        .filter(support -> support.outcome() != SolvedSupport.SKIPPED)
+        .map(support -> (support.firstStation() + support.lastStation()) / 2L)
+        .toList();
+  }
+
+  private static long closest(List<Long> middles) {
+    long closest = Long.MAX_VALUE;
+    for (int next = 1; next < middles.size(); next++) {
+      closest = Math.min(closest, middles.get(next) - middles.get(next - 1));
+    }
+    return closest;
   }
 
   /// Something takes a pier's place in two ways: by so little that the pier stands `every` less
