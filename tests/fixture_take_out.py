@@ -8,6 +8,7 @@ structure built alone.
 
 import functools
 import shutil
+from pathlib import Path
 from typing import NamedTuple
 
 import fixture_apply
@@ -1204,6 +1205,49 @@ def an_underside_over_rock_banks(carried, runtime, target):
             assert_world(built.now(), built.start)
 
 
+def lined_arch():
+    """The shipped arch with an underside two deep, under a name of its own."""
+    library = (Path(__file__).parents[1] / "library/bridges.ae").read_text()
+    body = library.split("bridge_type std_arch {")[1].split("\n}\n")[0]
+    return "bridge_type lined_arch {" + body + "\n  underside = beam\n  underside_deep = 2\n}\n"
+
+
+def wide_gorge(x, _z):
+    return -12 if 7 <= x <= 25 else 0
+
+
+def soil_on_rock(land):
+    """The banks of the wide gorge are one block of soil over rock."""
+    for x, z in land.columns():
+        if not 7 <= x <= 25:
+            land.column(x, z, -6, -1, STONE)
+
+
+def an_underside_over_slanted_banks(runtime, target):
+    """An arch with an underside crosses a gorge on a slanted line, and an earthwork fits it. Its
+    ribs come down through columns where rock took the place of the underside, and a row held under
+    that rock would leave a pit, for which the earthwork has no surface."""
+    spec = kind("bridge")
+    path = "path = [[4, 1, 13], [28, 1, 21]]"
+    span = fixture_bridge.bridge("span", (path, "width = 5", "type = lined_arch"))
+
+    with private_site(target) as site:
+        capture, box = shaped(spec.chunks, wide_gorge, soil_on_rock)
+        case = Cased(runtime / "ae", site, capture, box)
+        (site / "types.ae").write_text(lined_arch())
+        built = Standing(case, spec.grade, spec.area, ("span",))
+        built.declare(span, ("span",))
+        built.settle()
+        now = built.now()
+        under = [(x, round(13 + (x - 4) / 3) + side) for x in range(4, 29) for side in (-1, 0, 1)]
+        open_below = [(x, y, z) for x, z in under for y in (0, -1) if now[x, y, z]["block"] == AIR["block"]]
+        assert not open_below, open_below[:8]
+
+        built.declare(removed(span), ("span",))
+        built.settle()
+        assert_world(built.now(), built.start)
+
+
 TAKE_OUT_CHECKS = (
     *(functools.partial(changed_and_taken_out, name) for name in KINDS),
     functools.partial(changed_without_an_earthwork, "tunnel", "retyped"),
@@ -1211,6 +1255,7 @@ TAKE_OUT_CHECKS = (
     *(functools.partial(stopped_take_outs, name) for name in KINDS),
     a_bridge_with_lamps_in_one_plan,
     *(functools.partial(an_underside_over_rock_banks, carried) for carried in (False, True)),
+    an_underside_over_slanted_banks,
     a_lock_on_a_canal,
     what_holds_up_a_lock,
     an_open_lock_taken_out_with_water_running,
