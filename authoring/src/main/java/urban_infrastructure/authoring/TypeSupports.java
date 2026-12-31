@@ -298,7 +298,15 @@ public final class TypeSupports {
             returns(host),
             supplied,
             missing);
-    var trial = new BridgeTrialWorld(problem, before, crossings, given, candidate, supplied);
+    var trial =
+        new BridgeTrialWorld(
+            problem,
+            before,
+            crossings,
+            given,
+            candidate,
+            missing.isPresent() ? Optional.empty() : road(problem),
+            supplied);
     Placement placement =
         place(
             Optional.of(trial),
@@ -352,22 +360,33 @@ public final class TypeSupports {
     return new Settled(outcome.question(), new Supports.Answer.Refused(rejected));
   }
 
-  /// A host line names the host itself. A structure's carried line names the member that points to
-  /// the host, which may be on an element other than the one asking.
+  /// The road whose stretch the deck covers, empty for a whole road, which has no return.
   private Optional<Name> host(Problem problem) {
     StructureLine line = request.line();
-    if (!(request.deck() instanceof TypeDeck.Carried)
-        || line.first() == 0 && line.last() == line.stations().size() - 1) {
+    if (line.first() == 0 && line.last() == line.stations().size() - 1) {
       return Optional.empty();
     }
-    var source = line.source();
+    return road(problem);
+  }
+
+  /// The road that a carried deck follows, where the caller's solve can tell it. A host line names
+  /// the host itself. A structure's carried line names the member that points to the host, which
+  /// may be on an element other than the one asking.
+  private Optional<Name> road(Problem problem) {
+    if (!(request.deck() instanceof TypeDeck.Carried)) {
+      return Optional.empty();
+    }
+    var source = request.line().source();
     if (!source.member().equals(StructureMembers.CARRIES.name())) {
       return Optional.of(source.element());
     }
     var target = problem.element();
-    var structure =
-        source.element().equals(target.name()) ? target : problem.named(source.element());
-    return Optional.of(structure.element(source.member()));
+    if (source.element().equals(target.name())) {
+      return Optional.of(target.element(source.member()));
+    }
+    return named(problem, source.element())
+        ? Optional.of(problem.named(source.element()).element(source.member()))
+        : Optional.empty();
   }
 
   /// The return follows the named crossings, before the bridges beside this one.
@@ -540,22 +559,7 @@ public final class TypeSupports {
           SupportRounds.refused(first, rejection), SupportPlacement.Underground.UNKNOWN);
     }
     var underground =
-        new SupportPlacement.Underground(
-            at -> buries(natural, ground.apply(at)),
-            abutted(walk),
-            below.stream()
-                .filter(crossing -> crossing.kind() == Supports.Below.Kind.BUILT)
-                .map(Supports.Below::name)
-                .collect(Collectors.toSet()),
-            cells ->
-                trial.isPresent()
-                    ? trial.get().otherBridges(cells)
-                    : BridgeDesign.bridgeBlocks(problem, cells, crossings.shown()).keySet(),
-            crossings.walls(),
-            cells ->
-                trial.isPresent()
-                    ? trial.get().overCrossed(below, cells)
-                    : BridgeDesign.overCrossed(problem, below, cells, crossings.shown()));
+        underground(trial, problem, walk, crossings, at -> buries(natural, ground.apply(at)));
 
     if (trial.isPresent()) {
       StructureLine line = request.line();
@@ -576,6 +580,33 @@ public final class TypeSupports {
     SupportRounds.Outcome outcome =
         SupportRounds.place(questions, asked::felt, underground, trial.isPresent());
     return new Placement(outcome, underground);
+  }
+
+  /// What the supports are judged against under the deck. A trial answers for what it was given,
+  /// and a solve reads its problem.
+  private SupportPlacement.Underground underground(
+      Optional<BridgeTrialWorld> trial,
+      Problem problem,
+      Supports.Walked walk,
+      StructureCrossings.TrialCrossings crossings,
+      Predicate<Position> buried) {
+    List<Supports.Below> below = crossings.below();
+    return new SupportPlacement.Underground(
+        buried,
+        abutted(walk),
+        below.stream()
+            .filter(crossing -> crossing.kind() == Supports.Below.Kind.BUILT)
+            .map(Supports.Below::name)
+            .collect(Collectors.toSet()),
+        cells ->
+            trial.isPresent()
+                ? trial.get().otherBridges(cells)
+                : BridgeDesign.bridgeBlocks(problem, cells, crossings.shown()).keySet(),
+        crossings.walls(),
+        cells ->
+            trial.isPresent()
+                ? trial.get().atCrossing(below, cells)
+                : BridgeDesign.atCrossing(problem, below, cells, crossings.shown()));
   }
 
   /// Rock, soil and bedrock can bury something built under the deck.

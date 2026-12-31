@@ -29,6 +29,7 @@ final class BridgeTrialWorld implements SnapshotWorld {
   private final Set<Position> untold = new HashSet<>();
   private final Map<Position, Boolean> built = new HashMap<>();
   private final Optional<Name> candidate;
+  private final Optional<Name> carried;
   private final Set<Position> read = new TreeSet<>(SupportJudge.FIRST);
   private final Set<Position> inspected = new HashSet<>();
   private final Map<Position, Optional<BlockState>> own = new HashMap<>();
@@ -39,12 +40,14 @@ final class BridgeTrialWorld implements SnapshotWorld {
       StructureCrossings.TrialCrossings crossings,
       Set<Name> bridges,
       Optional<Name> candidate,
+      Optional<Name> carried,
       Map<Name, TypeSupports.Supply> supplies) {
     this.problem = problem;
     this.snapshot = new Reread.Shown(before, crossings.shown());
     this.shown = crossings.shown().keySet();
     this.bridges = bridges;
     this.candidate = candidate;
+    this.carried = carried;
     this.known = new HashSet<>(bridges);
     known.add(problem.element().name());
     candidate.ifPresent(known::add);
@@ -72,7 +75,7 @@ final class BridgeTrialWorld implements SnapshotWorld {
 
   /// The first block in bridge order that the trial cannot account for, regardless of the order of
   /// the site's answer: one that no element it knows built, or one of a bridge that it cannot read
-  /// and so cannot tell from a bridge over a crossed road.
+  /// and so cannot tell from a bridge at a crossing with the one asked about.
   Optional<Supports.Answer.Unknown> unknown() {
     if (read.isEmpty()) {
       return Optional.empty();
@@ -105,17 +108,17 @@ final class BridgeTrialWorld implements SnapshotWorld {
     return other;
   }
 
-  /// Those of the cells under the deck that a bridge carrying a crossed road built, as
-  /// [BridgeDesign#overCrossed] has them for the solve. The caller's solve can read a bridge only
+  /// Those of the cells under the deck that a bridge at a crossing built, as
+  /// [BridgeDesign#atCrossing] has them for the solve. The caller's solve can read a bridge only
   /// where its target names it. The block of any other given bridge stays in the way, and
   /// [#unknown] says that the trial cannot tell, so the answer never takes the column for free.
-  Set<Position> overCrossed(List<Supports.Below> below, List<Position> cells) {
+  Set<Position> atCrossing(List<Supports.Below> below, List<Position> cells) {
     Set<Name> roads = BridgeDesign.crossedRoads(below);
     List<Position> open = cells.stream().filter(at -> !shown.contains(at)).toList();
-    if (roads.isEmpty() || open.isEmpty()) {
+    if (roads.isEmpty() && carried.isEmpty() || open.isEmpty()) {
       return Set.of();
     }
-    var over = new TreeSet<Position>(SupportJudge.FIRST);
+    var crossing = new TreeSet<Position>(SupportJudge.FIRST);
     problem
         .builders(open)
         .forEach((at, builder) -> {
@@ -125,11 +128,11 @@ final class BridgeTrialWorld implements SnapshotWorld {
           }
           if (!TypeSupports.named(problem, name)) {
             untold.add(at);
-          } else if (BridgeDesign.carriesOneOf(problem.named(name), roads)) {
-            over.add(at);
+          } else if (BridgeDesign.crossing(problem.named(name), roads, carried)) {
+            crossing.add(at);
           }
         });
-    return over;
+    return crossing;
   }
 
   /// Whether the name is a given bridge other than the one being asked about.

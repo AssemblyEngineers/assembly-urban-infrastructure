@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,8 +22,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedInputs;
 
-/// A bridge that carries a road which this one crosses passes over that road as the road does. Its
-/// blocks under the deck bar only what a support fills itself.
+/// Where one of two bridges crosses the road that the other carries, the blocks of each under the
+/// deck of the other bar only what a support fills itself.
 class BridgeOverBridgeTest {
   private static final Name LANE = new Name("lane");
 
@@ -34,6 +35,17 @@ class BridgeOverBridgeTest {
     site.bridge.put("width", 5L);
     site.bridge.put("crosses", List.of("road"));
     saveRoad(site);
+    site.peers.put("lane", site.lane);
+    return site;
+  }
+
+  /// A bridge of bents that carries the site's road, with another bridge called `lane`.
+  private static BridgeSite carrying() {
+    var site = BridgeSite.straight("std_bents", 40);
+    site.road.put("line", site.bridge.remove("path"));
+    site.bridge.remove("width");
+    site.road.put("width", 5L);
+    site.bridge.put("carries", "road");
     site.peers.put("lane", site.lane);
     return site;
   }
@@ -61,29 +73,49 @@ class BridgeOverBridgeTest {
         Supports.Answer.Placed.class, settled.answer(), () -> settled.answer().toString());
   }
 
-  private static int station() {
-    return placed(over().trial()).places().getFirst().station();
+  private static int station(BridgeSite site) {
+    return placed(site.trial()).places().getFirst().station();
   }
 
-  /// A block in a column under the cap, which no support fills.
-  private static Position underCap() {
-    return new Position(station(), 50, 0);
+  /// A block in a column under a cap, which no support fills.
+  private static Position underCap(BridgeSite site) {
+    return new Position(station(site), 50, 0);
   }
 
   @Test
   void passesOverTheBlocksOfTheBridgeThatCarriesACrossedRoad() {
     var site = over();
     site.lane.put("carries", "road");
-    put(site, underCap());
+    put(site, underCap(over()));
 
     assertEquals(said(over()), said(site));
     assertEquals(placed(over().trial()), placed(site.trial()));
   }
 
   @Test
+  void passesUnderTheBlocksOfTheBridgeThatCrossesTheRoadItCarries() {
+    var site = carrying();
+    site.lane.put("crosses", List.of("road"));
+    put(site, underCap(carrying()));
+
+    assertEquals(said(carrying()), said(site));
+    assertEquals(placed(carrying().trial()), placed(site.trial()));
+  }
+
+  @Test
+  void keepsTheColumnBarredUnderABridgeThatCrossesAnotherRoad() {
+    var site = carrying();
+    site.lane.put("crosses", List.of("street"));
+    put(site, underCap(carrying()));
+
+    assertNotEquals(said(carrying()), said(site));
+    assertNotEquals(placed(carrying().trial()), site.trial().answer());
+  }
+
+  @Test
   void keepsTheColumnBarredUnderABridgeThatCarriesNoCrossedRoad() {
     var site = over();
-    put(site, underCap());
+    put(site, underCap(over()));
 
     assertNotEquals(said(over()), said(site));
     assertNotEquals(placed(over().trial()), site.trial().answer());
@@ -93,22 +125,34 @@ class BridgeOverBridgeTest {
   void looksAtEveryBlockWithinTheHeightsThatTheSupportFills() {
     var site = over();
     site.lane.put("carries", "road");
-    put(site, new Position(station(), 50, 2));
+    var wanted = station(over());
+    put(site, new Position(wanted, 50, 2));
 
     assertNotEquals(said(over()), said(site));
     // The support gives way in the search, so no later check of its cells has to stop the solve.
-    assertNotEquals(station(), placed(site.trial()).places().getFirst().station());
+    assertNotEquals(wanted, station(site));
   }
 
-  @Test
-  void doesNotTakeTheColumnForFreeWhereTheTrialCannotReadTheBridge() {
-    var site = over();
-    site.lane.put("carries", "road");
-    var at = underCap();
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void doesNotTakeTheColumnForFreeWhereTheTrialCannotReadTheBridge(boolean carried) {
+    var site = carried ? carrying() : over();
+    var at = underCap(carried ? carrying() : over());
     put(site, at);
     site.hidden.add(LANE);
 
     assertEquals(new Supports.Answer.Unknown(LANE, at), site.trial().answer());
+  }
+
+  @Test
+  void answersForABridgeThatCarriesAndCrossesNothingBesideOneItCannotRead() {
+    var site = BridgeSite.straight("std_bents", 40);
+    site.peers.put("lane", site.lane);
+    put(site, underCap(BridgeSite.straight("std_bents", 40)));
+    site.hidden.add(LANE);
+
+    var answer = site.trial().answer();
+    assertFalse(answer instanceof Supports.Answer.Unknown, answer::toString);
   }
 
   /// The blocks of a bridge beside refuse a support that they are level with. A road that bars the

@@ -235,16 +235,15 @@ record BridgeDesign(
 
   /// Where `crosses` names an element.
   Optional<StopSubject> inCrosses(Name name) {
-    return naming(Bridge.CROSSES, name);
+    return naming(problem.element(), Bridge.CROSSES, name);
   }
 
   /// Where `beside` names an element.
   Optional<StopSubject> inBeside(Name name) {
-    return naming(Bridge.BESIDE, name);
+    return naming(problem.element(), Bridge.BESIDE, name);
   }
 
-  private Optional<StopSubject> naming(Member list, Name name) {
-    Element bridge = problem.element();
+  private static Optional<StopSubject> naming(Element bridge, Member list, Name name) {
     Name member = list.name();
     int count = bridge.has(member) ? bridge.count(member) : 0;
     for (int i = 0; i < count; i++) {
@@ -276,19 +275,21 @@ record BridgeDesign(
     return bridgeBlocks(problem, cells, theirs, _ -> true);
   }
 
-  /// Those of the cells under the deck that a bridge carrying a crossed road built, which do not
-  /// stand in the way of a support's column. The site is asked nothing where no road is crossed or
-  /// nothing is built, and a block with no known builder stays in the way.
-  static Set<Position> overCrossed(
+  /// Those of the cells under the deck that a bridge built which passes over the road of this one,
+  /// or under a road that this one crosses. Such a block does not stand in the way of a support's
+  /// column. The site is asked nothing where no road is crossed or carried or nothing is built, and
+  /// a block with no known builder stays in the way.
+  static Set<Position> atCrossing(
       Problem problem,
       List<Supports.Below> below,
       Collection<Position> cells,
       Map<Position, BlockState> theirs) {
     Set<Name> roads = crossedRoads(below);
-    if (roads.isEmpty()) {
+    Optional<Name> carried = roadOf(problem.element());
+    if (roads.isEmpty() && carried.isEmpty()) {
       return Set.of();
     }
-    return bridgeBlocks(problem, cells, theirs, bridge -> carriesOneOf(bridge, roads)).keySet();
+    return bridgeBlocks(problem, cells, theirs, peer -> crossing(peer, roads, carried)).keySet();
   }
 
   /// The roads that pass under the bridge.
@@ -299,10 +300,19 @@ record BridgeDesign(
         .collect(Collectors.toSet());
   }
 
-  /// Whether the element is a bridge that carries one of the roads.
-  static boolean carriesOneOf(Element bridge, Set<Name> roads) {
+  /// The road that the bridge follows, empty for one with a line of its own.
+  static Optional<Name> roadOf(Element bridge) {
     Name carries = StructureMembers.CARRIES.name();
-    return bridge.has(carries) && roads.contains(bridge.element(carries));
+    return bridge.has(carries) ? Optional.of(bridge.element(carries)) : Optional.empty();
+  }
+
+  /// Whether one of two bridges passes over the road of the other: the peer carries one of the
+  /// roads crossed, or its `crosses` names the road carried. The second half gives the lower bridge
+  /// the answer that the upper one gets, or it would give way to blocks that the upper one was free
+  /// to put there.
+  static boolean crossing(Element peer, Set<Name> crossed, Optional<Name> carried) {
+    return roadOf(peer).filter(crossed::contains).isPresent()
+        || carried.flatMap(road -> naming(peer, Bridge.CROSSES, road)).isPresent();
   }
 
   private static Map<Position, Builder> bridgeBlocks(
