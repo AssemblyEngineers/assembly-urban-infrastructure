@@ -1637,7 +1637,7 @@ What the Engine and these rules do not cover:
 
 An earthwork that fits a host has to read past the host's built deck, so the host claims its deck
 cells in its formation, as Earthworks'
-[claims](https://github.com/AssemblyEngineers/assembly-earthworks#claim-the-cells-a-structure-holds)
+[claims](https://github.com/AssemblyEngineers/assembly-earthworks/blob/main/docs/reference.md#claim-the-cells-a-structure-holds)
 describe. A road component does five things:
 
 * It keeps the block that each cell of its deck held before it, with Earthworks' `GroundHistory`,
@@ -2654,7 +2654,7 @@ longer does:
 3. `data/stores/urban_infrastructure/<name>/ground.aeground`
 
 The same holds for each other element that was solved for the plan, as
-[Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks#move-or-remove-a-built-structure)
+[Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks/blob/main/docs/reference.md#move-or-remove-a-built-structure)
 says of its own. Keeping `data/` in version control is the simplest way to do it.
 
 A plan is only made of the elements in the design, so deleting a built bridge leaves its blocks.
@@ -3440,7 +3440,7 @@ What Earthworks limits, it limits here:
   clears that cell without marking it as kept open. The approach beyond the mouth belongs to the
   earthwork.
 * A row on an outer column of the areas has to be at the height of the ground there. To fit a tunnel
-  [at its ends only](https://github.com/AssemblyEngineers/assembly-earthworks#fit-a-structure-longer-than-its-earthworks),
+  [at its ends only](https://github.com/AssemblyEngineers/assembly-earthworks/blob/main/docs/reference.md#fit-a-structure-longer-than-its-earthworks),
   give each end its own earthwork, whose edge lies where the tunnel is bored or asks for no more
   than the ground.
 * Sand and gravel fall into air. Where either lies 4 to 8 blocks deep over a box that needs its
@@ -3468,7 +3468,7 @@ What Earthworks limits, it limits here:
   clear space. An earthwork stops where it would have to fill standing water over a thin roof, since
   it keeps the shore by default, and where water touches a kept cell.
 * Trees over the box go by
-  [Earthworks' rules](https://github.com/AssemblyEngineers/assembly-earthworks#landscape-work).
+  [Earthworks' rules](https://github.com/AssemblyEngineers/assembly-earthworks/blob/main/docs/reference.md#landscape-work).
 
 ## Open waterways
 
@@ -4655,7 +4655,7 @@ the next `ae solve --stale` runs it again.
 In the test site, building the plan makes all three stale, the structure too, since the check of its
 finished cells reads the blocks where they go. All three can be solved again over what stands. The
 earthwork reads what stood there before under
-[blocks that the design built](https://github.com/AssemblyEngineers/assembly-earthworks#build-on-an-earthworks-ground),
+[blocks that the design built](https://github.com/AssemblyEngineers/assembly-earthworks/blob/main/docs/reference.md#build-on-an-earthworks-ground),
 such as those of the road, which it does not fit. The Engine knows them from the receipt of the
 applied plan.
 
