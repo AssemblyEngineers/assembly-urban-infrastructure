@@ -35,17 +35,17 @@ bridge_type std_bents {
 }
 
 # A viaduct that is seen from below. The underside is covered, and each pier flares out under the
-# deck in two steps.
+# deck in one step. The piers are thick, so they stand far apart: beside a road a pier moves at most
+# every less least, and a larger difference or a smaller least lets two of them crowd each other.
 bridge_type std_flared {
   underside = beam
   guides = [
     { name = edge side = both }
   ]
   supports = [
-    { name = pier part = pier every = 12 long = 3 wide = 3 footing = footing }
+    { name = pier part = pier every = 15 least = 9 long = 3 wide = 3 footing = footing }
   ]
   heads = [
-    { support = pier part = pier out = 2 },
     { support = pier part = pier }
   ]
   slots = [
