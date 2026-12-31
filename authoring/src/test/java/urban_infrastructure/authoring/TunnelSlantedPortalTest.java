@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.LongStream;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
@@ -267,15 +268,26 @@ final class TunnelSlantedPortalTest {
   void theRoofStaysClosedRightBehindAFaceWhereTheLineShiftsByTwo() {
     Line along = new Line(0, 0, -2, 37);
     BridgeSite collar = site("ringed", along, false);
-    collar.bridge.put("clear_width", 4L);
     collar.ground = (_, z) -> z >= 12 && z <= 25 ? 90 : 64;
-    built(collar, along, SQUARE);
+    assertRoofedBehindTheFaces(built(collar, along, SQUARE), along, 5);
+
+    // A clear width of 4 is not centered on its line, so the way through has a measure of its own.
+    BridgeSite even = site("ringed", along, false);
+    even.bridge.put("clear_width", 4L);
+    even.ground = collar.ground;
+    Solution solution = TunnelPortalSolveTest.solved(even);
+    even.build(TunnelPortalSolveTest.accept(even, solution));
+    TunnelPortalSolveTest.cut(even, TunnelPortalSolveTest.formation(solution));
+    assertRoofedBehindTheFaces(even, along, 4);
+    assertNoBlockInTheWay(even, along, 4);
+    assertClosed(even, along);
+    assertHeld(even, along);
 
     Line across = new Line(0, 0, -24, 2);
     BridgeSite headwall = site("std_bored", across, false);
     headwall.bridge.put("clear_width", 6L);
     headwall.ground = (x, _) -> x <= -8 && x >= -16 ? 90 : 64;
-    built(headwall, across, SQUARE);
+    assertRoofedBehindTheFaces(built(headwall, across, SQUARE), across, 6);
   }
 
   /// The way of the far mouth reaches back to the near face of a tunnel that is four stations long,
@@ -820,6 +832,35 @@ final class TunnelSlantedPortalTest {
           Position at = line.point(along, aside, y);
           assertEquals("minecraft:air", site.now(at).block(), line + " " + at);
         }
+      }
+    }
+  }
+
+  /// Each column of the clear width that is right behind a column of a face has a block over it, in
+  /// the heights above a clear height of 7. The flood of [#assertClosed] starts further in.
+  private static void assertRoofedBehindTheFaces(BridgeSite site, Line line, long width) {
+    long alongX = line.to().x() - line.from().x();
+    long alongZ = line.to().z() - line.from().z();
+    boolean mostlyX = Math.abs(alongX) >= Math.abs(alongZ);
+    for (boolean near : new boolean[] {true, false}) {
+      long inward = near ? 1 : -1;
+      var behind =
+          portal(site, line, near).stream()
+              .map(face ->
+                  new Position(
+                      face.x() + (mostlyX ? inward * Long.signum(alongX) : 0),
+                      0,
+                      face.z() + (mostlyX ? 0 : inward * Long.signum(alongZ))))
+              .filter(at -> line.aside(at) >= -((width - 1) / 2) - 0.5)
+              .filter(at -> line.aside(at) <= width / 2 + 0.5)
+              .toList();
+      assertTrue(!behind.isEmpty(), line.toString());
+      for (Position at : behind) {
+        assertTrue(
+            LongStream.rangeClosed(72, 80)
+                .mapToObj(y -> new Position(at.x(), y, at.z()))
+                .anyMatch(block -> site.now(block).block().startsWith("test:")),
+            line + " no roof at " + at);
       }
     }
   }
