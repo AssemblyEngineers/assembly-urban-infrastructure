@@ -207,7 +207,7 @@ final class JoinedEndsTest {
   @Test
   void aTunnelClearsTheColumnsThatItTakesUpPastItsEnd() {
     var type = covered("{ name = wall follows = wall across = -1 }");
-    TypeRequest request = request(List.of(at(0, 0), at(50, 9)), false, true, false);
+    TypeRequest request = request(List.of(at(0, 0), at(50, 56)), false, true, false);
 
     List<Position> beside = TypeLayout.lay(type, request).clear();
     List<Position> alone = TypeLayout.lay(type, request.beside(List.of())).clear();
