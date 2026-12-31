@@ -496,6 +496,23 @@ final class WeirDamTest {
     }
   }
 
+  /// A take-out has given its cells back once it is built. Water that runs in them since is not the
+  /// spillway's, and solving the take-out again leaves it alone.
+  @Test
+  void aTakeOutThatWasBuiltLeavesTheWaterAloneWhenSolvedAgain() {
+    for (long width : new long[] {3, 5, 7}) {
+      var site = WeirSite.dammed();
+      site.weir.put("clear_width", width);
+      running(site);
+      site.weir.put("remove", 1);
+      site.dam.put("remove", 1);
+      builtAgain(site);
+      site.flooded(at(-20, 50, -12), at(3, 68, 12)).changed().forEach(site::put);
+
+      assertEquals(Map.of(), WeirSite.planned(site.accept(site.solved())), "width " + width);
+    }
+  }
+
   /// A dam and its weir in the world, with the lake running through the weir's opening.
   private static WeirSite running(WeirSite site) {
     built(site);

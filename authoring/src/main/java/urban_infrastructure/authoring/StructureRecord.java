@@ -226,7 +226,7 @@ final class StructureRecord {
       }
     } else if (runs) {
       showAirWhereWaterRuns(written);
-      showAirInOpening();
+      showAirInOpening(plan);
       showAuthoredWherePartsStand(seen(read), last);
     }
     history = seen(read);
@@ -873,9 +873,10 @@ final class StructureRecord {
 
   /// The lake runs through an opening whose take-out was never built. The claim on a cell there has
   /// to stay the block from before, which the dam claims too. A weir that leaves while its dam
-  /// stands needs none of this, as the dam fills the opening.
-  private void showAirInOpening() {
-    if (!givingBack.isEmpty() && (!takesOut || damGoes())) {
+  /// stands needs none of this, as the dam fills the opening. A take-out that was built has given
+  /// the cells back, and water that runs in them since is no longer the spillway's.
+  private void showAirInOpening(Plan plan) {
+    if (plan != Plan.APPLIED && !givingBack.isEmpty() && (!takesOut || damGoes())) {
       showAirWhereWaterRuns(givingBack);
     }
   }
