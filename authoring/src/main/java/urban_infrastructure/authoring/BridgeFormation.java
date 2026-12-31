@@ -92,7 +92,7 @@ final class BridgeFormation {
         Supports.walked(design.line(), design.problem()::lower, design.request().roles());
     Set<Position> abutments = abutments(design, walk, rows);
     supports(design, lowered, grounded, borne, rows);
-    underside(design, lowered, leftToRock, rows);
+    underside(design, leftToRock, rows);
 
     rows.forEach((column, held) ->
         formation.column(
@@ -111,7 +111,7 @@ final class BridgeFormation {
     Supports.Walked walk =
         Supports.walked(design.line(), design.problem()::lower, design.request().roles());
     Set<Position> abutments = abutments(design, walk, rows);
-    underside(design, lowered, leftToRock, rows);
+    underside(design, leftToRock, rows);
     return faces(design, walk, abutments, rows);
   }
 
@@ -239,25 +239,15 @@ final class BridgeFormation {
   /// stands over the deck there, which the row would have an earthwork cut back, and none that the
   /// carried element holds.
   private static void underside(
-      BridgeDesign design,
-      Lowered lowered,
-      Map<Position, Long> leftToRock,
-      Map<Position, Held> rows) {
+      BridgeDesign design, Map<Position, Long> leftToRock, Map<Position, Held> rows) {
     Set<Position> hosted = hosted(design);
     StructureLine line = design.line();
     Map<Position, Integer> stations =
         HostLine.firstStations(line.stations(), line.first(), line.last());
     leftToRock.forEach((column, rock) -> {
-      // Another station may have set blocks of the bridge down through the top of this rock.
-      long from = rock;
-      while (filled(lowered, column, from)) {
-        from--;
-      }
-      OptionalLong found = below(design, column, from);
-      if (found.isEmpty()) {
-        return;
-      }
-      long top = found.getAsLong();
+      // The row stays at the rock also where another station sets blocks of the bridge down through
+      // it. Lower than that, the earthwork would get a pit beside the rows next to it.
+      long top = rock;
       int nearest = HostLine.nearest(column, stations);
       Held held = rows.get(column);
       if (held != null) {
@@ -270,11 +260,6 @@ final class BridgeFormation {
         rows.put(column, new Held(top, clear));
       }
     });
-  }
-
-  private static boolean filled(Lowered lowered, Position column, long height) {
-    LoweredCell cell = lowered.cells().get(new Position(column.x(), height, column.z()));
-    return cell != null && cell.part().isPresent();
   }
 
   /// The tags of the columns of the supports that end in the air.

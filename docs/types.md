@@ -299,11 +299,11 @@ the end moves down past what held it and the solve stops with `braces_reach_both
 end by the underside's depth, with `from_up` or `to_up`, closes the gap.
 
 Another exception is a type whose braces or members reach from a guide counted from the deck to the
-soffit, as `std_truss` does among the shipped ones: its chords count from the deck and its crossbeams
-from the soffit, so the underside is what joins the two. Where rock comes up into the rows of the
-underside, as at a bank of bare rock, it sets nothing there, and the solve stops with
-`braces_reach_both_ends` or `nothing_floats`. Neither message names the underside or the rock.
-Raising the guide, or the end of the brace, by the underside's depth solves it.
+soffit, as `std_truss` and `std_suspension` do among the shipped ones: the chords or girders count
+from the deck and the crossbeams from the soffit, so the underside is what joins the two. Where rock
+comes up into the rows of the underside, as at a bank of bare rock, it sets nothing there, and the
+solve stops with `braces_reach_both_ends` or `nothing_floats`. Neither message names the underside
+or the rock. Raising the guide, or the end of the brace, by the underside's depth solves it.
 
 The underside counts as the deck where two parts [reach one cell](#which-cell-wins). A guide,
 section or slot that counts from `deck` and lies where the underside is gives way to it, as it would
