@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.IntToLongFunction;
 import java.util.function.Predicate;
@@ -71,6 +72,7 @@ public final class TypeLayout {
   private final List<Position> wallColumns;
   private final long wallWidth;
   private final List<Position> grounded;
+  private final Map<Position, Long> leftToRock;
   private final long surfaceReach;
 
   /// What a bridge closes the steps of a carried deck with, null where there is none.
@@ -100,7 +102,8 @@ public final class TypeLayout {
       @Nullable Part steps,
       Map<Position, BlockState> unstepped,
       List<TunnelMouth> mouths,
-      Set<Position> sides) {
+      Set<Position> sides,
+      Map<Position, Long> leftToRock) {
     this.line = line;
     this.cells = List.copyOf(cells);
     this.deckTags = Collections.unmodifiableSet(new TreeSet<>(deckTags));
@@ -123,6 +126,9 @@ public final class TypeLayout {
     this.mouths = List.copyOf(mouths);
     this.sides = Collections.unmodifiableSet(new LinkedHashSet<>(sides));
     this.grounded = supports == null ? List.of() : List.copyOf(supports.grounded());
+    var byColumn = new TreeMap<Position, Long>(DeckGaps.ORDER);
+    byColumn.putAll(leftToRock);
+    this.leftToRock = Collections.unmodifiableMap(byColumn);
   }
 
   /// A layout of cells alone, for a structure that no type lays along a line.
@@ -148,6 +154,7 @@ public final class TypeLayout {
     this.wallColumns = List.of();
     this.wallWidth = 0;
     this.grounded = List.of();
+    this.leftToRock = Map.of();
     this.surfaceReach = 0;
     this.steps = null;
     this.unstepped = Map.of();
@@ -173,6 +180,7 @@ public final class TypeLayout {
     this.wallColumns = List.of();
     this.wallWidth = 0;
     this.grounded = List.of();
+    this.leftToRock = Map.of();
     this.surfaceReach = -1;
     this.steps = null;
     this.unstepped = Map.of();
@@ -204,6 +212,7 @@ public final class TypeLayout {
     this.wallColumns = from.wallColumns;
     this.wallWidth = from.wallWidth;
     this.grounded = from.grounded;
+    this.leftToRock = from.leftToRock;
     this.surfaceReach = from.surfaceReach;
     this.steps = from.steps;
     this.unstepped = from.unstepped;
@@ -342,6 +351,12 @@ public final class TypeLayout {
   /// Where the ground stands for a column of a support, at the height that the column would reach.
   List<Position> grounded() {
     return grounded;
+  }
+
+  /// Where the underside leaves its place to rock: the height of the highest such block in each
+  /// column, by the column at height 0.
+  Map<Position, Long> leftToRock() {
+    return leftToRock;
   }
 
   /// The forms that set the line's and the cells' blocks, as `StructureForms` gives them. The
@@ -608,7 +623,8 @@ public final class TypeLayout {
         stepPart(frame),
         unstepped,
         tunnel == null ? List.of() : tunnel.mouths(),
-        sidesOf(tunnel));
+        sidesOf(tunnel),
+        frame.leftToRock);
   }
 
   private static Set<Position> sidesOf(@Nullable TunnelLayout tunnel) {

@@ -284,8 +284,8 @@ cell of the deck in every column of the deck: the host's columns under a carried
 type's own under a deck of its own. It is therefore as wide as the deck under it, and a gap in the
 deck stays open below too. Where the deck steps, the underside fills the step as the deck does: from
 one station to the next under a deck of its own, and between columns that share a side under a
-carried deck. Where rock already stands in its place, it sets nothing there, as a cap does. It is a
-setting of the type and works under any host.
+carried deck. Where rock already stands in its place, it sets nothing there, as a cap does, and the
+rows for an earthwork hold that rock. It is a setting of the type and works under any host.
 
 With an underside, the [soffit](#heights) is its lowest cell. Guides with `base = soffit`, supports,
 caps, abutments, the rows for an earthwork and the clearance over a road or water all count from

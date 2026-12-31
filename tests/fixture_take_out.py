@@ -62,6 +62,31 @@ def gorge(x, _z):
     return -12 if 10 <= x <= 22 else 0
 
 
+STONE = {"block": "minecraft:stone", "properties": {}}
+# std_piers with an underside three deep, which reaches into the rock of the banks.
+LINED = """bridge_type lined_piers {
+  underside = beam
+  underside_deep = 3
+  guides = [
+    { name = edge side = both }
+  ]
+  supports = [
+    { part = pier every = 8 footing = footing }
+  ]
+  slots = [
+    { name = parapet follows = edge up = 1 }
+  ]
+}
+"""
+
+
+def bare_rock(land):
+    """The top of the ground is bare rock, four deep."""
+    for x, z in land.columns():
+        top = gorge(x, z)
+        land.column(x, z, top - 3, top, STONE)
+
+
 def flat(_x, _z):
     return 0
 
@@ -1134,12 +1159,58 @@ def a_weir_taken_out_with_water_running(runtime, target):
         assert "AE5009" not in built.deleted()
 
 
+def an_underside_over_rock_banks(carried, runtime, target):
+    """Rock takes the place of an underside at both ends, and an earthwork fits the bridge there.
+    The first build leaves the deck closed from below, the second solve writes nothing, and taking
+    a bridge with a deck of its own out gives the ground back."""
+    spec = kind("bridge")
+    if carried:
+        road = """road road {
+  line = [[4, 1, 11], [16, 1, 11], [28, 1, 23]]
+  radius = [8]
+  width = 5
+  kit = "kits/road.aekit"
+}
+"""
+        span = fixture_bridge.bridge("span", ("carries = road", "type = lined_piers"))
+        elements = ("road", "span")
+    else:
+        road, span, elements = "", bridge(("type = lined_piers",)), ("span",)
+
+    with private_site(target) as site:
+        capture, box = shaped(spec.chunks, spec.surface, bare_rock)
+        case = Cased(runtime / "ae", site, capture, box)
+        (site / "types.ae").write_text(LINED)
+        built = Standing(case, spec.grade, spec.area, ("span",))
+
+        def declare(text):
+            built.declare(text, elements)
+            if carried:
+                case.designs["road"] = ("design.ae", ROAD_FILES)
+
+        declare(road + span)
+        built.settle()
+        now = built.now()
+        deck = [(x, z) for x in range(4, 29) for z in range(8, 27) if now[x, 1, z]["block"] != AIR["block"]]
+        open_below = [
+            (x, y, z) for x, z in deck for y in (0, -1, -2) if now[x, y, z]["block"] == AIR["block"]
+        ]
+        assert deck and not open_below, open_below[:8]
+
+        # Without the carried bridge the road has nothing under it, so no plan takes it out.
+        if not carried:
+            declare(removed(span))
+            built.settle()
+            assert_world(built.now(), built.start)
+
+
 TAKE_OUT_CHECKS = (
     *(functools.partial(changed_and_taken_out, name) for name in KINDS),
     functools.partial(changed_without_an_earthwork, "tunnel", "retyped"),
     *(functools.partial(beside_a_structure, name) for name in KINDS),
     *(functools.partial(stopped_take_outs, name) for name in KINDS),
     a_bridge_with_lamps_in_one_plan,
+    *(functools.partial(an_underside_over_rock_banks, carried) for carried in (False, True)),
     a_lock_on_a_canal,
     what_holds_up_a_lock,
     an_open_lock_taken_out_with_water_running,

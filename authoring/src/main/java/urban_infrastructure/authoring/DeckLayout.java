@@ -124,7 +124,7 @@ final class DeckLayout {
     shape.joinThicker(
         Underside.deep(frame),
         Underside.part(frame),
-        (across, station, top) -> Underside.overRock(frame, across, station, top));
+        (across, station, top, bottom) -> Underside.overRock(frame, across, station, top, bottom));
   }
 
   /// Splits a run at the surface, since what stands on the deck and what carries it are of other

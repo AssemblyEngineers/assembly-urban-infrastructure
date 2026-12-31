@@ -10,9 +10,11 @@ import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.LongBinaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.Solution;
@@ -20,6 +22,8 @@ import org.assemblyengine.authoring.api.SolvedMember;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import urban_infrastructure.Solved;
 
 final class BridgeFormationTest {
@@ -59,14 +63,28 @@ final class BridgeFormationTest {
         heights(rows.get(10)));
   }
 
-  @Test
-  void keepsTheAirUpToTheSoffitThatAnUndersideLowers() {
+  /// Piers along 40 blocks whose deck has three layers of an underside below it.
+  private static BridgeSite linedPiers() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
     site.types =
         TypeSources.library()
             .replaceFirst(
                 "(?m)^bridge_type std_piers \\{", "$0\n  underside = belly\n  underside_deep = 3");
+    return site;
+  }
+
+  @Test
+  void keepsTheAirUpToTheSoffitThatAnUndersideLowers() {
+    BridgeSite site = linedPiers();
     site.ground = (x, _) -> x <= 0 || x >= 40 ? 70 : 40;
+    // Banks of soil, so that no rock stands in the place of the underside.
+    for (long x : new long[] {0, 40}) {
+      for (long z = -1; z <= 1; z++) {
+        for (long y = 58; y <= 70; y++) {
+          site.blocks.put(new Position(x, y, z), "minecraft:dirt");
+        }
+      }
+    }
 
     var rows = rows(site.solved());
 
@@ -75,6 +93,58 @@ final class BridgeFormationTest {
     assertEquals(
         List.of("-1 at 40 clear 20", "0 at 40 clear 20", "1 at 40 clear 20", "2 at 40 clear 20"),
         heights(rows.get(10)));
+  }
+
+  /// Rock in the place of an underside is all that closes the deck there, so an earthwork that dug
+  /// it out would leave the next solve with blocks to set.
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void holdsTheRockThatTakesThePlaceOfAnUnderside(boolean carried) {
+    BridgeSite site = linedPiers();
+    if (carried) {
+      site.bridge.remove("path");
+      site.bridge.remove("width");
+      site.bridge.put("carries", "road");
+      site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
+      site.road.put("width", 3L);
+    }
+    // Rock in the rows of the underside at both ends and under a span, and a hill over the deck
+    // under another.
+    LongBinaryOperator ground =
+        (x, _) -> x <= 3 || x >= 37 || x >= 19 && x <= 21 ? 62 : x == 12 || x == 13 ? 70 : 40;
+    site.ground = ground;
+
+    Solution first = site.solved();
+    var rows = rows(first);
+    site.build(site.accept(first));
+    // The earthwork digs or fills each column that it has a row for to the height of that row.
+    var held = new HashMap<Position, Long>();
+    rows.values()
+        .forEach(column ->
+            column.forEach(row -> held.put(new Position(row.x(), 0, row.z()), (long) row.topY())));
+    site.ground = (x, z) -> held.getOrDefault(new Position(x, 0, z), ground.applyAsLong(x, z));
+    List<String> built = blocks(site);
+    site.build(site.accept(site.solved()));
+
+    assertEquals(built, blocks(site));
+    assertEquals(
+        List.of("-1 at 62 clear 10", "0 at 62 clear 10", "1 at 62 clear 10"), heights(rows.get(0)));
+    assertEquals(heights(rows.get(0)), heights(rows.get(40)));
+    assertTrue(heights(rows.get(20)).containsAll(held(62, 0, -1, 0, 1)), rows.get(20).toString());
+    assertNull(rows.get(12));
+  }
+
+  /// The blocks of every cell around the deck of 40 blocks, as the world now is.
+  private static List<String> blocks(BridgeSite site) {
+    var blocks = new ArrayList<String>();
+    for (long x = -2; x <= 42; x++) {
+      for (long z = -4; z <= 4; z++) {
+        for (long y = 55; y <= 68; y++) {
+          blocks.add(x + "," + y + "," + z + " " + site.block(x, y, z));
+        }
+      }
+    }
+    return blocks;
   }
 
   /// A valley with the spur of a hill, which rises 1 in 2 toward the low z and stands `over` blocks

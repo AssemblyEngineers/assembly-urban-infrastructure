@@ -98,7 +98,8 @@ final class Shape {
   /// The lowest height that a column may take at a station.
   interface Lowest {
     /// @param top the height of the highest cell that would be added there
-    long at(long across, int station, long top);
+    /// @param bottom that of the lowest
+    long at(long across, int station, long top, long bottom);
   }
 
   /// Joins the climb as [#join] does, and adds the cells that the thing would have in addition if
@@ -124,10 +125,16 @@ final class Shape {
 
     columns.forEach((across, stations) ->
         stations.forEach((station, runs) -> {
-          long from = lowest.at(across, station, unbroken(runs).getFirst().bottom() - 1L);
+          List<Run> below =
+              unbroken(requireNonNull(requireNonNull(thicker.get(across)).get(station)));
+          long from =
+              lowest.at(
+                  across,
+                  station,
+                  unbroken(runs).getFirst().bottom() - 1L,
+                  below.getFirst().bottom());
           var added = new ArrayList<Run>();
-          for (Run run :
-              unbroken(requireNonNull(requireNonNull(thicker.get(across)).get(station)))) {
+          for (Run run : below) {
             if (run.top() >= from) {
               int bottom = Math.toIntExact(Math.max(run.bottom(), from));
               added.addAll(empty(new Run(bottom, run.top(), part), runs));

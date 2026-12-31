@@ -320,7 +320,12 @@ final class BridgeStructure extends StructureDesign {
     var held = new HashSet<>(placed.question().grounded());
     held.addAll(((Supports.Answer.Placed) placed.answer()).rested());
     BridgeFormation.claim(
-        design, lowered, layout.grounded(), borne(design, placed.question(), held), formation);
+        design,
+        lowered,
+        layout.grounded(),
+        borne(design, placed.question(), held),
+        layout.leftToRock(),
+        formation);
   }
 
   @Override

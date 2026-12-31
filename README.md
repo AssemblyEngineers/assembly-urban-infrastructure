@@ -2412,16 +2412,18 @@ span. Under each support it holds the columns of the legs and footings at the hi
 there and keeps the room above them clear up to the soffit, under a carried deck too, but for the
 columns that the carried element holds in its own formation. It holds in the same way each column
 where the ground takes the place of a leg, a footing or a cap, so that a support which the ground
-holds keeps its ground. Where the ground holds a station, by lying under the deck or under the legs
+holds keeps its ground. It also holds the rock that took the place of an underside, at the rock's own
+height, so that an earthwork does not dig the deck open from below. Where the ground holds a station, by lying under the deck or under the legs
 of a support that is left out, it also holds each column of the deck that rests on that ground, and
-none of a gap. It asks for nothing under a span, so an earthwork whose own grade lies over the
+none of a gap. It asks for nothing else under a span, so an earthwork whose own grade lies over the
 ground there still fills it.
 
 Where the ground beside the deck reaches the soffit's height, as on a hillside, a support's column
 there is held at the top of that ground, so that the earthwork leaves the hill as it is, and so is
 a tower that the ground takes over the deck. Such a column has no row where the top lies above the
 box the bridge declares. A column under the deck whose ground stands over the soffit has no row
-either, since an earthwork would cut the hill back from it.
+either, since an earthwork would cut the hill back from it, unless that ground took the place of an
+underside and ends under the deck.
 
 The formation also claims every cell that the bridge fills, with the block that was there before,
 so that an earthwork that lists the bridge in `fits` can be solved again once the bridge is built.

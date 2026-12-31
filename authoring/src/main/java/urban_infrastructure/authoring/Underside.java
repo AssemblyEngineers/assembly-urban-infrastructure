@@ -25,10 +25,12 @@ final class Underside {
 
   /// The lowest height from the line's path that the underside may take in a column of a deck of
   /// its own, or the lowest long for any. As under a cap, rock counts where it stands under the
-  /// whole of the station's stretch.
+  /// whole of the station's stretch. Where that takes a block of the underside, its columns are
+  /// left to the rock.
   ///
   /// @param top the height from the line's path of the highest block of the underside there
-  static long overRock(Frame frame, long across, int station, long top) {
+  /// @param bottom that of the lowest block that it would take there
+  static long overRock(Frame frame, long across, int station, long top, long bottom) {
     // An offset that cannot be laid past a bend is left to the lowering's stop.
     if (!frame.walk.fitsAt(across)) {
       return Long.MIN_VALUE;
@@ -38,7 +40,19 @@ final class Underside {
             .mapToLong(at -> rock(frame, at, frame.base + top))
             .min()
             .orElse(Long.MIN_VALUE);
-    return rock == Long.MIN_VALUE ? rock : rock - frame.base + 1;
+    if (rock == Long.MIN_VALUE) {
+      return rock;
+    }
+    if (rock >= frame.base + bottom) {
+      frame.walk.stretch(across, station).forEach(at -> leave(frame, at, rock));
+    }
+    return rock - frame.base + 1;
+  }
+
+  private static void leave(Frame frame, Position at, long rock) {
+    if (!frame.gapped(at)) {
+      frame.leftToRock.merge(new Position(at.x(), 0, at.z()), rock, Math::max);
+    }
   }
 
   /// Sets the underside under a carried deck, a block at a time: under every column of the host's
@@ -56,6 +70,9 @@ final class Underside {
       frame.underside.merge(column, bottom, Math::min);
       frame.deckFloors.merge(column, bottom - frame.base, Math::min);
       long rock = rock(frame, top, lowest - 1);
+      if (rock >= bottom) {
+        leave(frame, top, rock);
+      }
       for (long y = lowest - 1; y >= bottom && y > rock; y--) {
         var at = new Position(top.x(), y, top.z());
         if (!frame.gapped(at) && !frame.reserved.contains(at)) {

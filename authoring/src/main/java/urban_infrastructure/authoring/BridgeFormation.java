@@ -20,8 +20,9 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
 /// The ground a bridge asks of an earthwork that fits it: a row for each column where it meets the
-/// ground, none under a span, and a claim on every cell that the bridge fills. Where the ground
-/// holds the deck itself, each column in which the deck rests on it has a row too.
+/// ground, and a claim on every cell that the bridge fills. Where the ground holds the deck itself,
+/// each column in which the deck rests on it has a row too. Under a span there is a row only where
+/// rock took the place of an underside.
 ///
 /// The columns of each abutment are held at the block under the deck's soffit, with the deck and
 /// [#HEADROOM] blocks over it clear, so that the ground beside an end comes up to the deck and no
@@ -34,11 +35,17 @@ import org.assemblyengine.extension.api.space.Position;
 /// which would otherwise be dug from under what rests there. That goes for the columns under a
 /// carried deck too, but for those that the carried element holds in its own formation.
 ///
+/// Rock that took the place of an underside is held in the same way, under a deck of either kind:
+/// dug out, it would leave the deck open there, and the next solve would have blocks to set. It is
+/// held at its own top, which is under the deck, also where the end of a bridge asks for that top
+/// to be cleared.
+///
 /// Where the ground beside the deck reaches the soffit's height, as on a hillside, the row holds
 /// the top of that ground, so that an earthwork leaves the hill as it is. A tower that the ground
 /// takes over the deck is held so too, at the top of the ground that takes it. Where that top lies
 /// above the box the bridge declares, the column has no row, and neither has a column under the
-/// deck whose ground stands over the soffit.
+/// deck whose ground stands over the soffit, unless that ground took the place of an underside and
+/// ends under the deck.
 final class BridgeFormation {
   /// The blocks over a deck that an earthwork leaves open at each abutment.
   static final int HEADROOM = 8;
@@ -71,17 +78,21 @@ final class BridgeFormation {
   /// @param grounded where the ground stands for a column of a support, at the height that the
   ///   column would reach
   /// @param borne the columns in which the ground holds the deck itself
+  /// @param leftToRock the height of the highest rock that took the place of an underside, by the
+  ///   column at height 0
   static void claim(
       BridgeDesign design,
       Lowered lowered,
       List<Position> grounded,
       Set<Position> borne,
+      Map<Position, Long> leftToRock,
       StructureFormation formation) {
     var rows = new TreeMap<Position, Held>(ORDER);
     Supports.Walked walk =
         Supports.walked(design.line(), design.problem()::lower, design.request().roles());
     Set<Position> abutments = abutments(design, walk, rows);
     supports(design, lowered, grounded, borne, rows);
+    underside(design, lowered, leftToRock, rows);
 
     rows.forEach((column, held) ->
         formation.column(
@@ -95,11 +106,12 @@ final class BridgeFormation {
   }
 
   /// The faces that [#claim] asks for at the ends with an abutment, which Studio draws.
-  static List<Face> faces(BridgeDesign design) {
+  static List<Face> faces(BridgeDesign design, Lowered lowered, Map<Position, Long> leftToRock) {
     var rows = new TreeMap<Position, Held>(ORDER);
     Supports.Walked walk =
         Supports.walked(design.line(), design.problem()::lower, design.request().roles());
     Set<Position> abutments = abutments(design, walk, rows);
+    underside(design, lowered, leftToRock, rows);
     return faces(design, walk, abutments, rows);
   }
 
@@ -219,6 +231,49 @@ final class BridgeFormation {
           .ifPresent(
               height -> rows.put(column, new Held(height, Math.max(0, soffit - 1 - height))));
     });
+  }
+
+  /// Holds the rock that took the place of an underside. A row that is there already is raised to
+  /// that rock and clears up to where it did. A column under a span gets one, but none where ground
+  /// stands over the deck there, which the row would have an earthwork cut back, and none that the
+  /// carried element holds.
+  private static void underside(
+      BridgeDesign design,
+      Lowered lowered,
+      Map<Position, Long> leftToRock,
+      Map<Position, Held> rows) {
+    Set<Position> hosted = hosted(design);
+    StructureLine line = design.line();
+    Map<Position, Integer> stations =
+        HostLine.firstStations(line.stations(), line.first(), line.last());
+    leftToRock.forEach((column, rock) -> {
+      // Another station may have set blocks of the bridge down through the top of this rock.
+      long from = rock;
+      while (filled(lowered, column, from)) {
+        from--;
+      }
+      OptionalLong found = below(design, column, from);
+      if (found.isEmpty()) {
+        return;
+      }
+      long top = found.getAsLong();
+      int nearest = HostLine.nearest(column, stations);
+      Held held = rows.get(column);
+      if (held != null) {
+        if (held.top() < top) {
+          rows.put(column, new Held(top, Math.max(0, held.top() + held.clear() - top)));
+        }
+      } else if (!hosted.contains(column)
+          && !ground(design, column.x(), line.stations().get(nearest).y() + 1, column.z())) {
+        long clear = Math.max(0, design.asked().soffit(nearest) - 1 - top);
+        rows.put(column, new Held(top, clear));
+      }
+    });
+  }
+
+  private static boolean filled(Lowered lowered, Position column, long height) {
+    LoweredCell cell = lowered.cells().get(new Position(column.x(), height, column.z()));
+    return cell != null && cell.part().isPresent();
   }
 
   /// The tags of the columns of the supports that end in the air.

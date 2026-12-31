@@ -83,6 +83,10 @@ final class Frame {
   /// columns by the column at height 0.
   final Map<Position, Long> underside = new HashMap<>();
 
+  /// The height in the world of the highest block that the underside leaves to the rock there, in
+  /// each column where it does, by the column at height 0. An earthwork has to hold that rock.
+  final Map<Position, Long> leftToRock = new HashMap<>();
+
   /// The structures of the road that this one shares the columns at its ends with.
   final JoinedEnds joined;
 
