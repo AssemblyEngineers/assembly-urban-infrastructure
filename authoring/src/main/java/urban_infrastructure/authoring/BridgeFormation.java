@@ -225,9 +225,10 @@ final class BridgeFormation {
       }
       // The search starts at the deck's height at the station nearest to the column, which a column
       // beside the deck has too. A guide can hang lower in a column than where it is then built.
-      long soffit = design.asked().soffit(HostLine.nearest(column, stations));
+      int nearest = HostLine.nearest(column, stations);
+      long soffit = design.asked().soffit(nearest);
       long start = Math.max(lowest, soffit);
-      heldAt(design, column, soffit, start)
+      heldAt(design, column, line.stations().get(nearest).y(), soffit, start)
           .ifPresent(
               height -> rows.put(column, new Held(height, Math.max(0, soffit - 1 - height))));
     });
@@ -288,11 +289,15 @@ final class BridgeFormation {
   /// The height to hold a column of a support at, or nothing where it has no row. The search starts
   /// at the soffit, and higher only for a tower that the ground takes over the deck.
   private static OptionalLong heldAt(
-      BridgeDesign design, Position column, long soffit, long start) {
+      BridgeDesign design, Position column, long deck, long soffit, long start) {
     if (start == soffit && design.asked().lowest().containsKey(column)) {
       // A row under ground that stands over the soffit would have an earthwork cut the hill back
-      // from it, beside the deck too.
-      return ground(design, column.x(), soffit + 1, column.z())
+      // from it, beside the deck too. With an underside the block over the soffit can be a carried
+      // deck, which hides the hill over it.
+      boolean hidden =
+          design.type().spec().underside().isPresent()
+              && ground(design, column.x(), deck + 1, column.z());
+      return hidden || ground(design, column.x(), soffit + 1, column.z())
           ? OptionalLong.empty()
           : below(design, column, soffit);
     }

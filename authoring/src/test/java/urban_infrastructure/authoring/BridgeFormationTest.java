@@ -134,6 +134,33 @@ final class BridgeFormationTest {
     assertNull(rows.get(12));
   }
 
+  /// With one layer of an underside, the block over the soffit is the carried deck.
+  @Test
+  void asksNothingOfAColumnUnderACarriedDeckThatAHillStandsOver() {
+    BridgeSite site = linedPiers();
+    site.types = site.types.replace("underside_deep = 3", "underside_deep = 1");
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+    site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
+    site.road.put("width", 3L);
+    site.ground = (x, _) -> x >= 16 && x <= 24 ? 70 : 40;
+    // The road claims its deck, so the bridge sees no ground where its blocks are.
+    var claimed = Formation.builder();
+    for (int x = 0; x <= 40; x++) {
+      for (int z = -1; z <= 1; z++) {
+        claimed.hold(x, z, 64, 64, new BlockState("minecraft:air", Map.of()));
+      }
+    }
+    var file = new ByteArrayOutputStream();
+    assertDoesNotThrow(() -> claimed.writeTo(file));
+    site.roadFiles.put("formation", ByteBuffer.wrap(file.toByteArray()));
+
+    var rows = rows(site.solved());
+
+    assertNull(rows.get(20), String.valueOf(rows.get(20)));
+  }
+
   /// The blocks of every cell around the deck of 40 blocks, as the world now is.
   private static List<String> blocks(BridgeSite site) {
     var blocks = new ArrayList<String>();
