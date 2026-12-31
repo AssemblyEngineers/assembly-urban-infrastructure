@@ -3835,10 +3835,9 @@ hold the shipped types to that. The pier, bent, truss and beam copies are the sa
 state for state. The arch and suspension copies of those checks differ in under 2% of their cells,
 each within a block.
 
-The flared type is not held to this. Copy style reads no shaped top of a support and no covered
-underside: it proposes a cap two deep and crossbeams in their place, and the copy leaves out the
-steps that reach along the line (60 of 1570 blocks on one bridge 49 long, each within a block of one
-that it draws).
+The flared type is not held to this. Copy style reads no shaped top of a support: it proposes a
+cap in its place, and the copy leaves out the rows of the step in front of and behind each pier (20
+of 1244 blocks on one bridge 49 long, each within a block of one that it draws).
 
 What it does not do:
 
