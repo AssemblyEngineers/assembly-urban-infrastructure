@@ -6,6 +6,7 @@ import earthworks.authoring.Formation;
 import earthworks.authoring.NaturalGround;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,11 +30,14 @@ import org.assemblyengine.extension.api.space.Position;
 /// higher. The soffit of a column is that of the station of the whole line nearest to it, which on
 /// a climb on a slant need not be the end. Such a column has a face toward each column of the deck
 /// beside it that is past the abutment, so that the fill behind an end need not slope down under
-/// the span. The columns that a support stands in are held at the ground that is there, and are
-/// kept clear up to the soffit, so that an earthwork neither cuts the ground from under a leg nor
-/// buries the leg. So are those where the ground takes the place of a leg, a footing or a cap,
-/// which would otherwise be dug from under what rests there. That goes for the columns under a
-/// carried deck too, but for those that the carried element holds in its own formation.
+/// the span. An underside takes the block under a carried deck, which the carried element holds. So
+/// in a column of an end that the element holds in its own formation, the end of a bridge with an
+/// underside holds the element's height, not the one under the underside: an earthwork takes only
+/// one. The columns that a support stands in are held at the ground that is there, and are kept
+/// clear up to the soffit, so that an earthwork neither cuts the ground from under a leg nor buries
+/// the leg. So are those where the ground takes the place of a leg, a footing or a cap, which would
+/// otherwise be dug from under what rests there. That goes for the columns under a carried deck
+/// too, but for those that the carried element holds in its own formation.
 ///
 /// Rock that took the place of an underside is held in the same way, under a deck of either kind:
 /// dug out, it would leave the deck open there, and the next solve would have blocks to set. It is
@@ -120,6 +124,9 @@ final class BridgeFormation {
       BridgeDesign design, Supports.Walked walk, Map<Position, Held> rows) {
     StructureLine line = design.line();
     SupportRows asked = design.asked();
+    // Without an underside the end and the carried element hold the same block.
+    Map<Position, Long> under =
+        design.type().spec().underside().isPresent() ? hosted(design) : Map.of();
     var columns = new HashSet<Position>();
     Map<Position, Integer> stations =
         HostLine.firstStations(line.stations(), 0, line.stations().size() - 1);
@@ -135,7 +142,7 @@ final class BridgeFormation {
       for (Position column : columns(design, walk, station)) {
         columns.add(column);
         int nearest = HostLine.nearest(column, stations);
-        long top = asked.soffit(nearest) - 1;
+        long top = under.getOrDefault(column, asked.soffit(nearest) - 1);
         long clear = line.stations().get(nearest).y() - top + HEADROOM;
         rows.putIfAbsent(column, new Held(top, clear));
       }
@@ -215,12 +222,12 @@ final class BridgeFormation {
     // Where the ground takes a tower that rises over the deck, what holds it is up there.
     grounded.forEach(top -> from.merge(column(top), top.y(), Math::max));
 
-    Set<Position> hosted = hosted(design);
+    Map<Position, Long> hosted = hosted(design);
     StructureLine line = design.line();
     Map<Position, Integer> stations =
         HostLine.firstStations(line.stations(), line.first(), line.last());
     from.forEach((column, lowest) -> {
-      if (rows.containsKey(column) || hosted.contains(column)) {
+      if (rows.containsKey(column) || hosted.containsKey(column)) {
         return;
       }
       // The search starts at the deck's height at the station nearest to the column, which a column
@@ -240,7 +247,7 @@ final class BridgeFormation {
   /// carried element holds.
   private static void underside(
       BridgeDesign design, Map<Position, Long> leftToRock, Map<Position, Held> rows) {
-    Set<Position> hosted = hosted(design);
+    Map<Position, Long> hosted = hosted(design);
     StructureLine line = design.line();
     Map<Position, Integer> stations =
         HostLine.firstStations(line.stations(), line.first(), line.last());
@@ -254,7 +261,7 @@ final class BridgeFormation {
         if (held.top() < top) {
           rows.put(column, new Held(top, Math.max(0, held.top() + held.clear() - top)));
         }
-      } else if (!hosted.contains(column)
+      } else if (!hosted.containsKey(column)
           && !ground(design, column.x(), line.stations().get(nearest).y() + 1, column.z())) {
         long clear = Math.max(0, design.asked().soffit(nearest) - 1 - top);
         rows.put(column, new Held(top, clear));
@@ -295,15 +302,15 @@ final class BridgeFormation {
     return new Position(at.x(), 0, at.z());
   }
 
-  /// The columns that the carried element holds in its own formation, by the column at height 0.
-  /// Its stations stand on the ground there, and the others are spans. A bridge that carries
-  /// nothing, or an element that keeps no formation, holds none.
-  private static Set<Position> hosted(BridgeDesign design) {
-    var hosted = new HashSet<Position>();
+  /// The height that the carried element holds in each column of its own formation, by the column
+  /// at height 0. Its stations stand on the ground there, and the others are spans. A bridge that
+  /// carries nothing, or an element that keeps no formation, holds none.
+  private static Map<Position, Long> hosted(BridgeDesign design) {
+    var hosted = new HashMap<Position, Long>();
     HostBlocks.formation(design.problem())
         .ifPresent(saved -> {
           for (Formation.Row row : saved.rows()) {
-            hosted.add(new Position(row.x(), 0, row.z()));
+            hosted.put(new Position(row.x(), 0, row.z()), (long) row.topY());
           }
         });
     return hosted;

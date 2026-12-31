@@ -295,6 +295,44 @@ final class BridgeFormationTest {
     assertEquals(List.of(2), rows.get(20).stream().map(Formation.Row::z).toList());
   }
 
+  /// Under a deck, the carried element holds the block that an underside takes. An earthwork takes
+  /// one height in a column, so there the end of a bridge with an underside takes the element's. An
+  /// end without an underside keeps its own, whatever the element states.
+  @ParameterizedTest
+  @CsvSource({
+    "true, 63, '-1 at 63 clear 9, 0 at 63 clear 9, 1 at 60 clear 12'",
+    "false, 62, '-1 at 63 clear 9, 0 at 63 clear 9, 1 at 63 clear 9'"
+  })
+  void holdsAnEndAtTheHeightThatTheCarriedElementHoldsThere(
+      boolean lined, int stated, String ends) {
+    BridgeSite site = lined ? linedPiers() : BridgeSite.straight("std_piers", 40);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+    site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
+    site.road.put("width", 3L);
+    // The element leaves one column of each end to the bridge.
+    var carried = Formation.builder();
+    for (int x : new int[] {0, 40}) {
+      for (int z = -1; z <= 0; z++) {
+        carried.column(x, z, stated, 0);
+      }
+    }
+    site.roadFiles.put("formation", file(carried));
+
+    var rows = claimed(site, Map.of());
+
+    assertEquals(ends, String.join(", ", heights(rows.get(0))));
+    assertEquals(ends, String.join(", ", heights(rows.get(40))));
+    // The faces of an end are drawn at the heights that it holds.
+    assertEquals(
+        rows.get(0).stream().map(row -> (long) row.topY()).toList(),
+        BridgeFormation.faces(site.design(), Map.of()).stream()
+            .filter(face -> face.x() == 0)
+            .map(face -> (long) face.top())
+            .toList());
+  }
+
   /// Across a slanted line, one column lies in the stretches of two stations, and one of them finds
   /// lower rock further along. The column keeps the higher, which is its own.
   @Test

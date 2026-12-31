@@ -290,8 +290,10 @@ rows for an earthwork hold that rock. It is a setting of the type and works unde
 
 With an underside, the [soffit](#heights) is its lowest cell. Guides with `base = soffit`, supports,
 caps, abutments, the rows for an earthwork and the clearance over a road or water all count from
-there, so they move down together. A guide that counts from `deck` keeps its height: an arch rib
-under the deck stays where it is and passes through the underside as it passes through the deck.
+there, so they move down together. One row does not: in a column of an end that the carried element
+holds in its own formation, the end holds the element's height, since an earthwork takes one height
+in a column. A guide that counts from `deck` keeps its height: an arch rib under the deck stays
+where it is and passes through the underside as it passes through the deck.
 
 Most types need no other change. One exception is a brace beside the deck, outside its columns, whose
 end counts from the soffit and is held only at the height it has without an underside, as a post's
