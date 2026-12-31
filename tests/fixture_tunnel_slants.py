@@ -1,7 +1,8 @@
 """Portals of tunnels whose line is at a slant: a square face up to a slant of 3 in 8, a frame of
 even width beyond it, and what a mouth gets where there is no room, where the line bends and what
-may stand before a square face."""
+may stand before a face."""
 
+import functools
 import math
 import re
 
@@ -181,38 +182,54 @@ def ridge_along_x(land):
     land.ground(top, lambda x, z: top(x, z) - 3)
 
 
-def nothing_of_the_tunnel_before_a_square_face(runtime, target):
-    """Square faces of bored tunnels 7 wide in a ridge with an earthwork that fits them. No block of
-    a tunnel stands ahead of its face above the road. On the slant of 16 in 96 no ground stays
-    standing before one either. On other slants some still does."""
-    for rise, ground_too in ((16, True), (31, False)):
-        with private_site(target) as site:
-            ground = Ground(runtime, site, ridge_along_x, chunks=(8, 5))
-            ground.write(tunnel(((6, -56, 24), (102, -56, 24 + rise)), "type = std_bored", width=7),
-                         "tunnel.ae")
-            ground.write('earthwork grade {\n  areas = [{ box = { min = [0, -60, 0] '
-                         'max = [127, -20, 79] } }]\n  fits = [tube]\n  cut_slope = 1\n'
-                         '  fill_slope = 1\n}\n', "grade.ae")
-            summary = ground.accept()["tube"]
-            assert told(summary) == (("near", SQUARE), ("far", SQUARE)), summary
-            cells = ground.build(receipts=True)
-            own = [at for at, (_, to) in cells.items()
-                   if ground.owners.get(at) == "tube" and to != AIR]
-            for side, columns in zip((-1, 1), top_courses(ground, cells, "tube")):
-                face = {x for x, _ in columns}
-                assert len(face) == 1, (rise, sorted(columns))
-                face = face.pop()
-                ahead = [at for at in own if at[1] > -56 and 0 < side * (at[0] - face) <= 6]
-                assert not ahead, (rise, "ahead of the face", sorted(ahead)[:8])
-                if ground_too:
-                    stays = [(x, y, z) for x, y, z in ground.start
-                             if y > -56 and 0 < side * (x - face) <= 6
-                             and min(z for _, z in columns) <= z <= max(z for _, z in columns)
-                             and (x, y, z) not in cells]
-                    assert not stays, (rise, "ground before the face", sorted(stays)[:8])
-    print("nothing of the tunnel stands before a square face")
+def nothing_before_a_face(rise, shape, runtime, target):
+    """A bored tunnel 7 wide, on a slant of `rise` in 96, in a ridge with an earthwork that fits
+    it. Straight out of each face, over its whole width, no ground stays standing above the road and
+    no block of the tunnel stands there. The answer stays, and the tunnel taken out leaves the first
+    ground."""
+    path = ((6, -56, 24), (102, -56, 24 + rise))
+    with private_site(target) as site:
+        ground = Ground(runtime, site, ridge_along_x, chunks=(8, 7))
+        ground.write(tunnel(path, "type = std_bored", width=7), "tunnel.ae")
+        ground.write('earthwork grade {\n  areas = [{ box = { min = [0, -60, 0] '
+                     'max = [127, -20, 111] } }]\n  fits = [tube]\n  cut_slope = 1\n'
+                     '  fill_slope = 1\n}\n', "grade.ae")
+        summary = ground.accept()["tube"]
+        assert told(summary) == (("near", shape), ("far", shape)), summary
+        cells = ground.build(notices=FILLED, receipts=True)
+        own = [at for at, (_, to) in cells.items() if ground.owners.get(at) == "tube" and to != AIR]
+        top = max(y for _, y, _ in own)
+        for side, columns in zip((-1, 1), top_courses(ground, cells, "tube")):
+            # The outermost column of the face in each row, counted outward. A frame of even width
+            # steps from row to row, a square face does not.
+            face = {}
+            for x, z in sorted(columns, key=lambda column: side * column[0]):
+                face[z] = side * x
+            assert (len(set(face.values())) == 1) == (shape == SQUARE), (rise, sorted(columns))
 
+            def before(at):
+                return -56 < at[1] <= top and 0 < side * at[0] - face.get(at[2], math.inf) <= 6
+
+            ahead = [at for at in own if before(at)]
+            assert not ahead, (rise, "tunnel before the face", sorted(ahead)[:8])
+            stays = [at for at in ground.start if before(at) and at not in cells]
+            assert not stays, (rise, "ground before the face", sorted(stays)[:8])
+        ground.accept()
+        left = ground.plan(notices=FILLED)
+        assert not left, sorted(left.items())[:8]
+        ground.write(tunnel(path, "type = std_bored", REMOVE, width=7), "tunnel.ae")
+        ground.accept()
+        ground.build(notices=FILLED, receipts=True)
+        now = ground.now()
+        assert now == ground.start, differences(ground.start, now)[:8]
+    print(f"nothing stands before a face on a slant of {rise} in 96")
+
+
+# Slants at which ground was left before a face, and one of each shape at which none was.
+CLEARED = ((16, SQUARE), (20, SQUARE), (28, SQUARE), (31, SQUARE), (33, SQUARE), (36, SQUARE),
+           (61, EVEN))
 
 TUNNEL_SLANT_CHECKS = (
     slanted_mouths, covered_mouths_beside_another, a_slanted_mouth_at_a_joint,
-    a_square_face_where_the_line_bends, nothing_of_the_tunnel_before_a_square_face)
+    a_square_face_where_the_line_bends,
+    *(functools.partial(nothing_before_a_face, rise, shape) for rise, shape in CLEARED))
