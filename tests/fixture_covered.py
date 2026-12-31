@@ -88,6 +88,11 @@ def crossing(runtime, target, lower=COVERED):
         yield built
 
 
+def differing(standing, expected):
+    cells = standing.keys() | expected.keys()
+    return sorted(at for at in cells if standing.get(at) != expected.get(at))
+
+
 def settled(built):
     """Solve what the last apply made stale, roads and bridges, then each bridge by name. Nothing
     is left to write."""
@@ -118,16 +123,24 @@ def stays_as_built(line, street, runtime, target):
         built.write("upper.ae", *upper)
         built.build()
         settled(built)
-        assert built.standing() == at_once, set(built.standing().items()) ^ set(at_once.items())
+        assert built.standing() == at_once, differing(built.standing(), at_once)
 
 
 def a_bridge_beside_below_leaves_a_support_out(runtime, target):
+    """Named in `beside`, the lower bridge bars the whole of a support's place. The road under it
+    still decides what happens, so the support is left out as it is without the name."""
     with crossing(runtime, target) as built:
         built.write("lower.ae", *lower_texts(ACROSS))
         built.write("upper.ae", *upper_texts("beside = [lower_span]"))
-        summary = built.build()["upper_span"]
-        assert "left out" in summary, summary
+        named = built.build()["upper_span"]
+        assert "left out" in named, named
         settled(built)
+        stood = built.standing()
+        built.write("upper.ae", *upper_texts())
+        plain = built.build()["upper_span"]
+        assert plain == named, (named, plain)
+        settled(built)
+        assert built.standing() == stood, differing(built.standing(), stood)
 
 
 def a_cap_wider_than_its_road_is_cleared(runtime, target):
@@ -162,7 +175,7 @@ def the_lower_bridge_is_taken_out_again(runtime, target):
         assert built.standing() != alone, "the two bridges stand like the upper one alone"
         built.write("lower.ae", waived, removed(bridge))
         built.build("AE4173")
-        assert built.standing() == alone, set(built.standing().items()) ^ set(alone.items())
+        assert built.standing() == alone, differing(built.standing(), alone)
         applied = len(built.receipts)
         built.build("AE4173")
         assert len(built.receipts) == applied, "a repeat wrote blocks"
