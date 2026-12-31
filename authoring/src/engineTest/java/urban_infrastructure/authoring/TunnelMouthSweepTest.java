@@ -6,13 +6,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
 import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Solution;
@@ -36,12 +42,20 @@ import urban_infrastructure.StructureRoles;
 /// Tunnels on slanted and bent lines through a block of rock, with low ground before each end, so
 /// that each gets its portals at an angle to the hill. From outside through both mouths, the clear
 /// space of every station of the line holds no block of the tunnel, and no ground that the tunnel
-/// does not ask an earthwork to cut.
+/// does not ask an earthwork to cut. At a mouth with a square face or a frame of even width, which
+/// cross the columns of the line in steps, a block may jag into the edge of the clear width where
+/// the front stands, so long as the way through stays open.
 final class TunnelMouthSweepTest {
   private static final Box BOUNDS = new Box(new Position(-30, 20, -60), new Position(100, 112, 60));
 
   /// The height of the clear space of the drawn type.
   private static final int HEIGHT = 7;
+
+  /// How far a block's jag reaches into the clear width, measured square to the line.
+  private static final double JAG = 0.75;
+
+  /// How many blocks past the station of its mouth, into the tunnel, a front reaches.
+  private static final int REACH = 2;
 
   /// One tunnel. The hill's face stands `in` stations inside each end, and at the near end it leans
   /// `lean` blocks for each block across the line.
@@ -55,6 +69,31 @@ final class TunnelMouthSweepTest {
       List<Long> radii,
       double in,
       double lean) {}
+
+  /// A solved tunnel as it stands once built.
+  ///
+  /// @param walked the clear space of every station of the line
+  /// @param inTheWay the blocks of it that are not free
+  private record Standing(
+      BridgeSite site,
+      Solution solution,
+      StructureLine line,
+      Set<Position> walked,
+      Predicate<Position> solid,
+      List<Position> inTheWay) {}
+
+  /// One mouth of a standing tunnel.
+  ///
+  /// @param sign -1 at the near end and 1 at the far one
+  /// @param at the cell of its station
+  /// @param along how far along the line that station is
+  /// @param shaped whether it has a square face or a frame of even width
+  private record Mouth(int sign, Position at, double along, boolean shaped) {
+    /// How far into the tunnel from this mouth a point of the line is.
+    double into(double point) {
+      return -sign * (point - along);
+    }
+  }
 
   private static Position at(long x, long y, long z) {
     return new Position(x, y, z);
@@ -95,11 +134,12 @@ final class TunnelMouthSweepTest {
     int solved = 0;
     for (long seed = 1; seed <= 400; seed++) {
       Tunnel tunnel = drawn(seed);
-      Optional<List<String>> found = inTheWay(tunnel);
-      if (found.isPresent()) {
+      Optional<Standing> standing = standing(tunnel);
+      if (standing.isPresent()) {
         solved++;
-        if (!found.get().isEmpty()) {
-          blocked.add(seed + " " + tunnel + " " + found.get().getFirst());
+        List<String> found = faults(tunnel, standing.get());
+        if (!found.isEmpty()) {
+          blocked.add(seed + " " + tunnel + " " + found.getFirst());
         }
       }
     }
@@ -219,6 +259,18 @@ final class TunnelMouthSweepTest {
   /// What stands in the clear space of the line once the tunnel is built and its approaches are cut
   /// as it asks, or empty where the solve stops.
   private static Optional<List<String>> inTheWay(Tunnel tunnel) {
+    return standing(tunnel)
+        .map(standing ->
+            standing.inTheWay().stream().map(block -> told(standing, block)).sorted().toList());
+  }
+
+  private static String told(Standing standing, Position block) {
+    String there = standing.site().now(block).block();
+    return there + " at " + block.x() + ", " + block.y() + ", " + block.z();
+  }
+
+  /// The tunnel built and its approaches cut, or empty where the solve stops.
+  private static Optional<Standing> standing(Tunnel tunnel) {
     BridgeSite site = site(tunnel);
     Outcome outcome = new StructureSolver(TunnelStructure::read).solve(site.problem(), null);
     if (outcome instanceof Stopped stopped) {
@@ -233,19 +285,233 @@ final class TunnelMouthSweepTest {
     for (Formation.Row row : Formation.decode(solution.others().getFirst().data()).rows()) {
       cut.merge(at(row.x(), 0, row.z()), (long) row.topY(), Math::max);
     }
+    Predicate<Position> solid =
+        block -> {
+          BlockState there = site.now(block);
+          Long top = cut.get(at(block.x(), 0, block.z()));
+          boolean natural = !there.block().startsWith("test:");
+          return !there.block().endsWith(":air") && !(natural && top != null && top < block.y());
+        };
     StructureLine line =
         TunnelStructure.read(site.problem(), StructureRecord.open(site.problem()).before()).line();
+    Set<Position> walked = clearSpace(site, line, tunnel.width());
+    List<Position> inTheWay = walked.stream().filter(solid).toList();
+    return Optional.of(new Standing(site, solution, line, walked, solid, inTheWay));
+  }
+
+  /// What a standing tunnel has wrong with its mouths. A mouth with neither shape has nothing in
+  /// the clear space. One with a shape has nothing there but jags of its front, and lets a player
+  /// through, and a thing of 3 by 3 by 3 where the clear width is 5 or more.
+  private static List<String> faults(Tunnel tunnel, Standing standing) {
+    var plan = new PlanLine(tunnel.path(), tunnel.radii());
+    List<Mouth> mouths = List.of(mouth(standing, plan, -1), mouth(standing, plan, 1));
     var found = new ArrayList<String>();
-    for (Position block : clearSpace(site, line, tunnel.width())) {
-      BlockState there = site.now(block);
-      Long top = cut.get(at(block.x(), 0, block.z()));
-      boolean natural = !there.block().startsWith("test:");
-      if (!there.block().endsWith(":air") && !(natural && top != null && top < block.y())) {
-        found.add(there.block() + " at " + block.x() + ", " + block.y() + ", " + block.z());
+
+    for (Position block : standing.inTheWay()) {
+      Placed placed = plan.place(block);
+      Mouth near =
+          mouths.stream()
+              .min(Comparator.comparingDouble(one -> Math.abs(one.into(placed.along()))))
+              .orElseThrow();
+      if (!near.shaped()
+          || !jag(placed.aside(), tunnel.width())
+          || near.into(placed.along()) > REACH) {
+        found.add(told(standing, block));
       }
     }
     found.sort(null);
-    return Optional.of(found);
+
+    double between = Math.abs(mouths.get(1).along() - mouths.get(0).along());
+    double deep = Math.min(between / 2, tunnel.width() + 9);
+    for (Mouth mouth : mouths) {
+      if (!mouth.shaped()) {
+        continue;
+      }
+      if (!passes(tunnel, standing, plan, mouth, deep, 1, 2)) {
+        found.add("no way for a player through the mouth of sign " + mouth.sign());
+      }
+      if (tunnel.width() >= 5 && !passes(tunnel, standing, plan, mouth, deep, 3, 3)) {
+        found.add("no way for a thing 3 wide through the mouth of sign " + mouth.sign());
+      }
+    }
+    return found;
+  }
+
+  private static Mouth mouth(Standing standing, PlanLine plan, int sign) {
+    String end = sign < 0 ? "near" : "far";
+    String summary = standing.solution().summary();
+    Matcher stands =
+        Pattern.compile("The " + end + " portal stands at station (\\d+)").matcher(summary);
+    assertTrue(stands.find(), summary);
+    Position at = standing.line().stations().get(Integer.parseInt(stands.group(1)));
+    boolean shaped =
+        Pattern.compile(
+                "The " + end + " mouth is on a slant and gets a (square face|frame of even width)")
+            .matcher(summary)
+            .find();
+    return new Mouth(sign, at, plan.place(at).along(), shaped);
+  }
+
+  /// Whether a block this far to the side of the line is no more than a jag inside the clear width.
+  private static boolean jag(double aside, long width) {
+    long offset = aside < 0 ? (width - 1) / 2 : width / 2;
+    return offset + 0.5 - Math.abs(aside) <= JAG;
+  }
+
+  /// Whether a thing `wide` by `wide` and `high` gets from before a mouth to `deep` blocks inside
+  /// it, a block at a time, with its middle in the clear space.
+  private static boolean passes(
+      Tunnel tunnel,
+      Standing standing,
+      PlanLine plan,
+      Mouth mouth,
+      double deep,
+      int wide,
+      int high) {
+    long floor = mouth.at().y();
+    Position before = plan.cell(mouth.along() + mouth.sign() * 5, floor + 1);
+    var seen = new HashSet<Position>(List.of(before));
+    var queue = new ArrayDeque<Position>(seen);
+    while (!queue.isEmpty()) {
+      Position from = queue.remove();
+      if (mouth.into(plan.place(from).along()) >= deep) {
+        return true;
+      }
+      for (Position next : around(from)) {
+        Placed placed = plan.place(next);
+        double into = mouth.into(placed.along());
+        // At the mouth and before it the way is open air, within a block of the clear width.
+        boolean open =
+            into < REACH
+                && Math.abs(placed.aside()) <= tunnel.width() / 2 + 1.5
+                && next.y() > floor
+                && next.y() <= floor + HEIGHT;
+        if (into >= -6
+            && (open || standing.walked().contains(next))
+            && !seen.contains(next)
+            && free(standing.solid(), next, wide, high)) {
+          seen.add(next);
+          queue.add(next);
+        }
+      }
+    }
+    return false;
+  }
+
+  private static List<Position> around(Position of) {
+    return List.of(
+        at(of.x() - 1, of.y(), of.z()),
+        at(of.x() + 1, of.y(), of.z()),
+        at(of.x(), of.y() - 1, of.z()),
+        at(of.x(), of.y() + 1, of.z()),
+        at(of.x(), of.y(), of.z() - 1),
+        at(of.x(), of.y(), of.z() + 1));
+  }
+
+  private static boolean free(Predicate<Position> solid, Position middle, int wide, int high) {
+    for (long x = middle.x() - wide / 2; x <= middle.x() + wide / 2; x++) {
+      for (long z = middle.z() - wide / 2; z <= middle.z() + wide / 2; z++) {
+        for (long y = middle.y(); y < middle.y() + high; y++) {
+          if (solid.test(at(x, y, z))) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  /// Where a column is against a line: how far along it, and how far to the side, positive to the
+  /// right.
+  private record Placed(double along, double aside) {}
+
+  /// The line of a tunnel in plan with its arcs, sampled, running on straight past both ends.
+  private static final class PlanLine {
+    private static final double STEP = 0.02;
+
+    /// Each sample as x, z, the way along x and z, and how far along the line.
+    private final List<double[]> samples = new ArrayList<>();
+
+    private final Map<Position, Placed> placed = new HashMap<>();
+
+    private double x;
+    private double z;
+    private double along = -12;
+
+    PlanLine(List<Position> corners, List<Long> radii) {
+      double[] first = way(corners.get(0), corners.get(1));
+      x = corners.getFirst().x() - 12 * first[0];
+      z = corners.getFirst().z() - 12 * first[1];
+      for (int i = 1; i < corners.size() - 1; i++) {
+        Position corner = corners.get(i);
+        double[] in = way(corners.get(i - 1), corner);
+        double[] out = way(corner, corners.get(i + 1));
+        long radius = radii.isEmpty() ? 0 : radii.get(i - 1);
+        double turn = Math.atan2(in[0] * out[1] - in[1] * out[0], in[0] * out[0] + in[1] * out[1]);
+        double tangent = radius * Math.tan(Math.abs(turn) / 2);
+        straight(corner.x() - in[0] * tangent, corner.z() - in[1] * tangent);
+        arc(Math.atan2(in[1], in[0]), turn, radius);
+        x = corner.x() + out[0] * tangent;
+        z = corner.z() + out[1] * tangent;
+      }
+      Position last = corners.getLast();
+      double[] end = way(corners.get(corners.size() - 2), last);
+      straight(last.x() + 12 * end[0], last.z() + 12 * end[1]);
+    }
+
+    private static double[] way(Position from, Position to) {
+      double length = Math.hypot(to.x() - from.x(), to.z() - from.z());
+      return new double[] {(to.x() - from.x()) / length, (to.z() - from.z()) / length};
+    }
+
+    private void straight(double toX, double toZ) {
+      double length = Math.hypot(toX - x, toZ - z);
+      double dx = (toX - x) / length;
+      double dz = (toZ - z) / length;
+      for (double run = 0; run < length; run += STEP) {
+        samples.add(new double[] {x + run * dx, z + run * dz, dx, dz, along + run});
+      }
+      along += length;
+      x = toX;
+      z = toZ;
+    }
+
+    private void arc(double heading, double turn, long radius) {
+      double length = radius * Math.abs(turn);
+      int steps = (int) Math.ceil(length / STEP);
+      for (int i = 0; i < steps; i++) {
+        double way = heading + turn * (i + 0.5) / steps;
+        x += Math.cos(way) * length / steps;
+        z += Math.sin(way) * length / steps;
+        along += length / steps;
+        samples.add(new double[] {x, z, Math.cos(way), Math.sin(way), along});
+      }
+    }
+
+    Placed place(Position cell) {
+      return placed.computeIfAbsent(at(cell.x(), 0, cell.z()), this::nearest);
+    }
+
+    private Placed nearest(Position column) {
+      double[] best =
+          samples.stream()
+              .min(
+                  Comparator.comparingDouble(
+                      sample -> Math.hypot(sample[0] - column.x(), sample[1] - column.z())))
+              .orElseThrow();
+      double right = best[2] * (column.z() - best[1]) - best[3] * (column.x() - best[0]);
+      double away = Math.hypot(column.x() - best[0], column.z() - best[1]);
+      return new Placed(best[4], Math.copySign(away, right));
+    }
+
+    /// The cell of the point so far along the line, at the height `y`.
+    Position cell(double point, long y) {
+      double[] best =
+          samples.stream()
+              .min(Comparator.comparingDouble(sample -> Math.abs(sample[4] - point)))
+              .orElseThrow();
+      return at(Math.round(best[0]), y, Math.round(best[1]));
+    }
   }
 
   /// Takes a solve as an editor does, for what a tunnel's solved file is made from.
