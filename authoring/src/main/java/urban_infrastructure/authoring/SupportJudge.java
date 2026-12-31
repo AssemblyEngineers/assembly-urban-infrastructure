@@ -26,8 +26,8 @@ import org.jspecify.annotations.Nullable;
 /// Stations here count from the start of the structure.
 final class SupportJudge {
   /// The reasons that a repeated support can be left out for, the one to report first. Water over
-  /// which a cap is too low is one of them only without `in_water`: with it the water bars nothing,
-  /// and the cap is at fault.
+  /// which a cap or a step is too low is one of them only without `in_water`: with it the water
+  /// bars nothing, and the cap or the step is at fault.
   static final List<String> BARS =
       List.of("keep", "protected", "over_road", "built", "in_water", "over_water");
 

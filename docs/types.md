@@ -576,14 +576,20 @@ starts directly under what the support holds, or under the cap where there is on
 so on a climbing line the deck rises away from the part that reaches up the line, as it does from a
 level cap.
 
-Under the deck a step is cut off at the deck's outermost columns and at the ends of the bridge.
-Below the deck's surface it has no block in a column that the deck does not have. A leg that is
-shorter than its steps ends where its foot is, and no block of a step goes into the ground.
+Under the deck a step is cut off at the deck's outermost columns and at the ends of the bridge:
+below the deck's surface it reaches neither beside the deck nor past an end. A bridge's
+[gaps](../README.md#bridges) take the deck away and leave the steps there, as they leave the column.
+A leg that is shorter than its steps ends where its foot is, and no block of a step goes into the
+ground.
 
 A support finds its place with its steps counted, by the same rules as for a cap: it keeps
-`clear_over_road` and `clear_over_water`, and it moves before the solve stops. Where the steps of two
-legs or of two supports reach one block, it belongs to the one written first, and of two legs to the
-left one. A step's block beside the column is held by the column, so it needs nothing under it.
+`clear_over_road` and `clear_over_water`, and it moves before the solve stops.
+
+A step gives way to every column, cap, footing and abutment of the bridge, those of its own support
+and of any other, whatever the order the supports are written in. Where the steps of two legs or of
+two supports reach one block, it belongs to the one written first, and of two legs to the left one.
+A step needs nothing under it: steps that touch each other stand where one of them touches a column,
+a cap, the deck or another part of the bridge, or lies on rock that carries the support.
 
 The rim of a step is its outermost row on each side that it reaches past. A rim is built of `edge`,
 a block where two rims meet of `corner`, and the rest of `part`. Where the deck or the end of the
@@ -1118,10 +1124,11 @@ Where two parts of one structure reach the same cell, the first of these that ha
 1. The deck, with its underside
 2. Guides, in the order they are written
 3. Sections, in the order they are written
-4. Caps, columns, the steps of their tops and footings, in the order the supports are written
+4. Caps, columns and footings, in the order the supports are written
 5. Abutments
-6. Braces, in the order they are written
-7. The [joints](#joints) of the braces, in the order they are written
+6. The steps of [support tops](#the-top-of-a-support), in the order the supports are written
+7. Braces, in the order they are written
+8. The [joints](#joints) of the braces, in the order they are written
 
 So a tower passes through its cable and a crossbeam ends at the rib without either being cut. A
 bridge's section with [`into_deck = yes`](#sections) goes before the deck in the cells under the

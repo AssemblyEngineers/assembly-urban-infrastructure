@@ -189,14 +189,16 @@ final class BridgeWords {
   }
 
   /// What of a type's supports can be too low over water: a cap, a leg that ends in the air or
-  /// either.
+  /// either. A step of a shaped top is as low as a cap, so a type with `heads` names the top.
   private static String lowOverWater(BridgeDesign design) {
     List<TypeSpec.Support> supports = design.type().spec().supports();
+    boolean shaped = supports.stream().anyMatch(support -> !support.heads().isEmpty());
+    String top = shaped ? "the top of a support" : "a cap";
     if (supports.stream().noneMatch(support -> support.bearing() == Supports.Bearing.NONE)) {
-      return "a cap";
+      return top;
     }
-    return supports.stream().anyMatch(support -> support.cap().isPresent())
-        ? "a cap or a leg that ends in the air"
+    return shaped || supports.stream().anyMatch(support -> support.cap().isPresent())
+        ? top + " or a leg that ends in the air"
         : "a leg that ends in the air";
   }
 

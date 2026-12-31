@@ -581,7 +581,11 @@ final class SupportHeadTest {
     plain.solved();
     var refused = assertInstanceOf(Supports.Answer.Refused.class, headed.trial().answer());
     assertEquals(setting.replace("clear_", ""), refused.rejections().getFirst().reason());
-    headed.stopped();
+    var told = headed.stopped().summary();
+    assertEquals(
+        setting.equals("clear_over_water"),
+        told.contains("the top of a support would be too low over water"),
+        told);
   }
 
   /// Water over the lower step only, which reaches past the one above: the step would turn it onto

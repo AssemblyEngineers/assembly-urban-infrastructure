@@ -2320,7 +2320,8 @@ heads = [
 The last one is a flare: each record names its support, and `out` is how far that step reaches past
 the column. `along`, `outward` and `inward` set the sides apart, so `along = 0` gives brackets on
 two sides, and `edge` and `corner` put stairs or slabs on the rim. Under the deck a step never
-reaches past the deck's outermost columns. None of the shipped types has a shaped top. To give one
+reaches past the deck's outermost columns, and it gives way to the columns, caps and footings of
+other legs and supports. None of the shipped types has a shaped top. To give one
 to a type, copy the type, name its support and add `heads`. [docs/types.md](docs/types.md#the-top-of-a-support)
 has the rules and more shapes.
 
@@ -2386,8 +2387,8 @@ abutment. A repeated support first tries the other stations in its reach, and on
 place there moves to it, which the review says. A support that water keeps out is named for water,
 with its box and `in_water`, whatever else is wrong at a station in its reach. Where `in_water =
 yes` would only lead to another stop, such as a cap too low over water, the words say that too. A
-cap, or a leg that ends in the air, that would be too low over water while the legs stand on land
-says to raise the line. The stops
+cap, a step of a shaped top or a leg that ends in the air that would be too low over water while
+the legs stand on land says to raise the line. The stops
 run from the start of the line. Of the repeated supports that would be left out, only the first is
 named. A support that a road or a `keep` box would leave out even with `in_water = yes` is left out
 as before.
