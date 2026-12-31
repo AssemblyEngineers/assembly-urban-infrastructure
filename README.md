@@ -41,20 +41,21 @@ You need:
 
 * a Minecraft 1.20.1 server on your own computer, with Fabric Loader 0.16.10 or newer
 * a new flat world on it, which this section digs a practice valley in
-* [Assembly Studio](https://github.com/AssemblyEngineers/assembly-studio), to accept what the solver
-  proposes. It has an app for Macs with Apple silicon. On other computers you run it from its source
+* [Assembly Studio](https://github.com/AssemblyEngineers/assembly-studio), 0.5.2, to accept what
+  the solver proposes. It has an app for Macs with Apple silicon. On other computers you run it from
+  its source
 
 ### Install ae and the sync mod
 
 Get `ae` and the sync mod from the Engine's release
-[`ae-0.5.1`](https://github.com/AssemblyEngineers/assembly-engine/releases/tag/ae-0.5.1). Its notes
+[`ae-0.5.2`](https://github.com/AssemblyEngineers/assembly-engine/releases/tag/ae-0.5.2). Its notes
 say how to install both. Then check `ae`.
 
 ```sh
 ae --version
 ```
 
-It prints `ae 0.5.1`. If your shell can't find `ae`, add the folder that the installer named to your
+It prints `ae 0.5.2`. If your shell can't find `ae`, add the folder that the installer named to your
 `PATH`.
 
 Make a folder for this tutorial with a folder `jars` in it. Download `earthworks-0.1.8.jar` from the
@@ -122,7 +123,7 @@ this folder.
 
 ```sh
 ae component add \
-  --file ~/.local/share/assembly-engine/ae-0.5.1-*/packs/vanilla-1.20.1/vanilla-1.20.1.jar \
+  --file ~/.local/share/assembly-engine/ae-0.5.2-*/packs/vanilla-1.20.1/vanilla-1.20.1.jar \
   --file ../jars/earthworks-0.1.8.jar \
   --file ../jars/urban-infrastructure-0.1.0.jar
 ```
@@ -130,8 +131,9 @@ ae component add \
 It prints an `added:` line for `vanilla_1_20_1`, `earthworks` and `urban_infrastructure`, and writes
 `ae.lock`. The first of the three files came with `ae`.
 
-If it stops with `AE8006 unknown_requirement`, the jar of the vanilla pack or of Earthworks is
-missing from the command. If the `added:` line for `urban_infrastructure` is missing, its jar is.
+If it stops with `AE8006 unknown_requirement`, the message names the component that is missing, as
+in `it requires earthworks`. Add its jar to the command. If the `added:` line for
+`urban_infrastructure` is missing, its jar is.
 
 ### Fetch the world
 
@@ -211,14 +213,18 @@ ae solve --stale --snapshot $SNAPSHOT --registry $REGISTRY
 
 ```text
 solved: river_bridge, proposal in .ae/jobs/<job>/result.json
+  1 span of 32 stations. ...
 solved: banks, proposal in .ae/jobs/<job>/result.json
-review set: accept or refuse these proposals together in a client
+  Independent terrain checks passed for 476 columns; ...
+review set: accept or refuse these proposals together, in a client
 ```
 
-Give both `--snapshot` and `--registry`. Without them the command prints `nothing to solve`.
+The indented lines sum up each result and are cut short here. Their numbers depend on the valley.
 
-If a solve stops, `ae` prints `cannot finish: stopped` and not why. [When a solve stops](#when-a-solve-stops)
-shows how to get the reason.
+Give both `--snapshot` and `--registry`. Without them the command solves nothing and says that it
+`cannot tell what waits for a solve`.
+
+If a solve stops, `ae` says why. [When a solve stops](#when-a-solve-stops) says what to do.
 
 A proposal changes nothing until someone accepts it. Studio does this; `ae` has no
 command for it yet. Open the site folder in Studio. It asks you once to allow the module of this
@@ -310,14 +316,13 @@ you go on to the next step.
 ### Roll it back
 
 A rollback undoes one apply. Roll back the one that took the bridge out, and the bridge stands
-again. Use the number that the apply which took it out printed.
+again. Use the path that the apply which took it out printed.
 
 ```sh
-ae rollback r-000000000003 --servers servers.json --server sandbox
+ae rollback receipts/r-000000000003 --servers servers.json --server sandbox
 ```
 
-It prints `rolled back: receipts/r-000000000004`. Give the receipt as `r-` and its number, without
-`receipts/`.
+It prints `rolled back: receipts/r-000000000004`.
 
 A rollback gives back blocks, not files. Put your copy back before you do anything else, so that the
 design says again what stands in the world.
@@ -335,10 +340,11 @@ so the files and the world agree. Instead of copies you can keep the site folder
 `servers.json`.
 
 A rollback only takes back blocks that are still as the apply wrote them. In a sandbox one changed
-block stops all of it. From Engine `bea7cefe` on, what the game does to soil by itself doesn't
-count. Where the apply wrote grass, mycelium or dirt and the game has since turned it into another of
-the three, or snow has changed it, the rollback still writes back what stood there before. After such
-a rollback, an Engine from before `bea7cefe` can't open the site any more.
+block stops all of it. From `ae` 0.5.2 on, what the game does to soil by itself doesn't count. Where
+the apply wrote grass, mycelium or dirt and the game has since turned it into another of the three,
+or snow has changed it, the rollback still writes back what stood there before. After the first
+rollback with `ae` 0.5.2, an older `ae` refuses every solve, plan and rollback in that site with
+`AE6008`.
 
 ### A place of your own
 
@@ -365,19 +371,16 @@ that edge by a few blocks is the first thing to try.
 
 ### When a solve stops
 
-Run the same command with `--json` before `solve`. Each stop has a `reason`, and a `box` with the
-corners of the place it is about.
-
-```sh
-ae --json solve --stale --snapshot $SNAPSHOT --registry $REGISTRY | grep -o '"stops":.*'
-```
+`ae` prints an `AE8026` line and then a `stopped:` line with the element, the job and where the
+result is. Under it come the solver's summary and each reason, with the corners of the place it is
+about, as in `at 24 -56 13 to 39 -56 19`.
 
 | The reason says | What to do |
 | --- | --- |
 | `The slopes cannot meet here`, or `The terrain exceeds the Fill slope` | Move the edge of the earthwork's box off the steep ground. Check that the Y of the path is the Y of the banks, and that no box reaches into water. |
 | too few blocks `clear over water` | The deck is too low. Raise the path. |
 | `a support would stand in water` | Move the ends of the path away from the water, or set `in_water = yes` on the bridge. |
-| `This tree cannot be cleared`, or too few `clear blocks above` | Cut the trees at the place in `box`. |
+| `This tree cannot be cleared`, or too few `clear blocks above` | Cut the trees at the place the reason names. |
 
 ## Limits
 
@@ -444,7 +447,7 @@ Lines, curves and grades, for [every structure along a line](#a-structures-line-
 * A weir has no gate and no moving part, so it can't stop the water.
 * A weir is straight. It can't follow the line of a road or bridge.
 * A dam it spills over has to be [level, straight and along x or z](#a-dams-spillway) where they cross.
-* Rolling back a plan [over running water](#open-waterways) can fail. Take the weir or lock out of the design instead.
+* A plan that opened a spillway in a standing dam can't be [rolled back](#open-waterways) once water runs in it, and with an older `ae` or sync mod other plans over running water can fail too. Take the weir or lock out of the design instead.
 
 [Fixtures](#fixtures):
 
@@ -513,17 +516,15 @@ A release that changes a built-in type makes the saved solution of each structur
 stale, and the structure has to be solved again. The release notes name every type that the release
 changes.
 
-After the update to Engine `bea7cefe`, an earthwork that leaves out a member it could take from a
-`settings` block is stale (`AE3005`) until you run `ae solve --stale` and accept the result. The
-structures of this library stay current. On an unchanged site the new answer changes no block, and
-the next plan writes nothing. A solved file of such an earthwork from the new Engine can't be read
-by an older one, which finds it invalid (`AE3005`) and leaves the earthwork out of a plan. An older
-Engine also refuses the component jar of this version (`AE8006`). Keep a copy of `ae.lock` and
-`data/solved` from before the update, and restore both to go back. That no longer works once a
-rollback has [accepted turned soil](#roll-it-back). An older Engine then refuses the whole site with
-`AE6008` ("a cell's expect is not the write of its cell"). The site is fine and needs the newer `ae`.
-Don't delete the receipt or put back an older `receipts` folder, since the receipts say what the
-world holds.
+After the update to `ae` 0.5.2, an earthwork that leaves out a member it could take from a
+`settings` block is stale (`AE3005`) until you run `ae solve --stale`, accept the result and plan
+again. The structures of this library stay current. A solved file that `ae` 0.5.2 writes can't be
+read by an older `ae`, and an older `ae` also refuses the component jar of this version (`AE8006`).
+Keep a copy of `ae.lock` and `data/solved` from before the update, and restore both to go back. That
+may no longer work after the first [rollback](#roll-it-back) with `ae` 0.5.2. An older `ae` can then
+refuse every solve, plan and rollback in the site with `AE6008`. The site is fine and needs the
+newer `ae`. Don't delete the receipt it names or put back an older `receipts` folder, since the
+receipts say what the world holds.
 
 ## The shipped kits
 
@@ -1948,9 +1949,11 @@ structure finds the other from the road that both carry. One that is
   post or a part of an abutment had an end in the other's columns.
 * Only the columns within 32 blocks of the joint are shared out. A [lock](#locks) takes no part.
 * A short structure between two others on a slant or a curve can leave the outer two claiming the
-  same cells, since those two are not compared. The solve finishes, and the plan stops with
-  `AE3004` for both. Two covered tunnels with a bridge or a wall of two to four stations between
-  them do this most. Give the middle one five stations or more.
+  same cells, since those two are not compared. The solve finishes. With both in one design file,
+  the one written later takes the cells, with `AE3006` where the two want different blocks. With the
+  two in different files, the plan leaves both out, with `AE3004`. Two covered tunnels with a bridge
+  or a wall of two to four stations between them do this most. Give the middle one five stations or
+  more.
 * A structure cannot take over blocks that another has built. A structure added beside one that
   stands already on a slant or a curve, or a joint moved between two that stand, can stop the solve
   on those blocks, which it takes for somebody's own. [Take the built structures
@@ -3483,18 +3486,22 @@ gives its lake back there. The next solve and plan take them out.
 Where a weir or an open lock moves or is taken out, a water source that somebody set and that then
 hangs on nothing stays, as a block does. Flowing water that loses its support goes.
 
-From Engine `bea7cefe` on, with the sync mod from the same Engine, a rollback accepts air or running
-water in every cell where the apply wrote either. It can run while the water still drains, it can
-take more than one game tick, and it works for a plan that was applied before the structure had an
-open waterway. A source block or a placed block in such a cell still stops it. One limit remains. A
-plan that cuts a spillway's opening through a dam that already stands, as moving the spillway does,
-can't be rolled back once water runs in the opening. The rollback is refused and changes nothing.
-Move the spillway back or [take it out](#taking-a-structure-out) in the design.
+From `ae` 0.5.2 on, with the sync mod 0.5.2 on the server that the plan was applied on, a rollback
+accepts air or running water in every cell where the apply wrote either. It can run while the water
+still drains, it can take more than one game tick, and it works for a plan that was applied before
+the structure had an open waterway. A source block or a placed block in such a cell still stops it.
+One limit remains. A plan that cuts a spillway's opening through a dam that already stands, as
+moving the spillway does, can't be rolled back once water runs in the opening. The rollback is
+refused and changes nothing. Move the spillway back or [take it out](#taking-a-structure-out) in the
+design.
 
 Three more limits hold with an older `ae` or sync mod, such as those of the release `ae-0.5.1`, or
-when the server no longer has the apply in its journal. They can also come back when the game has
+when the server can't confirm the apply from its journal. They can also come back when the game has
 turned soil that the apply wrote. In a sandbox any such block is enough. On a live server it happens
 only where the rollback leaves out fewer blocks by accepting the soil than by accepting the water.
+With an old sync mod, `ae` 0.5.2 can stop with `AE6020`. Where the server can't confirm the apply it
+warns with `AE6021`. Where turned soil keeps the rollback from accepting the water, it can stop with
+`AE6022`.
 
 * Let the water settle before you roll a change back. While it still drains or finds its level, a
   rollback can fail with `AE6007`. Wait a few hundred ticks and try again.
@@ -3729,7 +3736,8 @@ through the tunnel. The copy draws the lining floor alone. Use `carries` for the
 
 The survey looks for open space under the deck. A bridge with a roof can still have that space.
 A roof over a room or a tunnel can look like a deck. Where the space is enclosed and the copy
-matches fewer than 85 blocks in 100, the survey gives the counts and asks for `kind`.
+matches fewer than 85 blocks in 100, the survey stops with the counts. The stop names two ways on:
+`kind = bridge`, which Studio can't pass, or a box drawn around the structure alone.
 
 The survey reads the blocks of a bridge in a fixed order.
 
