@@ -97,14 +97,14 @@ class Built:
         args = ("solve", name, "--component", "urban_infrastructure", "--solver", "bridge")
         return run(self.ae, self.site, *args, *world, expect=expect)[-1]["result"]
 
-    def build(self):
-        """Solve what is pending in one run, accept it, plan it with no finding and apply the
-        plan. Give the summaries by element."""
+    def build(self, *expected):
+        """Solve what is pending in one run, accept it, plan it with no finding but those of the
+        expected codes and apply the plan. Give the summaries by element."""
         world = self.world()
         results = solve_stale(self.ae, self.site, world)
         summaries = {name: self.accept(name, result) for name, result in results.items()}
         event = run(self.ae, self.site, "plan", *world)[-1]
-        found = [one for one in event["findings"] if one["code"] != "AE5007"]
+        found = [one for one in event["findings"] if one["code"] not in ("AE5007", *expected)]
         assert event["event"] == "finished" and not found, event
         records = planned_cells(self.site / event["path"])
         if records:
