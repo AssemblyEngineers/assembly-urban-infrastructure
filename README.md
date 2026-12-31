@@ -4849,7 +4849,7 @@ registry lists few blocks, so these plans add the 1.20.1 entries in
 [`tests/shipped_kits_registry.json`](tests/shipped_kits_registry.json). A block added to a kit needs
 its entry there.
 
-Last, `planTest` solves each of the six built-in bridge types with each kit on a straight, a slanted
+Last, `planTest` solves each of the seven built-in bridge types with each kit on a straight, a slanted
 and a curved line, through the test structure. Of those solves it plans one, `std_suspension` with
 plain stone on the slanted line, and expects no finding. The wall and tunnel types are laid out with
 the kits by `:authoring:engineTest`, and planned for
@@ -4964,7 +4964,7 @@ python3 -E -B tests/gate.py run post
 | `pad-post` | Applies an earthwork and the posts that stand in its fill, and rolls them back | Passes with an empty water diff |
 | `capped-walls` | Applies walls under fences, panes and iron bars, with some beside or below blocks that only the world holds, and rolls them back | Passes with an empty water diff |
 | `bank-leak` | Clears one cell of a bank that holds water | Passes when water runs out and the Engine refuses the rollback |
-| `types` | Applies the 52 structures of [the golden results](#the-golden-results-of-the-built-in-types), side by side on flat ground, and rolls them back | Passes with an empty water diff |
+| `types` | Applies the 60 structures of [the golden results](#the-golden-results-of-the-built-in-types), side by side on flat ground, and rolls them back | Passes with an empty water diff |
 | `piers-in-water` | Applies two bridges whose piers of walls stand on full footings, one in a pool over bare rock and one over a bed soft with sand, beside a trunk in the water, and rolls them back | Passes when the footings' cells alone lose their water, only the named walls and trunk cells come to hold it, no water moves and the rollback gives back every cell |
 | `dammed-valley` | Applies a dam across a valley and the lake behind it, over a pool that the dam takes, and rolls them back | Passes when the pool's cells alone lose their water, only the lake's cells come to hold it, no water moves and the rollback gives back every cell |
 | `culvert-through` | Applies a road on an embankment across a stream and the culvert that lets the stream through it, waits 1200 ticks and rolls them back | Passes with an empty water diff, so the embankment dams nothing |
