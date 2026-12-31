@@ -10,8 +10,10 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Problem;
@@ -33,7 +35,7 @@ import urban_infrastructure.SolvedCell;
 /// The blocks of an element that [stands within][StructureDesign#standingWithin] a structure, as a
 /// weir does in a dam, give way too once one of them has stopped the structure's solve: those of an
 /// element that leaves, and those in cells that the structure claims from a take-out that the world
-/// does not show.
+/// does not show. Water that runs in such a cell has no builder, so it gives way apart from them.
 ///
 /// The Engine says who built a block and what stood there first, and an answer makes the solved
 /// file stale once it no longer holds. So the questions are asked only of cells that have stopped a
@@ -132,14 +134,13 @@ final class Followers {
   }
 
   /// Whether the blocks of another element may have stopped a solve which can now be made without
-  /// them: those of a follower, or of an element that leaves.
+  /// them: those of a follower, of an element that leaves, or the water that runs through one.
   boolean passes(Met met, Stopped stopped) {
     List<Position> cells = met.cells(stopped);
-    if (cells.isEmpty()) {
-      return false;
-    }
-    // A solve that stops before it reads a design has no blocks to take back.
-    return find(cells) || met.design != null && takeBack(cells, met.design);
+    // A solve that stops before it reads a design has no blocks to take back. Water is never among
+    // these cells, so it is asked about apart from them.
+    return !cells.isEmpty() && (find(cells) || met.design != null && takeBack(cells, met.design))
+        || met.design != null && drain(met.design);
   }
 
   /// Takes back the cells of the elements that stand within the structure and have built one of
@@ -193,6 +194,45 @@ final class Followers {
       }
     }
     return shown.size() > before;
+  }
+
+  /// Lets running water give way in the cells of a structure that others stand within. After a
+  /// take-out that the world does not show, water still runs where the structure's record has its
+  /// wall again, and no builder leads from it to the weir. It reads as the block that the structure
+  /// claims from before, so the wall is laid over it. All of it gives way at once, as the cells of
+  /// an element do. Only water that runs counts: a source may be somebody's. True where a cell was
+  /// not shown before.
+  private boolean drain(StructureDesign design) {
+    if (design.standingWithin().isEmpty()) {
+      return false;
+    }
+    StructureRecord record = StructureRecord.open(problem);
+    List<Position> running =
+        record.claimedCells().stream()
+            .filter(at -> !shown.containsKey(at) && runs(at) && !record.accountsFor(at))
+            .toList();
+    if (running.isEmpty()) {
+      return false;
+    }
+    List<Position> water = running.stream().filter(wet()).toList();
+    water.forEach(at -> shown.put(at, requireNonNull(record.claimedAt(at))));
+    return !water.isEmpty();
+  }
+
+  private boolean runs(Position at) {
+    return StructureBlocks.block(problem.world(), at).filter(StructureRecord::flows).isPresent();
+  }
+
+  /// Where a weir of the dam can have let water in: from the dam's water level up the columns of an
+  /// opening, which the weir's record may not claim. Water that runs elsewhere in the dam got in
+  /// some other way.
+  private Predicate<Position> wet() {
+    List<Spillway> openings = Spillway.of(problem, problem.element().name(), true);
+    OptionalLong level = WeirDam.level(problem, problem.element());
+    return at ->
+        level.isPresent()
+            && at.y() >= level.getAsLong()
+            && openings.stream().anyMatch(opening -> opening.takes(at));
   }
 
   /// Whether the block at a cell is what an element left there: one that it built, or nothing,

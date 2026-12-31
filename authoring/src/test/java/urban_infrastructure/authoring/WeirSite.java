@@ -239,16 +239,19 @@ final class WeirSite {
   Map<Position, BlockState> plannedDam(Solved solved) {
     var planned = new LinkedHashMap<Position, BlockState>();
     List<SolvedCell> set = solved.cells().stream().filter(cell -> cell.part() != null).toList();
-    var lowered =
-        (Lowered)
-            lowered(
-                StructureForms.forms(
-                    solved.line().sweep(),
-                    set.stream().filter(cell -> cell.expected() == null).toList()));
-    lowered.cells().forEach((at, cell) -> planned.put(at, cell.state()));
+    // A solve that takes the dam out has no line, and sets every cell one by one.
+    var line = solved.line();
+    if (line != null) {
+      var lowered =
+          (Lowered)
+              lowered(
+                  StructureForms.forms(
+                      line.sweep(), set.stream().filter(cell -> cell.expected() == null).toList()));
+      lowered.cells().forEach((at, cell) -> planned.put(at, cell.state()));
+    }
     // A guarded cell is a form of its own, which the stand-in does not lower.
     set.stream()
-        .filter(cell -> cell.expected() != null)
+        .filter(cell -> line == null || cell.expected() != null)
         .forEach(cell -> planned.put(cell.at(), cell.part().content()));
     solved.cells().stream()
         .filter(cell -> cell.part() == null)

@@ -98,10 +98,7 @@ record WeirDam(
               + name.text()
               + " climbs where the weir crosses it, and a spillway needs a level stretch of dam.");
     }
-    long level =
-        dam.has(Wall.WATER_LEVEL.name())
-            ? dam.integer(Wall.WATER_LEVEL.name())
-            : path.stream().mapToLong(Position::y).min().orElseThrow() + height.getAsLong();
+    long level = level(dam, path, height.getAsLong());
     var read =
         new WeirDam(
             name,
@@ -116,6 +113,28 @@ record WeirDam(
           throw refuse(problem, why);
         });
     return read;
+  }
+
+  /// The water level at which a spillway takes the water of a dam, empty where the dam can have no
+  /// spillway.
+  static OptionalLong level(Problem problem, Element dam) {
+    List<Position> path = Spillway.path(dam);
+    if (path.isEmpty()) {
+      return OptionalLong.empty();
+    }
+    OptionalLong height;
+    try {
+      height = topHeight(dam, type(problem, dam));
+    } catch (Refusal unread) {
+      return OptionalLong.empty();
+    }
+    return height.isEmpty() ? height : OptionalLong.of(level(dam, path, height.getAsLong()));
+  }
+
+  private static long level(Element dam, List<Position> path, long height) {
+    return dam.has(Wall.WATER_LEVEL.name())
+        ? dam.integer(Wall.WATER_LEVEL.name())
+        : path.stream().mapToLong(Position::y).min().orElseThrow() + height;
   }
 
   /// How far above the dam's line its top is, empty where the ground sets its top.

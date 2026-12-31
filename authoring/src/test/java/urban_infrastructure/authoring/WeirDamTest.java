@@ -6,10 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
@@ -24,6 +28,8 @@ final class WeirDamTest {
   /// The cells of the weir's side walls where the dam's line crosses them over a shallow pool.
   private static final List<Position> WALLS = List.of(at(5, 55, -2), at(5, 55, 2));
 
+  private static final BlockState FLOWING = new BlockState("minecraft:water", Map.of("level", "1"));
+
   private static Position at(long x, long y, long z) {
     return new Position(x, y, z);
   }
@@ -35,6 +41,17 @@ final class WeirDamTest {
 
   private static Map<Position, BlockState> dam(WeirSite site) {
     return site.plannedDam(site.acceptDam(site.solvedDam()));
+  }
+
+  /// The block that each claimed cell held before the structure was built.
+  private static Map<Position, BlockState> originals(Solution solution) {
+    var originals = new LinkedHashMap<Position, BlockState>();
+    for (var claim : Formation.decode(solution.others().getFirst().data().duplicate()).claims()) {
+      for (long y = claim.fromY(); y <= claim.toY(); y++) {
+        originals.put(at(claim.x(), y, claim.z()), claim.original());
+      }
+    }
+    return originals;
   }
 
   /// Whether the dam's plan leaves the opening, at its top in the middle of its thickness.
@@ -377,14 +394,141 @@ final class WeirDamTest {
     assertTrue(reason.contains("minecraft:gold_block"), reason);
   }
 
-  /// A dam and its weir in the world, with the take-out of the weir solved and accepted for both.
-  private static WeirSite takenOutButNotBuilt() {
-    var site = built(overShallowPool());
+  /// Water has no builder, so the walls that the dam's record has again are not found through it.
+  @Test
+  void aDamSolvesAgainOverADroppedTakeOutWhileWaterRuns() {
+    List<Consumer<WeirSite>> nexts =
+        List.of(
+            _ -> {},
+            site -> site.weir.put("clear_width", 5L),
+            site -> site.weir.put("remove", 1),
+            site -> {
+              site.weir.put("remove", 1);
+              site.dam.put("path", List.of(at(0, 64, -12), at(0, 64, 13)));
+            },
+            site -> {
+              site.weir.put("remove", 1);
+              site.dam.put("remove", 1);
+            });
+    List<Supplier<WeirSite>> pools = List.of(WeirDamTest::overShallowPool, WeirSite::dammed);
+    for (Supplier<WeirSite> pool : pools) {
+      for (Consumer<WeirSite> next : nexts) {
+        var direct = running(pool.get());
+        next.accept(direct);
+        var dropped = dropped(running(pool.get()));
+        dropped.weir.remove("remove");
+        next.accept(dropped);
+
+        var world = builtAgain(dropped);
+
+        assertEquals(builtAgain(direct), world);
+        assertEquals(world, builtAgain(dropped));
+      }
+    }
+  }
+
+  /// The weir has to record the block from before in its opening too, or the two claims on a cell
+  /// there disagree and the plan of the ground around them is refused.
+  @Test
+  void aSpillwayPutBackOverRunningWaterClaimsItsOpeningAsTheDamDoes() {
+    for (long width : new long[] {3, 5}) {
+      var site = dropped(running(overShallowPool()));
+      site.weir.remove("remove");
+      site.weir.put("clear_width", width);
+
+      Solution weir = site.solved();
+      site.accept(weir);
+      var dams = originals(site.solvedDam());
+
+      originals(weir)
+          .forEach((at, original) ->
+              assertEquals(dams.getOrDefault(at, original), original, width + " " + at));
+    }
+  }
+
+  @Test
+  void aDamSolvesAgainBesideASecondSpillwayThatStays() {
+    Supplier<WeirSite> two =
+        () -> {
+          var site = WeirSite.dammed();
+          var second = new LinkedHashMap<>(site.weir);
+          second.put("path", List.of(at(-14, 64, 6), at(14, 64, 6)));
+          site.others.put("spill_two", second);
+          return site.lake("head_water", -20, -1, 25, 64, 8, false);
+        };
+    var direct = running(two.get());
+    direct.weir.put("remove", 1);
+    var dropped = dropped(running(two.get()));
+
+    assertEquals(builtAgain(direct), builtAgain(dropped));
+    assertEquals("minecraft:water", dropped.now(at(1, 64, 6)).block());
+  }
+
+  @Test
+  void aBlockOrASourceThatSomebodyPutInWhileWaterRunsStillStopsTheDam() {
+    var gold = new BlockState("minecraft:gold_block", Map.of());
+    var bricks = new BlockState("minecraft:stone_bricks", Map.of());
+    // A wall of the spillway, its opening and its channel.
+    for (Position cell : List.of(at(5, 55, 2), at(1, 64, 0), at(5, 55, 0))) {
+      for (BlockState put : List.of(gold, bricks, WeirSite.WATER)) {
+        var site = dropped(running(overShallowPool()));
+        site.put(cell, put);
+        site.builders.remove(cell);
+
+        assertTrue(site.solveDam() instanceof Stopped, cell + " " + put);
+      }
+    }
+  }
+
+  /// Water that runs where no spillway can have let it in may have come in through a block that
+  /// somebody broke.
+  @Test
+  void waterThatRunsInTheDamAwayFromItsSpillwaysStillStopsIt() {
+    // At the crest beside the opening, and lower down under it and beside it.
+    for (Position cell : List.of(at(1, 64, 8), at(1, 60, 0), at(1, 60, 8))) {
+      var site = dropped(running(WeirSite.dammed()));
+      site.put(cell, FLOWING);
+      site.builders.remove(cell);
+
+      String reason = site.stoppedDam().stops().getFirst().reason();
+
+      assertTrue(reason.contains("minecraft:water {level=1}"), cell + " " + reason);
+    }
+  }
+
+  /// A dam and its weir in the world, with the lake running through the weir's opening.
+  private static WeirSite running(WeirSite site) {
+    built(site);
     site.dig();
+    // The box ends at the dam's face: a take-out stops for water that runs past the dam's toe.
+    var water = site.flooded(at(-20, 50, -12), at(3, 68, 12)).changed();
+    assertTrue(water.containsKey(at(1, 64, 0)), water.keySet().toString());
+    water.forEach(site::put);
+    return site;
+  }
+
+  /// Solves and accepts the take-out of the weir for both, and builds neither.
+  private static WeirSite dropped(WeirSite site) {
     site.weir.put("remove", 1);
     site.accept(site.solved());
     site.acceptDam(site.solvedDam());
     return site;
+  }
+
+  /// Solves both, builds what they plan, and gives what then differs from the world as made.
+  private static Map<Position, BlockState> builtAgain(WeirSite site) {
+    Solved weir = site.accept(site.solved());
+    Solved dam = site.acceptDam(site.solvedDam());
+    site.build(weir);
+    site.buildDam(dam);
+    return site.changes();
+  }
+
+  /// A dam and its weir in the world, with the take-out of the weir solved and accepted for both.
+  private static WeirSite takenOutButNotBuilt() {
+    var site = built(overShallowPool());
+    site.dig();
+    return dropped(site);
   }
 
   private static WeirSite overShallowPool() {

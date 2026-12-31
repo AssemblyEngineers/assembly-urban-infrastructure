@@ -12,6 +12,7 @@ import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -1347,6 +1348,11 @@ final class StructureRecord {
     } catch (Refusal changed) {
       return false;
     }
+  }
+
+  /// The cells that the structure claims.
+  Set<Position> claimedCells() {
+    return Collections.unmodifiableSet(originals.keySet());
   }
 
   /// The block that the last formation claims as the one before the element at a cell that it

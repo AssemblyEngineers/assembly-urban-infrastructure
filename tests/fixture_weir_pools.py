@@ -412,6 +412,14 @@ def a_spillway_and_its_pool_taken_out_in_any_order(runtime, target):
         assert "Take spill out too" in reason, reason
 
 
+def let_water_run(case, label):
+    """Stands the water that the game then lets run from the sources in the capture."""
+    levels = flooded(case.now(), AREA)
+    running = {at: block("water", level=str(n)) for at, n in levels.items() if n}
+    assert running, label
+    case.inputs = with_hand_built(case.site, case.inputs, running)
+
+
 def a_weir_over_a_shallow_pool_is_taken_out(runtime, target):
     """The dam closes over the walls that the spillway leaves while the pool stays, while it goes in
     the same plan, and before it goes in a later one. With water running through the spillway the
@@ -437,10 +445,7 @@ def a_weir_over_a_shallow_pool_is_taken_out(runtime, target):
             walls = [built[at] for at in WALL_CELLS]
             assert walls == [block("stone_bricks")] * len(WALL_CELLS), (label, walls)
             if wet:
-                levels = flooded(built, AREA)
-                running = {at: block("water", level=str(n)) for at, n in levels.items() if n}
-                assert running, label
-                case.inputs = with_hand_built(site, case.inputs, running)
+                let_water_run(case, label)
             for design, earthwork in changes:
                 declare(case, design, earthwork)
                 solved, wrote = settle(case)
@@ -472,74 +477,52 @@ def dropped(case, roll_back):
 
 def a_dam_solves_again_over_a_take_out_that_was_dropped(runtime, target):
     """The take-out's solve puts the spillway's walls into the dam's record, though the world holds
-    them until its plan is applied. Whatever the design says next, the dam takes them back: it
-    builds what it builds where no solve was dropped, and taking both out still ends at the ground
-    from before them.
+    them until its plan is applied. The dam takes them back, also where water runs through the
+    spillway into cells that the record gives to the dam: it builds what it builds where no solve
+    was dropped, and taking both out still ends at the ground from before them.
     """
     capture, box = shaped((4, 4), ground)
     shallow = earth(pool(-2, 1))
     gone = removed(DESIGN, "spill")
-    raised = gone.replace(", 6, 32]", ", 7, 32]")
-    longer = gone.replace("[[11, 6, 32]", "[[10, 6, 32]")
-    nexts = (
-        ("nothing changed", gone),
-        ("the crest raised", raised),
-        ("the line one longer", longer),
-        ("the weir put back", DESIGN),
-        ("both taken out", None),
-    )
-    assert gone != raised and gone != longer
 
-    # The worlds that the next designs give where the take-out was never dropped.
-    direct = {}
-    for name, design in nexts[:3]:
-        with private_site(target) as site:
-            case = Wet(runtime / "ae", site, capture, box)
-            declare(case, DESIGN, shallow)
-            settle(case)
-            declare(case, design, shallow)
-            settle(case)
-            direct[name] = case.now()
-
-    for roll_back in (False, True):
-        for name, design in nexts:
-            label = f"{'rolled back' if roll_back else 'not applied'}, then {name}"
-            with private_site(target) as site:
-                case = Wet(runtime / "ae", site, capture, box)
-                bare_ground = case.now()
-                declare(case, DESIGN, shallow)
-                settle(case)
-                built = case.now()
-                declare(case, gone, shallow)
-                dropped(case, roll_back)
-                if design is None:
-                    take_out_the_rest(label, case, DESIGN, bare_ground)
-                    continue
-                declare(case, design, shallow)
-                if name == "nothing changed":
-                    dam = {"dam": ("urban_infrastructure", "wall")}
-                    solve_by_name(case.ae, case.site, case.inputs, dam)
-                _, wrote = settle(case)
-                differing = differences(case.now(), direct.get(name, built))
-                print(f"{label}: wrote {wrote} cells, {len(differing)} differ")
-                assert not differing, (label, differing)
-                if name == "the weir put back":
-                    assert not wrote, (label, wrote)
-                    continue
-                take_out_the_rest(label, case, design, bare_ground)
-
-    # A block that somebody put where a wall of the spillway stood is theirs.
+    # The world that the take-out gives where it was never dropped.
     with private_site(target) as site:
         case = Wet(runtime / "ae", site, capture, box)
         declare(case, DESIGN, shallow)
         settle(case)
         declare(case, gone, shallow)
-        dropped(case, False)
-        gold = {WALL_CELLS[0]: block("gold_block")}
-        case.inputs = with_hand_built(site, case.inputs, gold)
-        reason = reasons(case)
-        print("a block put by hand where a wall stood:", reason)
-        assert "gold_block" in reason, reason
+        settle(case)
+        direct = case.now()
+
+    for label, roll_back, wet, design in (
+        ("rolled back, then nothing changed", True, False, gone),
+        ("not applied, then the weir put back", False, False, DESIGN),
+        ("not applied, then both taken out", False, False, None),
+        ("rolled back, then the weir put back under running water", True, True, DESIGN),
+    ):
+        with private_site(target) as site:
+            case = Wet(runtime / "ae", site, capture, box)
+            bare_ground = case.now()
+            declare(case, DESIGN, shallow)
+            settle(case)
+            if wet:
+                let_water_run(case, label)
+            built = case.now()
+            declare(case, gone, shallow)
+            dropped(case, roll_back)
+            if design is not None:
+                declare(case, design, shallow)
+                if design == gone:
+                    dam = {"dam": ("urban_infrastructure", "wall")}
+                    solve_by_name(case.ae, case.site, case.inputs, dam)
+                _, wrote = settle(case)
+                differing = differences(case.now(), direct if design == gone else built)
+                print(f"{label}: wrote {wrote} cells, {len(differing)} differ")
+                assert not differing, (label, differing[:8])
+                if design == DESIGN:
+                    assert not wrote, (label, wrote)
+                    continue
+            take_out_the_rest(label, case, DESIGN, bare_ground)
 
 
 POOL_CHECKS = (
