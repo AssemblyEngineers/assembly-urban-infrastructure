@@ -273,6 +273,43 @@ record BridgeDesign(
   /// The bridge needs the site's own list of bridges only for cells that may be in its way.
   static Map<Position, Builder> bridgeBlocks(
       Problem problem, Collection<Position> cells, Map<Position, BlockState> theirs) {
+    return bridgeBlocks(problem, cells, theirs, _ -> true);
+  }
+
+  /// Those of the cells under the deck that a bridge carrying a crossed road built, which do not
+  /// stand in the way of a support's column. The site is asked nothing where no road is crossed or
+  /// nothing is built, and a block with no known builder stays in the way.
+  static Set<Position> overCrossed(
+      Problem problem,
+      List<Supports.Below> below,
+      Collection<Position> cells,
+      Map<Position, BlockState> theirs) {
+    Set<Name> roads = crossedRoads(below);
+    if (roads.isEmpty()) {
+      return Set.of();
+    }
+    return bridgeBlocks(problem, cells, theirs, bridge -> carriesOneOf(bridge, roads)).keySet();
+  }
+
+  /// The roads that pass under the bridge.
+  static Set<Name> crossedRoads(List<Supports.Below> below) {
+    return below.stream()
+        .filter(one -> one.kind() == Supports.Below.Kind.ROADWAY)
+        .map(Supports.Below::name)
+        .collect(Collectors.toSet());
+  }
+
+  /// Whether the element is a bridge that carries one of the roads.
+  static boolean carriesOneOf(Element bridge, Set<Name> roads) {
+    Name carries = StructureMembers.CARRIES.name();
+    return bridge.has(carries) && roads.contains(bridge.element(carries));
+  }
+
+  private static Map<Position, Builder> bridgeBlocks(
+      Problem problem,
+      Collection<Position> cells,
+      Map<Position, BlockState> theirs,
+      Predicate<Element> which) {
     List<Position> open = cells.stream().filter(at -> !theirs.containsKey(at)).toList();
     var blocks = new TreeMap<Position, Builder>(SupportJudge.FIRST);
     Map<Position, Builder> built = open.isEmpty() ? Map.of() : problem.builders(open);
@@ -280,7 +317,7 @@ record BridgeDesign(
       return blocks;
     }
     var bridges = new HashSet<Name>();
-    problem.peers(Bridge.KIND).forEach(peer -> bridges.add(peer.name()));
+    problem.peers(Bridge.KIND).stream().filter(which).forEach(peer -> bridges.add(peer.name()));
     bridges.remove(problem.element().name());
     built.forEach((at, builder) -> {
       if (bridges.contains(builder.element())) {

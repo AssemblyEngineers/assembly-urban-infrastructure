@@ -63,14 +63,17 @@ final class SupportPlacement {
   ///   passes over though nothing names it
   /// @param walls the full blocks of the bridges beside, which an end of the bridge can leave to
   ///   them
+  /// @param overCrossed those of some cells under the deck that a bridge carrying a crossed road
+  ///   built, which do not stand in the way of a support's column
   record Underground(
       Predicate<Position> ground,
       Set<Position> abutments,
       Set<Name> structures,
       Function<List<Position>, Set<Position>> otherBridges,
-      Set<Position> walls) {
+      Set<Position> walls,
+      Function<List<Position>, Set<Position>> overCrossed) {
     static final Underground UNKNOWN =
-        new Underground(_ -> false, Set.of(), Set.of(), _ -> Set.of(), Set.of());
+        new Underground(_ -> false, Set.of(), Set.of(), _ -> Set.of(), Set.of(), _ -> Set.of());
 
     /// A road names the whole column. A structure read from its solved file names only its cells,
     /// as do the blocks that stand off a road, and a bridge beside names nothing.

@@ -438,11 +438,13 @@ final class SupportJudge {
   /// What is built under one column of a support or of its cap and is in its way. The column is
   /// looked at here because it may be beside the deck, in a gap of it or over a road that `crosses`
   /// names, where the look under the deck says nothing. A leg or a footing stands in its column, so
-  /// nothing built may be anywhere under the deck there, whatever height its own blocks end at.
-  /// Under a cap, natural ground has to lie between what is built and the cap's lowest block, and a
-  /// cap over something that `crosses` names passes over it as the deck does. A cap that reaches
-  /// past the deck passes over what stands in the open there, as a rib does: what is built below it
-  /// is in its way only where the cap takes the ground that covers it. What the cap itself takes is
+  /// nothing built may be anywhere under the deck there, whatever height its own blocks end at. A
+  /// bridge that carries a road which this one crosses is the exception: it passes over that road
+  /// as the road does, so it bars only the heights the support fills, where `claim` looks. Under a
+  /// cap, natural ground has to lie between what is built and the cap's lowest block, and a cap
+  /// over something that `crosses` names passes over it as the deck does. A cap that reaches past
+  /// the deck passes over what stands in the open there, as a rib does: what is built below it is
+  /// in its way only where the cap takes the ground that covers it. What the cap itself takes is
   /// barred when it claims the column.
   private void underneath(Trial trial, Position block, long bottom, long top, boolean cap) {
     Position column = column(block);
@@ -462,11 +464,14 @@ final class SupportJudge {
         downToRock(block.x(), block.z(), from).built().stream()
             .filter(y -> deck == null || y < deck)
             .toList();
+    var met = new ArrayList<Position>();
     for (long y : cap ? underground.uncovered(column, bottom, built) : built) {
       if (there.stream().noneMatch(one -> one.height() == y)) {
-        trial.unnamed.add(new Position(block.x(), y, block.z()));
+        met.add(new Position(block.x(), y, block.z()));
       }
     }
+    met.removeAll(underground.overCrossed().apply(met));
+    trial.unnamed.addAll(met);
   }
 
   /// Whether one of the blocks from `bottom` to `top` in a column is natural ground.
@@ -521,6 +526,7 @@ final class SupportJudge {
           // of the tunnel must stop, so this is a fault even for a repeated support.
           if (!cap && height <= top && underground.structures().contains(one.below().name())) {
             trial.fault("built", name);
+            trial.lined = true;
           } else if (height >= bottom && height <= top) {
             trial.bar("built", name);
           }
@@ -687,6 +693,9 @@ final class SupportJudge {
     private Optional<Name> faulted = Optional.empty();
     private Optional<Position> faultedAt = Optional.empty();
 
+    /// Whether a leg or a footing stands over the lining of a tunnel.
+    private boolean lined;
+
     Trial(Supports.Row row, int from) {
       this.row = row;
       this.from = from;
@@ -790,11 +799,16 @@ final class SupportJudge {
       seen.addAll(unnamed);
       // The survey can also see the lining as a built block. That bar must not let a pier
       // disappear when the tunnel leaves it no place.
-      if (fault != null && fault.equals("built")) {
-        return new Barred(fault, faulted, false, box(), faultedAt);
+      if (lined) {
+        return new Barred("built", faulted, false, box(), faultedAt);
       }
+      // A bar comes before the blocks of a bridge beside, so that naming that bridge does not stop
+      // a solve over a support that the bar leaves out without it.
       if (bar != null) {
         return new Barred(bar, crossed, true, box(), obstruction);
+      }
+      if (fault != null && fault.equals("built")) {
+        return new Barred(fault, faulted, false, box(), faultedAt);
       }
       // Something built that crosses does not name bars the place, and leaves no support out.
       if (!unnamed.isEmpty()) {

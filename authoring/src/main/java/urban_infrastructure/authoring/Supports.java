@@ -694,9 +694,11 @@ public final class Supports {
     }
 
     /// The caller cannot account for an element. Give its blocks or name it in the design before
-    /// trying again. An unexplained cell cannot be assumed free.
+    /// trying again. An unexplained cell cannot be assumed free. The same answer comes for a given
+    /// bridge that the design does not name, where its blocks are under the deck and a road is
+    /// crossed: whether they bar a support depends on the road that the bridge carries.
     ///
-    /// @param element the missing crossing, neighbor, source or builder
+    /// @param element the missing crossing, neighbor, source or builder, or that unnamed bridge
     /// @param at the cell a builder left, empty when the trial could not read an element
     record Unknown(Name element, Optional<Position> at) implements Answer {
       /// Requires the element, even without a particular cell.

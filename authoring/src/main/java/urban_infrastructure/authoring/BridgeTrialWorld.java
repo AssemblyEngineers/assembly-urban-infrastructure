@@ -26,6 +26,7 @@ final class BridgeTrialWorld implements SnapshotWorld {
   private final Set<Name> known;
   private final Set<Name> designOnly;
   private final Set<Position> unrecorded = new HashSet<>();
+  private final Set<Position> untold = new HashSet<>();
   private final Map<Position, Boolean> built = new HashMap<>();
   private final Optional<Name> candidate;
   private final Set<Position> read = new TreeSet<>(SupportJudge.FIRST);
@@ -69,7 +70,9 @@ final class BridgeTrialWorld implements SnapshotWorld {
     read.addAll(cells);
   }
 
-  /// The first unexplained block in bridge order, regardless of the order of the site's answer.
+  /// The first block in bridge order that the trial cannot account for, regardless of the order of
+  /// the site's answer: one that no element it knows built, or one of a bridge that it cannot read
+  /// and so cannot tell from a bridge over a crossed road.
   Optional<Supports.Answer.Unknown> unknown() {
     if (read.isEmpty()) {
       return Optional.empty();
@@ -77,7 +80,7 @@ final class BridgeTrialWorld implements SnapshotWorld {
     Map<Position, Builder> built = problem.builders(List.copyOf(read));
     for (Position at : read) {
       var builder = built.get(at);
-      if (builder != null && !known.contains(builder.element())) {
+      if (builder != null && (untold.contains(at) || !known.contains(builder.element()))) {
         return Optional.of(new Supports.Answer.Unknown(builder.element(), at));
       }
     }
@@ -95,14 +98,45 @@ final class BridgeTrialWorld implements SnapshotWorld {
         .builders(open)
         .forEach((at, builder) -> {
           Name name = builder.element();
-          if (bridges.contains(name)
-              && !designOnly.contains(name)
-              && candidate.filter(name::equals).isEmpty()
-              && !problem.element().name().equals(name)) {
+          if (another(name) && !designOnly.contains(name)) {
             other.add(at);
           }
         });
     return other;
+  }
+
+  /// Those of the cells under the deck that a bridge carrying a crossed road built, as
+  /// [BridgeDesign#overCrossed] has them for the solve. The caller's solve can read a bridge only
+  /// where its target names it. The block of any other given bridge stays in the way, and
+  /// [#unknown] says that the trial cannot tell, so the answer never takes the column for free.
+  Set<Position> overCrossed(List<Supports.Below> below, List<Position> cells) {
+    Set<Name> roads = BridgeDesign.crossedRoads(below);
+    List<Position> open = cells.stream().filter(at -> !shown.contains(at)).toList();
+    if (roads.isEmpty() || open.isEmpty()) {
+      return Set.of();
+    }
+    var over = new TreeSet<Position>(SupportJudge.FIRST);
+    problem
+        .builders(open)
+        .forEach((at, builder) -> {
+          Name name = builder.element();
+          if (!another(name)) {
+            return;
+          }
+          if (!TypeSupports.named(problem, name)) {
+            untold.add(at);
+          } else if (BridgeDesign.carriesOneOf(problem.named(name), roads)) {
+            over.add(at);
+          }
+        });
+    return over;
+  }
+
+  /// Whether the name is a given bridge other than the one being asked about.
+  private boolean another(Name name) {
+    return bridges.contains(name)
+        && candidate.filter(name::equals).isEmpty()
+        && !problem.element().name().equals(name);
   }
 
   /// If the site cannot show the first block, the candidate's own block cannot bear.

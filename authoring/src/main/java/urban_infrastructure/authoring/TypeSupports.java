@@ -551,7 +551,11 @@ public final class TypeSupports {
                 trial.isPresent()
                     ? trial.get().otherBridges(cells)
                     : BridgeDesign.bridgeBlocks(problem, cells, crossings.shown()).keySet(),
-            crossings.walls());
+            crossings.walls(),
+            cells ->
+                trial.isPresent()
+                    ? trial.get().overCrossed(below, cells)
+                    : BridgeDesign.overCrossed(problem, below, cells, crossings.shown()));
 
     if (trial.isPresent()) {
       StructureLine line = request.line();
