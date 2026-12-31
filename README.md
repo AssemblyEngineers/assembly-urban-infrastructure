@@ -3294,9 +3294,12 @@ The tunnel's `formation` asks an earthwork that lists it in `fits` for:
   cut. On a slant, that takes in the columns between the front of the portal and the lining.
 * The floor level over the approach, and two stations past a portal where no station was left out. It
   is the line for a path of its own and a block under the deck for a carried road. At a mouth with a
-  square face or a frame of even width, that takes in the columns before the front that no station
-  from the portal inward reaches. The earthwork cuts down to it, or fills up to it where the ground
-  lies lower, so a line that runs out over a valley gets an embankment. The faces are on the sides of the tunnel and of the held ground, and the
+  square face or a frame of even width, that takes in the columns straight out of the front too, as
+  far as they are within the portal's width. A bored tunnel asks for them also where the lining of a
+  station further in reaches, and over the first six blocks out for the whole width of the face. A
+  covered tunnel leaves out those that a station from the portal inward reaches. The earthwork cuts
+  down to it, or fills up to it where the ground lies lower, so a line that runs out over a valley
+  gets an embankment. The faces are on the sides of the tunnel and of the held ground, and the
   earthwork's slopes widen the cutting or the embankment from there.
 * At a covered end, the earthwork fills behind the portal. The floor level before it keeps that fill
   out of the mouth.

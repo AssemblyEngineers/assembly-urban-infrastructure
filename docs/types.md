@@ -1474,9 +1474,12 @@ A bored end is left out from the end of the line inward up to the first station 
 `min_cover` is there. Those stations are the approach: they get no lining, rib, light or slot, and
 ribs, lights and slots are spaced over what is built. A station short of cover within the clear width
 and two of the mouth belongs to the approach as well, since the edge of the cover is ragged on a
-slant or a bend. Thinner cover further in stops the solve, and so does a line that never reaches the
-cover. A covered end is the end of the line, since its earthwork gives the cover. A type with
-`method = either` covers a thin station, so its ends are the ends of the line too.
+slant or a bend. Where an earthwork fits the tunnel and a mouth has a square face or a frame of even
+width, the earthwork cuts the ground before that front, so it does not count there, and the mouth
+stands as far out as the stations behind the front have their cover. Thinner cover further in stops
+the solve, and so does a line that never reaches the cover. A covered end is the end of the line,
+since its earthwork gives the cover. A type with `method = either` covers a thin station, so its ends
+are the ends of the line too.
 
 An end gets a portal where stations were left out, where the road that the tunnel carries runs on past
 it, or where the two blocks straight ahead of the line there, from the floor up, are not solid natural

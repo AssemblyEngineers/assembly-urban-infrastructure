@@ -16,8 +16,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -328,7 +332,13 @@ final class TunnelSlantedPortalTest {
   /// the face and beside the mouth's own station.
   @Test
   void anEarthworkClearsTheGroundBeforeTheWholeFace() {
-    for (Line line : List.of(new Line(0, -20, 96, 5), new Line(96, -4, 0, -20))) {
+    List<Line> lines =
+        List.of(
+            new Line(0, -20, 96, 5),
+            new Line(96, -4, 0, -20),
+            new Line(0, -20, 96, 11),
+            new Line(0, -20, 96, 16));
+    for (Line line : lines) {
       BridgeSite site = hillSide(line);
 
       Solution solution = TunnelPortalSolveTest.solved(site);
@@ -357,10 +367,86 @@ final class TunnelSlantedPortalTest {
     assertEquals(built, site.changes());
   }
 
+  /// The columns before the front are cut only by an earthwork that fits the tunnel. With one, a
+  /// mouth moves out while the stations behind its front have their cover.
+  @Test
+  void aFittedMouthDoesNotCountTheColumnsBeforeItsFaceAgainstItsCover() {
+    Line line = new Line(0, -20, 96, 16);
+    BridgeSite bare = hillSide(line);
+    bare.namers.clear();
+
+    long fitted = nearStation(TunnelPortalSolveTest.solved(hillSide(line)));
+    long alone = nearStation(TunnelPortalSolveTest.solved(bare));
+
+    assertTrue(fitted < alone, fitted + " " + alone);
+  }
+
+  /// Where a front reaches past the width of every station, the formation still holds the column.
+  /// An earthwork would slope it otherwise, and could not fill it again around the tunnel.
+  @Test
+  void theFormationHoldsEveryColumnOfASlantedFace() {
+    BridgeSite site = hillSide(new Line(0, -20, 96, 16));
+    Solution solution = TunnelPortalSolveTest.solved(site);
+    site.build(TunnelPortalSolveTest.accept(site, solution));
+    Set<Position> asked =
+        TunnelPortalSolveTest.formation(solution).rows().stream()
+            .map(row -> new Position(row.x(), 0, row.z()))
+            .collect(Collectors.toSet());
+
+    List<Position> left =
+        site.changes().entrySet().stream()
+            .filter(change -> change.getValue().equals("test:portal") && change.getKey().y() > 64)
+            .map(change -> new Position(change.getKey().x(), 0, change.getKey().z()))
+            .filter(column -> !asked.contains(column))
+            .distinct()
+            .toList();
+
+    assertEquals(List.of(), left);
+  }
+
+  /// The mouth is judged with what stands round it, as its layout judges it. One that moved out as
+  /// though it had a face, and then got none, would stand under less cover than the type asks for.
+  @Test
+  void aFittedMouthWithoutRoomForAFrontStandsWhereTheCoverIs() {
+    Line line = new Line(0, -20, 96, 16);
+    BridgeSite open = hillSide(line);
+    open.build(TunnelPortalSolveTest.accept(open, TunnelPortalSolveTest.solved(open)));
+    int face =
+        open.changes().entrySet().stream()
+            .filter(change -> change.getValue().equals("test:portal"))
+            .mapToInt(change -> (int) change.getKey().x())
+            .min()
+            .orElseThrow();
+    // Water in the hill, straight out before the face that the fitted mouth gets without it.
+    BridgeSite fitted = hillSide(line);
+    BridgeSite bare = hillSide(line);
+    bare.namers.clear();
+    for (BridgeSite site : List.of(fitted, bare)) {
+      for (long z = -19; z <= -17; z++) {
+        site.blocks.put(new Position(face - 2, 66, z), "minecraft:water");
+      }
+    }
+
+    Solution solution = TunnelPortalSolveTest.solved(fitted);
+
+    assertEquals(nearStation(TunnelPortalSolveTest.solved(bare)), nearStation(solution));
+    fitted.build(TunnelPortalSolveTest.accept(fitted, solution));
+  }
+
+  /// The station that a summary names for the near portal.
+  private static long nearStation(Solution solution) {
+    Matcher named =
+        Pattern.compile("The near portal stands at station (\\d+)").matcher(solution.summary());
+    assertTrue(named.find(), solution.summary());
+    return Long.parseLong(named.group(1));
+  }
+
   private static BridgeSite hillSide(Line line) {
     BridgeSite site = site("std_bored", line, false);
     site.bridge.put("clear_width", 7L);
     site.ground = (x, _) -> 64 + Math.clamp((x + 16) / 2, 0, 24);
+    // An earthwork that fits the tunnel cuts what the formation asks for.
+    site.namers.put("fits", List.of(new Name("land")));
     return site;
   }
 

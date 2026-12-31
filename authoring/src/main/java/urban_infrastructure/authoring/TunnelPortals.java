@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.authoring.check.CheckBore;
@@ -15,8 +16,8 @@ import urban_infrastructure.authoring.check.CheckBore;
 ///
 /// The station and the last of these are read from the world as it was before the tunnel, which
 /// holds the ground in the tunnel's own cells. A later solve finds the same station: a cut approach
-/// only lowers the ground that was too thin already, and [TunnelApproach] holds the ground over
-/// what is built.
+/// only lowers the ground that was too thin already or stands before the front of a slanted mouth,
+/// which that mouth is judged without, and [TunnelApproach] holds the ground over what is built.
 final class TunnelPortals {
   private TunnelPortals() {}
 
@@ -59,6 +60,7 @@ final class TunnelPortals {
   /// @param written the line with the stretch that the design gives
   /// @param type the type as the tunnel lays it
   /// @param crossed the roadways that the tunnel passes under
+  /// @param room what stands round the mouths
   /// @throws earthworks.authoring.Refusal when the type cannot be laid along the line at all
   static Stretch of(
       StructureContext context,
@@ -67,7 +69,7 @@ final class TunnelPortals {
       StructureType type,
       long minCover,
       List<Supports.Below> crossed,
-      TunnelNeighbors neighbors) {
+      TunnelRoom room) {
     TypeSpec.Tunnel tunnel = type.spec().requiredTunnel();
     int first = written.first();
     int last = written.last();
@@ -75,9 +77,8 @@ final class TunnelPortals {
     // is either covers each station without it.
     var covered =
         type.method().equals("bored")
-            ? covered(
-                new Probe(context, written, request, type.flush(), minCover, crossed),
-                new StretchEnds.Stations(first, last),
+            ? bored(
+                new Probe(context, written, request, type, minCover, crossed, room),
                 // A cross-section of a slanted or curved line spans about this many stations, so
                 // the edge of the cover is ragged over them.
                 width(request, tunnel) + 2)
@@ -87,15 +88,38 @@ final class TunnelPortals {
     StructureLine found = along(written, near, far);
     var ends =
         new TunnelEnds(
-            near > first || open(context, found, tunnel, near, -1, neighbors),
-            far < last || open(context, found, tunnel, far, 1, neighbors));
+            near > first || open(context, found, tunnel, near, -1, room.neighbors()),
+            far < last || open(context, found, tunnel, far, 1, room.neighbors()));
     boolean nearCollar = tunnel.collar() && near > first;
     boolean farCollar = tunnel.collar() && far < last;
     return new Stretch(
         nearCollar ? near - 1 : near, farCollar ? far + 1 : far, ends, nearCollar, farCollar);
   }
 
-  /// The part of a bored line that is built: from the first station at each end from which the
+  /// The part of a bored line that is built. An earthwork that fits the tunnel cuts down what
+  /// stands before the front of a slanted mouth, so those columns do not count against such a
+  /// mouth: it moves out while the stations behind its front have their cover. Judged so, the mouth
+  /// stands at the same station before the cut and after it.
+  private static StretchEnds.Stations bored(Probe probe, long ragged) {
+    var line = new StretchEnds.Stations(probe.written().first(), probe.written().last());
+    StretchEnds.Stations span = covered(probe, line, ragged);
+    int near = span.first();
+    while (near > line.first() && probe.mouth(near - 1, span.last(), -1, ragged)) {
+      near--;
+    }
+    int far = span.last();
+    while (far < line.last() && probe.mouth(near, far + 1, 1, ragged)) {
+      far++;
+    }
+    var fitted = new StretchEnds.Stations(near, far);
+    // The earthwork is asked for only where its answer counts, so that no other tunnel comes to
+    // depend on one.
+    return fitted.equals(span) || probe.context().problem().namedBy(new Name("fits")).isEmpty()
+        ? span
+        : fitted;
+  }
+
+  /// The part of a bored line that has its cover: from the first station at each end from which the
   /// cover is there. What is left is laid by itself and looked at again, since its ribs and its
   /// ends stand elsewhere than the whole line's. A line that never has the cover is built whole,
   /// and stops as it did.
@@ -188,19 +212,62 @@ final class TunnelPortals {
       StructureContext context,
       StructureLine written,
       TypeRequest request,
-      StructureType flush,
+      StructureType type,
       long minCover,
-      List<Supports.Below> crossed) {
+      List<Supports.Below> crossed,
+      TunnelRoom room) {
     /// The cover at each station from the first, empty where the Engine does not lower the layout.
     Optional<long[]> cover(int first, int last) {
+      return cover(first, last, Optional.empty());
+    }
+
+    /// As [#cover(int, int)], leaving out the columns before a front.
+    private Optional<long[]> cover(int first, int last, Optional<TunnelFront> front) {
       StructureLine stretch = along(written, first, last);
-      TypeLayout layout = TypeLayout.lay(flush, request.along(stretch), TunnelEnds.NEITHER);
+      TypeLayout layout = TypeLayout.lay(type.flush(), request.along(stretch), TunnelEnds.NEITHER);
       if (!(context.problem().lower(layout.forms()) instanceof Lowered lowered)) {
         return Optional.empty();
       }
       var own = JoinedEnds.own(request, layout.clear());
       var survey = new TunnelSurvey(context, stretch, null, crossed, own, lowered);
+      front.ifPresent(face -> survey.exempt(face::ahead));
       return Optional.of(survey.profile(minCover).cover());
+    }
+
+    /// Whether a slanted mouth can stand at one end of a stretch, the near one for a negative sign.
+    boolean mouth(int first, int last, int sign, long ragged) {
+      int end = sign < 0 ? first : last;
+      Optional<TunnelFront> front = front(first, last, sign);
+      if (front.isEmpty()) {
+        return false;
+      }
+      Optional<long[]> cover = cover(first, last, front);
+      return cover.isPresent() && holds(cover.get(), end - first, sign, ragged);
+    }
+
+    /// The front that a slanted mouth at one end of a stretch gets, empty at any other mouth and
+    /// where there is no room for one.
+    private Optional<TunnelFront> front(int first, int last, int sign) {
+      if (TunnelFront.slant(written, sign < 0 ? first : last, sign).isEmpty()) {
+        return Optional.empty();
+      }
+      var ends = new TunnelEnds(sign < 0, sign > 0);
+      return TypeLayout.lay(type, request.along(along(written, first, last)), ends, room)
+          .mouths()
+          .stream()
+          .flatMap(mouth -> mouth.slant().flatMap(TunnelMouth.Slant::front).stream())
+          .findFirst();
+    }
+
+    /// Whether the stations from a mouth inward have the cover, as far as a thin one counts.
+    private boolean holds(long[] cover, int end, int sign, long ragged) {
+      for (int step = 0; step <= ragged; step++) {
+        int index = end - sign * step;
+        if (index >= 0 && index < cover.length && cover[index] < minCover) {
+          return false;
+        }
+      }
+      return true;
     }
   }
 }

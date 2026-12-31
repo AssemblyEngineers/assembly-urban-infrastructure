@@ -16,6 +16,7 @@ import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
@@ -106,6 +107,8 @@ final class TunnelPortalSolveTest {
       BridgeSite site = tunnel("std_bored");
       site.bridge.put("path", path);
       site.ground = (x, _) -> Math.clamp(64 + x, 64, 90);
+      // The approach is cut by an earthwork that fits the tunnel.
+      site.namers.put("fits", List.of(new Name("land")));
       Solution first = solved(site);
       assertTrue(first.summary().contains("The near portal stands at station"), first.summary());
       var open = TunnelCoverTest.kept(formation(first));

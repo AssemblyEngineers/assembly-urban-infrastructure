@@ -39,6 +39,10 @@ final class TunnelApproach {
   /// How many stations past a portal have the floor asked for, where the line goes on or not.
   private static final int PAST = 2;
 
+  /// How many columns straight out of a slanted front are cleared over its whole width. The line
+  /// leaves the front at an angle, so at one side the portal's width does not take them all in.
+  private static final int VIEW = 6;
+
   /// How many stations from a portal show which way its line runs there.
   private static final int NEAR = 8;
 
@@ -58,6 +62,7 @@ final class TunnelApproach {
   /// @param ground the ground as it was before the tunnel
   /// @param carried whether a road is carried, whose deck is at the height of the line
   /// @param deck the height of the road's deck in each column, by the column at height 0
+  /// @param bored whether each mouth stands where the cover allows, and so is cleared straight out
   record Site(
       StructureLine written,
       StructureLine built,
@@ -70,7 +75,8 @@ final class TunnelApproach {
       boolean carried,
       Map<Position, Long> deck,
       long minCover,
-      TunnelNeighbors neighbors) {
+      TunnelNeighbors neighbors,
+      boolean bored) {
     /// The height of the highest natural rock or soil of a column.
     long surface(Position column) {
       return ground.surface(column.x(), column.z());
@@ -103,11 +109,11 @@ final class TunnelApproach {
     return approach;
   }
 
-  /// The columns before the front of a slanted mouth that no station from the mouth inward has. A
-  /// front leaves the plane square to the line, so on one side it stands further into the tunnel
-  /// than the station of its mouth, and what is between the two is approach all the same. What the
-  /// lining of a station from the mouth inward could reach is left: that station stands there for
-  /// the ground over it, and the mouth would move once an earthwork had cut it.
+  /// The columns before the front of a slanted mouth. A front leaves the plane square to the line,
+  /// so on one side it stands further into the tunnel than the station of its mouth, and what is
+  /// between the two is approach all the same. Before a bored tunnel that is every column straight
+  /// out of the front, also where the lining of a station from the mouth inward would reach it: the
+  /// mouth is judged without these columns. Another tunnel leaves what that lining could reach.
   private static Set<Position> before(Site site, TunnelMouth mouth) {
     var before = new TreeSet<Position>(ORDER);
     var front = mouth.slant().flatMap(TunnelMouth.Slant::front);
@@ -117,14 +123,17 @@ final class TunnelApproach {
     TunnelPortalShape shape = front.get().shape();
     Position out = shape.out();
     var lined = new TreeMap<Position, Long>(ORDER);
-    int far = mouth.sign() < 0 ? site.written().stations().size() - 1 : 0;
-    add(lined, site.written(), half(mouth.left(), mouth.right()), mouth.station(), far);
+    if (!site.bored()) {
+      int far = mouth.sign() < 0 ? site.written().stations().size() - 1 : 0;
+      add(lined, site.written(), half(mouth.left(), mouth.right()), mouth.station(), far);
+    }
+    long view = site.bored() ? VIEW : 0;
     long most = 2 * half(mouth.portalLeft(), mouth.portalRight()) + 2;
     for (Position face : front.get().face().keySet()) {
       for (long step = 1; step <= most; step++) {
         var at = new Position(face.x() + step * out.x(), 0, face.z() + step * out.z());
         if (front.get().ahead(at)
-            && shape.within(at, mouth.portalLeft(), mouth.portalRight())
+            && (step <= view || shape.within(at, mouth.portalLeft(), mouth.portalRight()))
             && !lined.containsKey(at)) {
           before.add(at);
         }
@@ -169,6 +178,14 @@ final class TunnelApproach {
         mouth.station());
     if (!fills) {
       close(columns, site, mouth, inward(built, mouth));
+    }
+    // A slanted front reaches columns that no station's width takes in. Left out, an earthwork
+    // would slope them, and then could not give the ground back while the tunnel stands there.
+    var front = mouth.slant().flatMap(TunnelMouth.Slant::front);
+    if (site.bored() && front.isPresent()) {
+      long line = built.stations().get(mouth.station()).y();
+      front.get().face().keySet().forEach(at -> columns.putIfAbsent(at, line));
+      front.get().behind().keySet().forEach(at -> columns.putIfAbsent(at, line));
     }
     columns.forEach((column, line) -> {
       long surface = site.surface(column);

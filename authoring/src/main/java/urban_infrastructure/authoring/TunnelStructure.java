@@ -414,7 +414,7 @@ final class TunnelStructure extends StructureDesign {
     TunnelWorked.require(
         problem, request.ground(), written, tunnel, request, type.method().equals("bored"));
     neighbors = TunnelNeighbors.of(problem, written);
-    stretch = TunnelPortals.of(context, written, request, type, minCover, crossed, neighbors);
+    stretch = TunnelPortals.of(context, written, request, type, minCover, crossed, room(context));
     if (stretch.first() == written.first() && stretch.last() == written.last()) {
       return false;
     }
@@ -517,20 +517,17 @@ final class TunnelStructure extends StructureDesign {
             .isPresent();
   }
 
+  /// What stands round the mouths, for the layout and for the search for where they stand.
+  private TunnelRoom room(StructureContext context) {
+    Set<Position> held = HostBlocks.overDeck(context);
+    return new TunnelRoom(
+        Optional.of(problem.bounds()), crossed, neighbors, built(held), liquid(), held);
+  }
+
   @Override
   protected TypeLayout lay() {
-    Set<Position> held =
-        HostBlocks.overDeck(
-            new StructureContext(problem, world, NaturalGround.read(problem), this));
-    var room =
-        new TunnelRoom(
-            Optional.of(problem.bounds()),
-            crossed,
-            TunnelNeighbors.of(problem, written),
-            built(held),
-            liquid(),
-            held);
-    layout = TypeLayout.lay(type, request, stretch.ends(), room);
+    var context = new StructureContext(problem, world, NaturalGround.read(problem), this);
+    layout = TypeLayout.lay(type, request, stretch.ends(), room(context));
     bore = layout.clear();
     emptied = bore;
     return layout;
@@ -864,7 +861,8 @@ final class TunnelStructure extends StructureDesign {
         carries,
         deck,
         minCover,
-        neighbors);
+        neighbors,
+        type.method().equals("bored"));
   }
 
   @Override
