@@ -45,7 +45,7 @@ final class TypePictureTest {
       written.addAll(bridgeTypes("fixture/unplanned/" + design + ".ae"));
     }
 
-    assertEquals(6, built.size());
+    assertEquals(7, built.size());
     assertEquals(
         List.of(
             "covered_bridge",
