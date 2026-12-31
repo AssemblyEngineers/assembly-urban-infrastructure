@@ -6,6 +6,7 @@ What stands afterwards is compared cell for cell with the ground before the buil
 structure built alone.
 """
 
+import contextlib
 import functools
 import shutil
 from pathlib import Path
@@ -16,14 +17,15 @@ import fixture_bridge
 import fixture_culverts
 import fixture_locks
 import fixture_weirs
-from fixture_acceptance import STRUCTURE_FILES
+from fixture_acceptance import STRUCTURE_FILES, solved_payload
 from fixture_ae import run
 from fixture_capture import AIR, planned_cells
 from fixture_fixtures import fixtures
+from fixture_fixtures_earthwork import earthwork as banks_earthwork
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
-from fixture_road import ROAD_FILES
-from fixture_tunnels import ROADS, Ground, earthwork, tunnel
+from fixture_road import ROAD_FILES, formation_rows
+from fixture_tunnels import ROADS, Ground, block, earthwork, tunnel
 from fixture_wall_water import WATER, Wet, water_of
 from fixture_walls import Cased, shaped, wall
 
@@ -1248,6 +1250,155 @@ def an_underside_over_slanted_banks(runtime, target):
         assert_world(built.now(), built.start)
 
 
+# The line of the road over a flared bridge and the radius of its turns, which leave both ends of
+# the bridge on the banks.
+COVERED_LINES = {
+    "straight": ([(14, 1, 16), (49, 1, 16)], []),
+    "slant": ([(14, 1, 13), (49, 1, 19)], []),
+    "bent": ([(14, 1, 11), (19, 1, 16), (49, 1, 16)], [4]),
+    "climb": ([(14, 1, 16), (49, 4, 16)], []),
+}
+# Each line over banks to cut, as 1, and banks to fill, as -1, in every width a road takes.
+COVERED_ENDS = (
+    ("straight", 1, 3),
+    ("straight", -1, 9),
+    ("slant", 1, 5),
+    ("slant", -1, 7),
+    ("bent", 1, 9),
+    ("bent", -1, 3),
+    ("climb", 1, 7),
+    ("climb", -1, 5),
+)
+BANK_AREAS = [((4, -20, 2), (19, 8, 29)), ((44, -20, 2), (59, 8, 29))]
+NATURAL = {"minecraft:air", "minecraft:dirt", "minecraft:grass_block", "minecraft:stone"}
+
+
+def over_gorge(x):
+    return 19 < x < 44
+
+
+def banked(bank, rise, x, z):
+    """A gorge between two banks, the far one `rise` higher. Where the road comes on to the deck
+    the ground stands 3 over or under it, and it comes back 1 in 1 to the road's level at the edges
+    of the earthwork's areas, which have to keep their ground."""
+    if over_gorge(x):
+        return -12
+    west = x if x < 32 else 63 - x
+    lift = max(0, min(3, west - 6, 19 - west, z - 4, 27 - z))
+    return (0 if x < 32 else rise) + bank * lift
+
+
+def deep_soil(land):
+    """Soil down under the underside's place in the banks, so that a cut leaves no rock there for
+    the underside to give way to."""
+    for x, z in land.columns():
+        if not over_gorge(x):
+            land.column(x, z, -8, 0, block("dirt"))
+
+
+class Banked(Standing):
+    """A road and the bridge that carries it, under an earthwork 1 in 1 over the banks."""
+
+    def declare(self, text, elements):
+        self.text, self.elements = text, elements
+        self.case.write("design.ae", text, elements, STRUCTURE_FILES)
+        self.case.designs["road"] = ("design.ae", ROAD_FILES)
+        fits = [name for name in self.fits if name in elements]
+        (self.site / "ground.ae").write_text(banks_earthwork(BANK_AREAS, fits))
+        self.case.designs[self.grade] = ("ground.ae", "solved")
+
+    def compile(self, expect=0):
+        event, codes, changed = super().compile(expect)
+        # A waived road says that it stands on nothing in every plan.
+        return event, codes - {"AE4173"}, changed
+
+
+def surfaces(site, element):
+    """The height of the deck's top block over each column of a formation, by the column."""
+    rows = formation_rows(solved_payload(site, element, "formation"))
+    # The clear height of a row starts at its ground and takes in the deck's top block and the
+    # eight over it.
+    return {(x, z): top + clear - 8 for x, z, top, clear, _ in rows}
+
+
+def assert_ends_met(now, ends, held):
+    """The deck of each end is closed underneath, the road is clear over it, and on a bank no
+    block is left open under it or beside it. Rock may stand where an underside would."""
+    loose = (AIR["block"], "minecraft:dirt", "minecraft:grass_block")
+    for (x, z), y in ends.items():
+        assert now[x, y - 1, z]["block"] not in loose, (x, y - 1, z, now[x, y - 1, z])
+        over = [above for above in (y + 1, y + 2) if now[x, above, z] != AIR]
+        assert not over, (x, z, over)
+        if over_gorge(x):
+            continue
+        open_below = [below for below in (y - 3, y - 2) if now[x, below, z] == AIR]
+        assert not open_below, (x, z, open_below)
+        for at in ((x - 1, z), (x + 1, z), (x, z - 1), (x, z + 1)):
+            if at in held or over_gorge(at[0]):
+                continue
+            assert now[at[0], y - 2, at[1]] != AIR, (at, y - 2)
+            assert now[at[0], y + 1, at[1]] == AIR, (at, y + 1, now[at[0], y + 1, at[1]])
+
+
+def a_road_over_covered_ends(shape, bank, width, runtime, target):
+    """A road is carried by a bridge with a covered underside, and one earthwork fits both. The
+    underside runs through the columns of each end, where the road holds the ground one block over
+    the underside's place, so the earthwork takes the road's height. The ground meets what is
+    built, the second solve writes nothing, and the bridge taken out from under a level road gives
+    back the ground of a site that never had it."""
+    points, radius = COVERED_LINES[shape]
+    line = ", ".join(str(list(point)) for point in points)
+    road = (
+        f"road road {{\n  line = [{line}]\n  radius = {radius}\n  width = {width}\n"
+        '  fill = 4\n  kit = "kits/road.aekit"\n}\n'
+    )
+    span = fixture_bridge.bridge("span", ("carries = road", "type = std_flared"))
+    rise = points[-1][1] - points[0][1]
+    soil = deep_soil if bank > 0 else None
+    capture, box = shaped((4, 2), functools.partial(banked, bank, rise), soil)
+
+    @contextlib.contextmanager
+    def scene():
+        with private_site(target) as site:
+            kit = site / "data/kits/road.aekit"
+            for wide in (7, 9):
+                row = "c" + "d" * (wide - 2) + "c"
+                section = f'bay = 1\n  at = [{wide // 2}, 0]\n  rows = ["{row}"]'
+                kit.write_text(f"{kit.read_text()}\nsection deck_{wide} {{\n  {section}\n}}\n")
+            case = Cased(runtime / "ae", site, capture, box)
+            yield Banked(case, "grade", None, ("road", "span"))
+
+    with scene() as built:
+        built.declare(road + span, ("road", "span"))
+        built.settle()
+        now, start = built.now(), built.start
+        held = surfaces(built.site, "road")
+        # The rows under the supports in the gorge are on its floor, and every other row meets
+        # the deck.
+        ends = {at: y for at, y in surfaces(built.site, "span").items() if y > -6}
+        shared = ends.keys() & held.keys()
+        assert {x < 32 for x, _ in shared} == {True, False}, (sorted(ends), sorted(held))
+        # The ground stood over the road at an end, or was missing under it, and the underside
+        # takes its place in a column that the road holds too.
+        probe = 1 if bank > 0 else -2
+        assert any((start[x, ends[x, z] + probe, z] != AIR) == (bank > 0) for x, z in shared)
+        assert any(now[x, ends[x, z] - 1, z]["block"] not in NATURAL for x, z in shared)
+        assert_ends_met(now, ends, held.keys() | ends.keys())
+
+        if rise:
+            # A climbing deck steps from block to block by their edges, so without its bridge
+            # parts of it hang in the air, and no plan takes the bridge out from under it.
+            return
+        built.declare(road + removed(span) + WAIVED, ("road", "span"))
+        built.settle()
+        out = built.now()
+    # A road of this kind cannot be taken out, so it stands alone to compare with.
+    with scene() as alone:
+        alone.declare(road + WAIVED, ("road",))
+        alone.settle()
+        assert_world(out, alone.now())
+
+
 TAKE_OUT_CHECKS = (
     *(functools.partial(changed_and_taken_out, name) for name in KINDS),
     functools.partial(changed_without_an_earthwork, "tunnel", "retyped"),
@@ -1256,6 +1407,7 @@ TAKE_OUT_CHECKS = (
     a_bridge_with_lamps_in_one_plan,
     *(functools.partial(an_underside_over_rock_banks, carried) for carried in (False, True)),
     an_underside_over_slanted_banks,
+    *(functools.partial(a_road_over_covered_ends, *case) for case in COVERED_ENDS),
     a_lock_on_a_canal,
     what_holds_up_a_lock,
     an_open_lock_taken_out_with_water_running,
