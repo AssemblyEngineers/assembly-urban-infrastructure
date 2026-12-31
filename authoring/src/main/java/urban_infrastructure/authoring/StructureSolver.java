@@ -158,7 +158,11 @@ public final class StructureSolver implements Solver {
       }
       StructureRecord record =
           runsWater
-              ? StructureRecord.ofRunningWater(problem, List.of(), true)
+              ? StructureRecord.ofRunningWater(
+                  problem,
+                  List.of(),
+                  true,
+                  kind.filter(urban_infrastructure.Weir.KIND::equals).isPresent())
               : StructureRecord.open(
                   problem,
                   List.of(),
@@ -235,7 +239,8 @@ public final class StructureSolver implements Solver {
   /// A new record of the element, for a design that has been read.
   private static StructureRecord record(Problem problem, StructureDesign design) {
     return design.runsWater()
-        ? StructureRecord.ofRunningWater(problem, design.replaces(), design.hasWaterway())
+        ? StructureRecord.ofRunningWater(
+            problem, design.replaces(), design.hasWaterway(), design instanceof WeirStructure)
         : StructureRecord.open(problem, design.replaces(), design instanceof WallStructure);
   }
 

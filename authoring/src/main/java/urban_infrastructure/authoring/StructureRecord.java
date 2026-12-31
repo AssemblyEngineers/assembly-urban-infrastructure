@@ -52,6 +52,7 @@ import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.StructureRoles;
 import urban_infrastructure.Wall;
+import urban_infrastructure.Weir;
 
 /// The ground that a structure or fixtures have built over, kept in this component's store with
 /// Earthworks' `GroundHistory`, and the world as it was before them.
@@ -153,6 +154,12 @@ final class StructureRecord {
 
   private final Set<Position> clearedNotch = new LinkedHashSet<>();
 
+  /// The dam that the target names, where it is a weir.
+  private final Optional<Name> namedDam;
+
+  /// The cells of a dam's weir that its last solve gives back, though they held no water before it.
+  private final Set<Position> givingBack = new LinkedHashSet<>();
+
   /// The cells this solve writes or removes. Only writes hold the cell for the earthwork.
   private final Map<Position, Boolean> set = new HashMap<>();
 
@@ -173,8 +180,10 @@ final class StructureRecord {
       boolean runs,
       boolean waterway,
       boolean takesOut,
-      boolean wall) {
+      boolean wall,
+      boolean weir) {
     this.problem = problem;
+    namedDam = weir ? damOf(problem.element()) : Optional.empty();
     this.replaceable = replaceable;
     this.fixtures = fixtures;
     this.takesOut = takesOut;
@@ -216,6 +225,7 @@ final class StructureRecord {
       }
     } else if (runs) {
       showAirWhereWaterRuns(written);
+      showAirInOpening();
       showAuthoredWherePartsStand(seen(read), last);
     }
     history = seen(read);
@@ -261,26 +271,29 @@ final class StructureRecord {
     replaceable.addAll(more);
     replaceable.add(SupportBlocks.BEDROCK);
     replaceable.addAll(TwoBlockPlants.DRY);
-    return new StructureRecord(problem, List.copyOf(replaceable), false, false, false, false, wall);
+    return new StructureRecord(
+        problem, List.copyOf(replaceable), false, false, false, false, wall, false);
   }
 
   /// The record of a structure that water may run through once it is built, and whose slots parts
   /// may stand in. Water that flows in a cell of its own stops nothing and is as the air it left
   /// there. A block that a bound part built in the waterway is as what the structure set there.
   ///
+  /// @param weir whether it is a weir
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
-  static StructureRecord ofRunningWater(Problem problem, List<String> more, boolean waterway) {
-    return running(problem, more, waterway, false);
+  static StructureRecord ofRunningWater(
+      Problem problem, List<String> more, boolean waterway, boolean weir) {
+    return running(problem, more, waterway, false, weir);
   }
 
   private static StructureRecord running(
-      Problem problem, List<String> more, boolean waterway, boolean takesOut) {
+      Problem problem, List<String> more, boolean waterway, boolean takesOut, boolean weir) {
     var replaceable = new ArrayList<String>(SupportBlocks.WATER);
     replaceable.addAll(more);
     replaceable.add(SupportBlocks.BEDROCK);
     replaceable.addAll(TwoBlockPlants.DRY);
     return new StructureRecord(
-        problem, List.copyOf(replaceable), false, true, waterway, takesOut, false);
+        problem, List.copyOf(replaceable), false, true, waterway, takesOut, false, weir);
   }
 
   /// The record of a structure that the design takes out. It is that of [#ofRunningWater], so that
@@ -290,11 +303,11 @@ final class StructureRecord {
   /// @param more what the kind writes over beside natural ground, as [StructureDesign#replaces]
   ///   gives
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
-  static StructureRecord ofTakeOut(Problem problem, List<String> more, boolean wall) {
+  static StructureRecord ofTakeOut(Problem problem, List<String> more, boolean wall, boolean weir) {
     if (wall) {
       return open(problem, more, true);
     }
-    return running(problem, more, false, true);
+    return running(problem, more, false, true, weir);
   }
 
   /// The record of fixtures, whose parts stand in the place of no water. A part that is broken in
@@ -303,7 +316,7 @@ final class StructureRecord {
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
   static StructureRecord ofFixtures(Problem problem) {
     return new StructureRecord(
-        problem, List.copyOf(TwoBlockPlants.DRY), true, false, false, false, false);
+        problem, List.copyOf(TwoBlockPlants.DRY), true, false, false, false, false, false);
   }
 
   /// The ground history of any element that this extension solves, in its own store beside its
@@ -850,6 +863,29 @@ final class StructureRecord {
         && now(at).filter(there -> there.block().equals(first)).isEmpty();
   }
 
+  /// Only a weir declares the member, and asking a kind about one it does not declare fails.
+  private static Optional<Name> damOf(Element weir) {
+    return weir.has(Weir.DAM.name())
+        ? Optional.of(weir.element(Weir.DAM.name()))
+        : Optional.empty();
+  }
+
+  /// The lake runs through an opening whose take-out was never built. The claim on a cell there has
+  /// to stay the block from before, which the dam claims too. A weir that leaves while its dam
+  /// stands needs none of this, as the dam fills the opening.
+  private void showAirInOpening() {
+    if (!givingBack.isEmpty() && (!takesOut || damGoes())) {
+      showAirWhereWaterRuns(givingBack);
+    }
+  }
+
+  /// Whether the design takes out the dam that a weir names.
+  private boolean damGoes() {
+    return problem.peers(Wall.KIND).stream()
+        .anyMatch(
+            wall -> namedDam.filter(wall.name()::equals).isPresent() && TakeOut.removed(wall));
+  }
+
   /// Has the history shown air at each claimed cell that water flows in, unless it is shown the
   /// first block there. In a take-out, a cell that an earlier solve gives back is among them where
   /// a source stood first: the history knows water by its block alone, so it would take the flowing
@@ -1220,6 +1256,11 @@ final class StructureRecord {
       for (long y = claim.fromY(); y <= claim.toY(); y++) {
         var at = new Position(claim.x(), y, claim.z());
         originals.put(at, claim.original());
+        if (namedDam.isPresent()
+            && claim.holding() == Formation.Holding.GIVING_BACK
+            && !claim.original().block().equals(WATER.block())) {
+          givingBack.add(at);
+        }
         if (dam && claim.cleared() && !byItself(claim.original().block())) {
           clearedNotch.add(at);
         }

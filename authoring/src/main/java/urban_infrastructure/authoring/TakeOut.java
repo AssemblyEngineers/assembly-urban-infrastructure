@@ -88,7 +88,8 @@ final class TakeOut extends StructureDesign {
   /// @param reached takes what [StructureSolver] has to know to find those elements
   /// @throws earthworks.authoring.Refusal where the ground cannot be given back
   Solution solve(Followers followers, Followers.Met reached) {
-    StructureRecord record = StructureRecord.ofTakeOut(problem, replaces(), is(Wall.KIND));
+    StructureRecord record =
+        StructureRecord.ofTakeOut(problem, replaces(), is(Wall.KIND), is(Weir.KIND));
     if (is(Weir.KIND)) {
       record.checkSpread(Set.of());
     }
@@ -104,7 +105,7 @@ final class TakeOut extends StructureDesign {
     StructureChanges dry =
         StructureChanges.of(
             context,
-            StructureRecord.ofTakeOut(problem, replaces(), is(Wall.KIND)),
+            StructureRecord.ofTakeOut(problem, replaces(), is(Wall.KIND), is(Weir.KIND)),
             nothing,
             Set.of());
     StructureWater.Water water =
