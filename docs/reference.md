@@ -5043,7 +5043,7 @@ python3 -E -B tests/gate.py run post
 | `post` | Applies the fixture component's two posts and rolls them back | Passes with an empty water diff |
 | `pad-post` | Applies an earthwork and the posts that stand in its fill, and rolls them back | Passes with an empty water diff |
 | `capped-walls` | Applies walls under fences, panes and iron bars, with some beside or below blocks that only the world holds, and rolls them back | Passes with an empty water diff |
-| `bank-leak` | Clears one cell of a bank that holds water | Passes when water runs out and the Engine refuses the rollback |
+| `bank-leak` | Clears one cell of a bank that holds water | Passes when water runs out, `ae check` answers `differs` and the rollback closes the bank again |
 | `types` | Applies the 60 structures of [the golden results](#the-golden-results-of-the-built-in-types), side by side on flat ground, and rolls them back | Passes with an empty water diff |
 | `piers-in-water` | Applies two bridges whose piers of walls stand on full footings, one in a pool over bare rock and one over a bed soft with sand, beside a trunk in the water, and rolls them back | Passes when the footings' cells alone lose their water, only the named walls and trunk cells come to hold it, no water moves and the rollback gives back every cell |
 | `dammed-valley` | Applies a dam across a valley and the lake behind it, over a pool that the dam takes, and rolls them back | Passes when the pool's cells alone lose their water, only the lake's cells come to hold it, no water moves and the rollback gives back every cell |
@@ -5105,12 +5105,11 @@ the run fails if there are none. Studio's log is `studio.log` in the run's direc
 `studioHostTest` skips the test, since it has no sandbox.
 
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
-ticks run with no player online, so run it after changing the harness. Its rollback is refused
-because water then stands in the cell the plan cleared, which the rollback expects to hold air.
-It fails if either of those is missing, or if anything other than what follows from them goes
-wrong. What follows is an `ae check` that answers `differs`, and cells left different after the
-rollback that the plan wrote or that hold or held water. The sandbox is removed afterwards either
-way.
+ticks run with no player online, so run it after changing the harness. `ae check` has to answer
+`differs`, since water then stands in the cell the plan cleared. The Engine rolls back a cell that
+it cleared while water runs in it, so the bank is closed again and the water drains. The case fails
+if the water or the `differs` is missing, if the rollback is refused, or if any cell is left
+different after it. The sandbox is removed afterwards either way.
 
 The first run clones the pinned Engine revision under `build/gate` and builds its sync mod there.
 The clone comes from the `assembly-engine` directory beside this repository's main checkout;

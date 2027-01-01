@@ -894,23 +894,24 @@ class RunTest(unittest.TestCase):
         self.assertNotIn("remove_owned", self.run_.calls)
         self.assertNotIn("log", self.run_.calls)
 
-    def leak(self):
-        self.run_.cells = [written(state=STONE)]
-        self.run_.waiting = {BESIDE: FLOWING}
-        self.run_.answers["rollback"] = REFUSED_ROLLBACK
-        self.run_.answers["check"] = {"event": "finished", "verdict": "differs"}
-
-    def test_a_flow_case_passes_on_water_that_the_rollback_takes_away(self):
+    def flow(self):
+        """Let water run where no plan put it, and run dry once the rollback takes its source."""
         self.run_.cells = [written(state=STONE)]
         self.run_.waiting = {BESIDE: FLOWING}
         rollback = self.run_.rollback
 
         def drained(receipt):
-            """Water that has lost its source runs dry."""
             self.run_.physics = self.run_.waiting = {}
             return rollback(receipt)
 
         self.run_.rollback = drained
+
+    def leak(self):
+        self.flow()
+        self.run_.answers["check"] = {"event": "finished", "verdict": "differs"}
+
+    def test_a_flow_case_passes_on_water_that_the_rollback_takes_away(self):
+        self.flow()
 
         result = self.go(expect=FLOWS)
 
@@ -922,20 +923,18 @@ class RunTest(unittest.TestCase):
         self.assert_failed(self.go(expect=FLOWS), "had none")
 
         self.setUp()
-        self.leak()
+        self.flow()
+        self.run_.answers["rollback"] = REFUSED_ROLLBACK
         self.assert_failed(self.go(expect=FLOWS), "Rolling back")
 
-    def test_a_leak_case_passes_on_unplanned_water_and_a_refused_rollback(self):
+    def test_a_leak_case_passes_on_unplanned_water_that_the_rollback_takes_away(self):
         self.leak()
 
         result = self.go(expect=LEAK)
 
         self.assertEqual([], result["failures"])
         self.assertTrue(result["passed"])
-        self.assertEqual(
-            {"unplanned_water", "check", "rollback_refused", "restore"},
-            {finding["kind"] for finding in result["findings"]},
-        )
+        self.assertEqual({"unplanned_water", "check"}, self.kinds(result))
 
     def test_a_leak_case_fails_when_the_water_diff_sees_nothing(self):
         self.leak()
@@ -943,24 +942,19 @@ class RunTest(unittest.TestCase):
 
         self.assert_failed(self.go(expect=LEAK), "the run had no unplanned water")
 
-    def test_a_leak_case_fails_when_the_rollback_is_accepted_or_fails_another_way(self):
-        for answer in ({"event": "finished"}, {"event": "failed", "findings": []}):
+    def test_a_leak_case_fails_when_ae_check_sees_nothing(self):
+        self.flow()
+
+        self.assert_failed(self.go(expect=LEAK), "the run had no ae check that differs")
+
+    def test_a_leak_case_fails_when_the_rollback_does_not_finish(self):
+        for answer in (REFUSED_ROLLBACK, {"event": "failed", "findings": []}):
             with self.subTest(answer=answer["event"]):
-                self.run_.physics = {}
-                self.run_.applied = {}
+                self.setUp()
                 self.leak()
                 self.run_.answers["rollback"] = answer
 
-                self.assert_failed(self.go(expect=LEAK), "the run had no refused rollback")
-
-    def test_a_leak_case_fails_when_the_rollback_is_refused_for_another_cause(self):
-        self.leak()
-        self.run_.answers["rollback"] = {
-            "event": "refused",
-            "findings": [{"cause": "receipt_unknown", "message": "receipt_unknown."}],
-        }
-
-        self.assert_failed(self.go(expect=LEAK), "the run had no refused rollback")
+                self.assert_failed(self.go(expect=LEAK), "Rolling back")
 
     def test_a_leak_case_fails_when_ae_check_could_not_judge(self):
         for answer in (
@@ -977,14 +971,14 @@ class RunTest(unittest.TestCase):
                 self.assert_failed(result, "ae check answered")
                 self.assertIn("check_incomplete", self.kinds(result))
 
-    def test_a_leak_case_fails_when_dry_cells_it_did_not_plan_stay_changed(self):
-        self.leak()
-        self.after_rollback({DRY: AIR})
+    def test_a_leak_case_fails_when_cells_stay_changed(self):
+        for at, state in ((DRY, AIR), (BESIDE, FLOWING), (AT, FLOWING)):
+            with self.subTest(at=at):
+                self.setUp()
+                self.leak()
+                self.after_rollback({at: state})
 
-        result = self.go(expect=LEAK)
-
-        self.assert_failed(result, "cells differ from the start")
-        self.assertIn("restore_unexplained", self.kinds(result))
+                self.assert_failed(self.go(expect=LEAK), "1 cells differ from the start")
 
     def test_a_leak_case_fails_when_an_error_comes_with_the_leak(self):
         self.leak()

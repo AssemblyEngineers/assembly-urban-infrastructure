@@ -97,8 +97,8 @@ class Case:
     when the plan itself writes into or out of water or lava. Every element of the designs must
     hold a planned cell, except those `writes_nothing` names.
 
-    With `expect = LEAK` the run succeeds only when unplanned water is found and the rollback is
-    refused for it, and nothing else went wrong.
+    With `expect = LEAK` the run succeeds only when unplanned water is found, `ae check` says that
+    the world differs, and nothing else went wrong: the rollback takes the water away again.
 
     With `expect = FLOWS` the run succeeds only when unplanned water is found and nothing else went
     wrong: the water ran through cells that the plan does not write, or through cells that the
@@ -318,8 +318,9 @@ PAD_POST = Case(
     cameras=(Camera("the pad and its posts", (4, -54, 1), -30.0, 30.0),),
 )
 
-# The harness's own control. It must find the leak and be refused the rollback, which also shows
-# that fluid ticks run in the forceloaded chunks with no player online.
+# The harness's own control. It must find the leak, which also shows that fluid ticks run in the
+# forceloaded chunks with no player online. The Engine takes back a cell that it cleared while
+# water runs in it, so the rollback has to close the bank again.
 BANK_LEAK = Case(
     name="bank-leak",
     designs=tuple(
@@ -361,6 +362,8 @@ TYPES = Case(
     box=type_cases.box(),
     water_diff_must_be_empty=True,
     wait_ticks=200,
+    # A weir's water bodies say where its water is, and the ground of this case holds none.
+    writes_nothing=type_cases.waters(),
     cameras=tuple(
         Camera(case.name, type_cases.camera_position(case), 180.0, 30.0)
         for case in type_cases.cases()

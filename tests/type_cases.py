@@ -201,6 +201,16 @@ def weir_design(case, type_name):
     return "\n".join(lines) + "\n"
 
 
+def waters():
+    """The names of the water bodies beside the weirs."""
+    return tuple(
+        f"{case.name}_{word}"
+        for case in cases()
+        if case.shape.kind == "weir"
+        for word in ("upper", "lower")
+    )
+
+
 def design(case, type_name=None):
     """The elements of a case as a design writes them: the structure, and the road a tunnel
     carries. `type_name` names another type than the case's, such as a changed copy of it."""

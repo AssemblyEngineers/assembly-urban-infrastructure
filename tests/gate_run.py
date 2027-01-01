@@ -47,9 +47,8 @@ RUNS = WORK / "runs"
 # Long enough for flowing water that has lost its source to drain away.
 SETTLE_TICKS = 400
 LISTED_CELLS = 1000
-# What a leak case has to find, and what follows from it.
-LEAK_FINDINGS = frozenset({"unplanned_water", "rollback_refused"})
-LEAK_CONSEQUENCES = frozenset({"check", "restore"})
+# What a leak case has to find, and nothing else: the harness and the Engine each see the water.
+LEAK_FINDINGS = {"unplanned_water": "unplanned water", "check": "ae check that differs"}
 
 
 class Interrupted(BaseException):
@@ -125,12 +124,11 @@ def verdict(expect, findings):
             return []
         dry = [] if "unplanned_water" in kinds else ["The case expects running water and had none"]
         return messages + dry
-    if LEAK_FINDINGS <= kinds <= LEAK_FINDINGS | LEAK_CONSEQUENCES:
+    if kinds == LEAK_FINDINGS.keys():
         return []
-    needed = {"unplanned_water": "unplanned water", "rollback_refused": "refused rollback"}
     missing = [
         f"The case expects a leak, and the run had no {name}"
-        for kind, name in needed.items()
+        for kind, name in LEAK_FINDINGS.items()
         if kind not in kinds
     ]
     return messages + missing
@@ -543,17 +541,8 @@ def restore(session, sandbox, case, before, planned, grown, result):
         answer = session.rollback(receipt)
         result["rollbacks"].append(answer)
         if answer["event"] != "finished":
-            findings = answer.get("findings", ())
-            # The Engine refuses a cell that no longer holds what the apply wrote.
-            changed_cell = answer["event"] == "refused" and any(
-                one.get("cause") == "expectation_failed" for one in findings
-            )
-            messages = "; ".join(one["message"] for one in findings)
-            find(
-                result,
-                "rollback_refused" if changed_cell else "rollback",
-                f"Rolling back {receipt} did not finish: {messages}",
-            )
+            messages = "; ".join(one["message"] for one in answer.get("findings", ()))
+            find(result, "rollback", f"Rolling back {receipt} did not finish: {messages}")
 
     sandbox.wait_ticks(SETTLE_TICKS)
     restored = session.capture("restored")
@@ -581,10 +570,7 @@ def judge_restored(case, ground, restored, planned, changed, result):
         if position not in allowed or position in planned or position in wet
     ]
     if left:
-        # A leak leaves behind cells the plan wrote and cells of its water, and nothing else.
-        explained = all(position in planned or position in wet for position in left)
-        kind = "restore" if explained else "restore_unexplained"
-        find(result, kind, f"{len(left)} cells differ from the start after rollback")
+        find(result, "restore", f"{len(left)} cells differ from the start after rollback")
 
 
 def exercise(session, sandbox, case, world, result, interruptions):
