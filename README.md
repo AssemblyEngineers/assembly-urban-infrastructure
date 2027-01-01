@@ -60,7 +60,7 @@ It prints `ae 0.5.2`. If your shell can't find `ae`, add the folder that the ins
 
 Make a folder for this tutorial with a folder `jars` in it. Download `earthworks-0.1.8.jar` from the
 [Earthworks releases](https://github.com/AssemblyEngineers/assembly-earthworks/releases) and
-`urban-infrastructure-0.1.0.jar` from the [releases of this
+`urban-infrastructure-0.2.0.jar` from the [releases of this
 repository](https://github.com/AssemblyEngineers/assembly-urban-infrastructure/releases) into
 `jars`.
 
@@ -125,7 +125,7 @@ this folder.
 ae component add \
   --file ~/.local/share/assembly-engine/ae-0.5.2-*/packs/vanilla-1.20.1/vanilla-1.20.1.jar \
   --file ../jars/earthworks-0.1.8.jar \
-  --file ../jars/urban-infrastructure-0.1.0.jar
+  --file ../jars/urban-infrastructure-0.2.0.jar
 ```
 
 It prints an `added:` line for `vanilla_1_20_1`, `earthworks` and `urban_infrastructure`, and writes
@@ -976,7 +976,7 @@ release only adds to it and a minor release may break it. A break is any of the 
 - Changing the bytes a public writer produces for the same input.
 
 A change to solver results or to package-private code does not break the API. The release notes
-record it. A component compiled against 0.1.0 should accept a 0.1 patch at or above it and refuse
+record it. A component compiled against 0.2.0 should accept a 0.2 patch at or above it and refuse
 other minor versions.
 
 ### Solving a kind of structure
