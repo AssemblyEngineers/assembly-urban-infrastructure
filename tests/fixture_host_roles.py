@@ -11,13 +11,14 @@ from fixture_publication import private_site
 from fixture_wall_water import Wet
 from fixture_walls import shaped
 from fixture_weirs import stepped, terraces, weir_design
+from fixture_world import assembly, world_file
 from shipped_kits import KITS
 
 
 def probe(ae, site, inputs, host, omit_envelope=False):
     """The probe has its own solved file. It records every lowered cell and adds no blocks."""
     omit = "omit_envelope = yes" if omit_envelope else ""
-    (site / "probe.ae").write_text(f"host_probe reader {{ source = {host} {omit} }}\n")
+    (assembly(site) / "probe.ae").write_text(f"host_probe reader {{ source = {host} {omit} }}\n")
     result = run(ae, site, "solve", "reader", "--component", "lanefixture",
                  "--solver", "inspect", *inputs)[-1]["result"]
     assert result["outcome"] == "done", result
@@ -49,7 +50,7 @@ def bridge_with_caller_roles(runtime, target):
         kit = (KITS / "plain_stone.aekit").read_text()
         kit = kit.replace("kit plain_stone {", "kit solid {").replace(
             'parapet = "minecraft:stone_brick_wall"', 'parapet = "minecraft:stone_bricks"')
-        (site / "data/kits/solid.aekit").write_text(kit)
+        (assembly(site) / "data/kits/solid.aekit").write_text(kit)
         use(site, "lanefixture", own("arch", 16, "type = std_bents", 'kit = "kits/solid.aekit"'))
         inputs = selectors(site)
         solve_and_accept(ae, site, inputs, {"arch": ("design.ae", BRIDGE_FILES)})
@@ -77,7 +78,7 @@ def waterway_without_envelope(runtime, target):
     capture, box = shaped((4, 4), terraces, stepped)
     with private_site(target) as site:
         case = Wet(runtime / "ae", site, capture, box)
-        settings = site / "site.ae"
+        settings = world_file(site)
         settings.write_text(settings.read_text().replace(
             '"roadfixture"]', '"roadfixture", "lanefixture"]'))
         case.write("weirs.ae", weir_design(32), ("spill",))

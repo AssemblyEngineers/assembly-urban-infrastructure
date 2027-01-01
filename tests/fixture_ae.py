@@ -4,6 +4,7 @@ import json
 import subprocess
 
 from fixture_capture import world
+from fixture_world import command, full, local
 
 
 # Ends a command that hangs. The checks run side by side, on GitHub with four cores between them, so
@@ -13,7 +14,7 @@ TIMEOUT = 600
 
 def run(ae, site, *args, expect=0, timeout=TIMEOUT):
     result = subprocess.run(
-        [str(ae), "--json", *args],
+        [str(ae), "--json", *command(args)],
         cwd=site,
         capture_output=True,
         text=True,
@@ -26,7 +27,18 @@ def run(ae, site, *args, expect=0, timeout=TIMEOUT):
             f"{args}: wanted {expect} and events, got {result.returncode}\n"
             f"{result.stdout}\n{result.stderr}"
         )
-    return [json.loads(line) for line in result.stdout.splitlines()]
+    return [named(json.loads(line)) for line in result.stdout.splitlines()]
+
+
+def named(event):
+    """An event with its elements named as the designs name them, without the assembly."""
+    if "element" in event:
+        event["element"] = local(event["element"])
+    for finding in event.get("findings", []):
+        # A finding about a kit file names the file, which belongs to no assembly.
+        if "name" in finding:
+            finding["name"] = finding["name"].removeprefix(full(""))
+    return event
 
 
 def selectors(site):

@@ -18,6 +18,7 @@ from fixture_kits import hand_built, with_hand_built
 import fixture_long_spans
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
+from fixture_world import assembly, assembly_file, full
 
 MODERN = 'kit = "urban_infrastructure:kits/modern_concrete.aekit"'
 # Where the main road of the diamond and its four ramps run, over flat ground 96 by 48 blocks.
@@ -75,15 +76,15 @@ class Built:
         self.ae, self.site, self.placed, self.files = runtime / "ae", site, {}, {}
         self.ground, self.receipts = ground, []
         prepare(site, "")
-        (site / "bridge.ae").unlink()
-        text = (site / "site.ae").read_text()
+        (assembly(site) / "bridge.ae").unlink()
+        text = assembly_file(site).read_text()
         bounds = f"max = [{16 * chunks[0] - 1}, 8, {16 * chunks[1] - 1}]"
-        (site / "site.ae").write_text(text.replace("max = [31, 8, 31]", bounds))
+        assembly_file(site).write_text(text.replace("max = [31, 8, 31]", bounds))
         self.inputs = selectors(site, block_at=ground, chunks_x=chunks[0], chunks_z=chunks[1])
 
     def write(self, file, *texts):
         """Write a design file, the named bridges before those that name them."""
-        (self.site / file).write_text("".join(texts))
+        (assembly(self.site) / file).write_text("".join(texts))
         for text in texts:
             for kind, name in re.findall(r"^(bridge|road) (\w+) \{", text, re.MULTILINE):
                 self.files[name] = (kind, file)
@@ -316,7 +317,7 @@ def a_bridge_that_no_bridge_names(runtime, target):
             built.write("low.ae", low)
             built.build()
             ramp = straight("ramp_bridge", 2, 21, names).replace("std_bents", "held_bents")
-            (built.site / "ramp.ae").write_text(held + ramp)
+            (assembly(built.site) / "ramp.ae").write_text(held + ramp)
             stopped = run(built.ae, site, "solve", "--stale", *built.world(), expect=1)[-1]
             summary = stopped["result"]["report"]["summary"]
             assert words in summary, summary
@@ -370,7 +371,7 @@ def solved(built, name):
     """The bytes of an element's solved files."""
     return {
         file.name: solved_payload(built.site, name, file.name.split(".", 1)[1])
-        for file in (built.site / "data/solved").glob(name + ".*")
+        for file in (assembly(built.site) / "data/solved").glob(name + ".*")
     }
 
 
@@ -745,7 +746,7 @@ def paved(runtime, site):
     head = (
         'kit wide {\n  version = 1\n  roles = { deck = "minecraft:gray_concrete" }\n'
         "  legend = { d = deck }\n}\n")
-    (site / "data/kits/wide.aekit").write_text(head + sections)
+    (assembly(site) / "data/kits/wide.aekit").write_text(head + sections)
     return built
 
 
@@ -950,14 +951,14 @@ def a_wrong_name_and_a_cycle(runtime, target):
         built = Built(runtime, site, chunks=(2, 2))
 
         def refused(*texts):
-            (built.site / "bridge.ae").write_text("".join(texts))
+            (assembly(built.site) / "bridge.ae").write_text("".join(texts))
             events = run(built.ae, site, "solve", "--stale", *built.world(), expect=1)
             found = [(one["code"], one["message"]) for one in events[-1].get("findings", [])]
             return found, events[-1]
 
         found, _ = refused(over("a", 8, "ghost"), over("b", 24))
         unread = "no extension element is named ghost, so correct the name or declare it"
-        assert ("AE3003", f"a cannot be lowered: unknown_read: {unread}") in found, found
+        assert ("AE3003", f"{full('a')} cannot be lowered: unknown_read: {unread}") in found, found
 
         found, last = refused(over("a", 8, "lane"), road)
         summary = last["result"]["report"]["summary"]
@@ -967,12 +968,13 @@ def a_wrong_name_and_a_cycle(runtime, target):
         ), summary
 
         for texts, round_ in (
-            ((over("a", 8, "a"), over("b", 24)), "a"),
-            ((over("a", 8, "b"), over("b", 24, "a")), "a, b"),
-            ((over("a", 4, "b"), over("b", 14, "c"), over("c", 24, "a")), "a, b, c"),
+            ((over("a", 8, "a"), over("b", 24)), ("a",)),
+            ((over("a", 8, "b"), over("b", 24, "a")), ("a", "b")),
+            ((over("a", 4, "b"), over("b", 14, "c"), over("c", 24, "a")), ("a", "b", "c")),
         ):
             found, _ = refused(*texts)
-            assert ("AE8029", f"The pending solves cannot run: cycle for {round_}.") in found, found
+            named = ", ".join(map(full, round_))
+            assert ("AE8029", f"The pending solves cannot run: cycle for {named}.") in found, found
 
 
 BESIDE_CHECKS = (

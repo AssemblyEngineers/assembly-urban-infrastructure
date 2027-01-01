@@ -492,7 +492,7 @@ block that the bridge lays in its column, be that of the deck, a cap, an arch or
 stops the solve: a street, a house, a lining that shows in the open, one that the deck cuts down to or
 one that a rib would reach. Beside the deck, where a cap, an arch or a brace can reach, the bridge may pass
 over what stands in the open, and stops only where it would take a built block or what covers one.
-Natural ground here is rock, soil, sand, gravel and bedrock, with what the site lists in
+Natural ground here is rock, soil, sand, gravel and bedrock, with what the assembly lists in
 `extra_natural`, and plants, leaves, snow and water are not.
 
 Name a tunnel in the bridge's `crosses` to keep the legs and footings clear of its lining from the
@@ -926,11 +926,11 @@ of a bend. A greater `across` moves it out, as the chords of `std_truss` stand a
 A record of `braces` in a bridge type can have `clear_over_deck` of its own, for lines that would cross
 the road. A line is not laid where a block of it or of its joints would stand above the top of the deck
 in its column with fewer clear blocks than that between them. This holds on level, climbing and bent
-lines alike, and whatever a site sets. The other lines of the record are laid. A block in the deck or
-under it does not count, so the member does nothing for a line that runs under the deck. A record
-without it has every line laid, however low. That is the record's default, not the type's: such a line
-beside the deck is still held to the type's `clear_over_deck` by `roadway_is_clear`. With 0 on the
-record, every line is laid and held to nothing.
+lines alike, and whatever an assembly sets. The other lines of the record are laid. A block in the
+deck or under it does not count, so the member does nothing for a line that runs under the deck. A
+record without it has every line laid, however low. That is the record's default, not the type's:
+such a line beside the deck is still held to the type's `clear_over_deck` by `roadway_is_clear`.
+With 0 on the record, every line is laid and held to nothing.
 
 Beside the deck of a host, an end whose block is in a column of blocks that the deck stands in,
 whether at the deck's height or over or under it, moves outward from the line a block at a time
@@ -1370,7 +1370,7 @@ the tunnel checks for at least two blocks above the passage where it asks for gr
 The ground over the roof of a bore is the first run of at least `min_cover` solid blocks on each
 other over its lining, or the longest run where none is that long. Air, plants and what grows in a dry
 cave over the roof are passed over, and the count starts anew above them. Water, lava, any other block
-that does not fill its cell and the top of the site end the count. `max_void` is about something
+that does not fill its cell and the top of the assembly end the count. `max_void` is about something
 else: the stations in a row where the bore itself runs through a void.
 
 The [`tunnel`](reference.md#tunnels) kind bores a type with `method = bored`, builds a type with
@@ -1685,11 +1685,11 @@ faces along the line, and the cover is turned the same way.
 ### Where conduits meet
 
 Nobody owns a junction. Each conduit reads the path, the size, the shaft stations and the type of
-every other conduit of the site, works out the cells of each as it works out its own, and applies one
-rule to all of them. The rule depends on the designs alone: not on the ground, not on what has been
-solved or built, and not on which conduit asks. So all of them come to the same answer. A conduit
-that `carries` an element has no path of its own and takes no part. Nor does one that cannot be laid,
-as one whose width takes it out of the site: it stops at its own solve.
+every other conduit of the assembly, works out the cells of each as it works out its own, and
+applies one rule to all of them. The rule depends on the designs alone: not on the ground, not on
+what has been solved or built, and not on which conduit asks. So all of them come to the same
+answer. A conduit that `carries` an element has no path of its own and takes no part. Nor does one
+that cannot be laid, as one whose width takes it out of the assembly: it stops at its own solve.
 
 Two words. The clear space of a conduit is the blocks that it keeps empty, and its lining the blocks
 that it sets around them. The floor of a clear block is the lowest of the unbroken run of clear
@@ -1750,8 +1750,8 @@ A solver does not pick the default. Each kind of structure declares it on its `t
 `StructureMembers.declarations` and one of `BRIDGE_TYPE`, `WALL_TYPE`, `TUNNEL_TYPE`,
 `Culvert.CULVERT_TYPE` and `CONDUIT_TYPE`, and the solver reads the element that
 `elementOrDefault(StructureMembers.TYPE)` names. The Engine looks for
-it among the elements of the site and of the libraries that `ae.lock` locks, so a site that never
-names a type still has one. A default that no locked library has is `AE2344` with the cause
+it among the elements of the assembly and of the libraries that `world.lock` locks, so a world that
+never names a type still has one. A default that no locked library has is `AE2344` with the cause
 `unknown_element`.
 
 The solver checks what the Engine cannot. Each of these stops the solve with the type, the record,
@@ -1787,8 +1787,8 @@ the field and the value:
   file has every place
 * a slot beside turned legs where no cell can be had for the Engine to lay it from
 * a guide or a part further than 4096 blocks from its line
-* an offset at which the line cannot be laid past a bend, or at which it leaves the site. A
-  structure needs up to two blocks of room to the edge of the site past its ends
+* an offset at which the line cannot be laid past a bend, or at which it leaves the assembly. A
+  structure needs up to two blocks of room to the edge of the assembly past its ends
 * `bearing = none` without `down`, or `abutment` or `abutment_bearing` with `abutments = none`
 * nothing bearing under any column of an abutment, under a column of a wall or a headwall, or
   under a foot of a drawn portal
@@ -1890,8 +1890,9 @@ other. It has the rib's height at the quarters, so a copy that changes the heigh
 `crown` with it. `std_arch` and `std_suspension` are [drawn for long
 spans](reference.md#arch-truss-and-suspension-bridges).
 
-The names begin with `std_` because the elements of a library share one set of names with the site
-that adds it. A site element with one of these names is `AE2005` `duplicate_name` at both.
+The names begin with `std_` because the elements of a library share one set of names with each
+assembly of a world that adds it. An element with one of these names is `AE2005` `duplicate_name` at
+both.
 
 Together they use these names, which a kit for them has to define:
 
@@ -1902,7 +1903,7 @@ Together they use these names, which a kit for them has to define:
 | Sections | `lock`, `culvert`, `weir`, `conduit` |
 | Braces | `hanger`, `post`, `crossbeam`, `web` |
 
-[`fixture/types.ae`](../fixture/types.ae) holds three more types, which the Engine loads and
+[`fixture/bay/types.ae`](../fixture/bay/types.ae) holds three more types, which the Engine loads and
 checks and which the tests of the layout read: a covered bridge with rafters, a wall with flying
 buttresses and a cable-stayed fan. [Writing your own](#writing-your-own) has whole examples with the
 structures that use them.
@@ -1913,8 +1914,8 @@ The five types below are for structures that nobody planned for. Each is in a fi
 [`fixture/unplanned`](../fixture/unplanned/) with a bridge that uses it, and `planTest` solves, checks
 and plans all five as they are written here, on one stretch of ground. It also solves three of them
 again: wider, shorter or on a slant. None needed a change of code.
-They are examples and not part of the library. Copy one into a design file of a site, and give it a
-kit that has the names it uses.
+They are examples and not part of the library. Copy one into a design file of an assembly, and give
+it a kit that has the names it uses.
 
 ### A covered bridge with rafters
 

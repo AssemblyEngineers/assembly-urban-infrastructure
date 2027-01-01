@@ -13,6 +13,7 @@ from fixture_capture import AIR, MIN_Y, PLANE, planned_cells
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_structure import edit
+from fixture_world import assembly, state, world_file
 
 # The layers of soil: two of dirt and one of grass.
 SOIL = 3
@@ -61,7 +62,7 @@ def wall(z, *members, level=-56, first=6, last=20):
 
 def cells_of_capture(site, snapshot):
     """Every block of a capture with its states, by position."""
-    captured = json.loads((site / ".ae/snapshots" / (snapshot + ".json")).read_bytes())
+    captured = json.loads((state(site) / "snapshots" / (snapshot + ".json")).read_bytes())
     found = {}
     for chunk in captured["chunks"]:
         runs, held = chunk["runs"], chunk["palette"]
@@ -82,9 +83,9 @@ class Walled:
     def __init__(self, ae, site):
         self.ae, self.site = ae, site
         prepare(site, "")
-        (site / "bridge.ae").unlink()
+        (assembly(site) / "bridge.ae").unlink()
         # The fixture site names no component with a wall.
-        edit(site / "site.ae", '"structurefixture"]', '"structurefixture", "walltunnelfixture"]')
+        edit(world_file(site), '"structurefixture"]', '"structurefixture", "walltunnelfixture"]')
         self.inputs = selectors(site, TREE, block_at)
         self.start = cells_of_capture(site, self.inputs[3])
 
@@ -94,7 +95,7 @@ class Walled:
     def build(self, design):
         """Solve `design`, accept it, plan it and write the plan into the capture. Give the block
         that the plan takes and the block that it writes by position."""
-        (self.site / "dyke.ae").write_text(design)
+        (assembly(self.site) / "dyke.ae").write_text(design)
         results = solve_stale(self.ae, self.site, self.inputs)
         assert list(results) == ["dyke"], results
         assert results["dyke"]["outcome"] == "done", results
@@ -183,8 +184,8 @@ def a_wall_leaves_the_deck_it_carries(runtime, target):
     ae = runtime / "ae"
     with private_site(target) as site:
         world = Walled(ae, site)
-        (site / "road.ae").write_text(ROAD)
-        (site / "bridge.ae").write_text(CARRYING)
+        (assembly(site) / "road.ae").write_text(ROAD)
+        (assembly(site) / "bridge.ae").write_text(CARRYING)
         event = run(ae, site, "solve", "--stale", *world.inputs, expect=1)[-1]
         dyke = event["result"]
         assert dyke["outcome"] == "stopped" and dyke["files"] == [], event

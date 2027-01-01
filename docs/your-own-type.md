@@ -6,18 +6,18 @@ which pieces join them. A kit says which block each of those is. Your bridge nam
 blocks.
 
 To `ae`, a type is one more block in a design file, like your bridge. `ae` reads every `.ae` file in
-the site folder, so you can keep types in a file of their own. The built-in types are blocks of the
-same language, in files that `ae component add` copied into the site. A type you write goes through
-the same solve and the same checks as they do.
+the assembly's folder, so you can keep types in a file of their own. The built-in types are blocks
+of the same language, in files that `ae component add` copied into the world. A type you write goes
+through the same solve and the same checks as they do.
 
-This page starts from the `river_crossing` site of [your first bridge](reference.md#your-first-bridge),
-with its `bridge.ae` and the `SNAPSHOT` and `REGISTRY` you fetched. After each change, solve, accept
-in Studio and plan, as you did there:
+This page starts from the `river_crossing` world of
+[your first bridge](reference.md#your-first-bridge), with its `bay/bridge.ae` and the `SNAPSHOT` and
+`REGISTRY` you fetched. After each change, solve, accept in Studio and plan, as you did there:
 
 ```sh
-ae solve --stale --snapshot $SNAPSHOT --registry $REGISTRY
+ae solve --assembly bay --stale --snapshot $SNAPSHOT --registry $REGISTRY
 # accept in Studio
-ae plan --snapshot $SNAPSHOT --registry $REGISTRY
+ae plan --assembly bay --snapshot $SNAPSHOT --registry $REGISTRY
 ```
 
 The examples are bridges. Walls, tunnels, locks, culverts and weirs have types too, and you copy them
@@ -28,12 +28,12 @@ the same way.
 The built-in bridge types are in one file:
 
 ```sh
-cat .ae/libraries/*/bridges.ae
+cat .ae-world/libraries/*/bridges.ae
 ```
 
-If that finds more than one folder, take the one named after the digest that `ae.lock` lists under
+If that finds more than one folder, take the one named after the digest that `world.lock` lists under
 `libraries`. Find `bridge_type std_piers` in the file. Copy the block into a new file `types.ae` in
-the site folder, and give it a name of your own:
+the `bay` folder, and give it a name of your own:
 
 ```text
 bridge_type wide_piers {
@@ -49,7 +49,7 @@ bridge_type wide_piers {
 }
 ```
 
-A name can be used once in a site, so a copy still called `std_piers` stops with `AE2005
+A name can be used once in an assembly, so a copy still called `std_piers` stops with `AE2005
 duplicate_name`. In `bridge.ae`, change `type = std_arch` to `type = wide_piers`.
 
 This type has a `guide`, a line along the bridge: `edge` runs along both edges of the deck. It has a
@@ -94,7 +94,7 @@ This one solves, and two piers moved to keep out of the river. `ae` prints only 
 proposal. What the solver did stands there, and Review in Studio shows it too:
 
 ```sh
-grep -o '"summary":"[^"]*"' .ae/jobs/<job>/result.json
+grep -o '"summary":"[^"]*"' .ae-world/jobs/<job>/result.json
 ```
 
 ```text
@@ -167,13 +167,13 @@ bridge_type my_bowstring {
 
 The repository holds types written for structures the library does not have. Each file in
 [`fixture/unplanned`](../fixture/unplanned/) has a type and, at its end, one bridge that uses it on
-other ground. To use a type, save the file into your site folder as `types.ae`, in place of yours,
+other ground. To use a type, save the file into your `bay` folder as `types.ae`, in place of yours,
 and delete the `bridge` block at its end.
 
 A covered bridge with rafters, from [`covered.ae`](../fixture/unplanned/covered.ae). Its boards and
 roof are blocks no shipped kit has, so it brings a kit. Save
-[`timber.aekit`](../fixture/unplanned/data/kits/timber.aekit) as `data/kits/timber.aekit` in your
-site, and make the bridge:
+[`timber.aekit`](../fixture/unplanned/data/kits/timber.aekit) as `bay/data/kits/timber.aekit` in your
+world, and make the bridge:
 
 ```text
 bridge river_bridge {

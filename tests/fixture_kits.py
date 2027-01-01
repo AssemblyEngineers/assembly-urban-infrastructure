@@ -19,6 +19,7 @@ from fixture_capture import GROUND_Y, RISE, planned_cells, save_capture, world
 from fixture_parallel import on_private_site
 from fixture_road import ROAD_FILES
 from fixture_runtime import ROOT, validate_runtime
+from fixture_world import LOCK, assembly, bindings, state
 from gate_capture import with_blocks
 import shipped_kits
 
@@ -93,7 +94,7 @@ CONSTANT_SIZES = {
 def inputs_with_the_kit_blocks(site):
     """The fixture world, with a registry that also lists the blocks of the kits."""
     registry, snapshot = world(site)
-    directory = site / ".ae/registry"
+    directory = state(site) / "registry"
     listed = json.loads((directory / (registry + ".json")).read_bytes())
     listed["blocks"] |= shipped_kits.registry()
     return ("--registry", save_capture(directory, listed), "--snapshot", snapshot)
@@ -139,8 +140,8 @@ def natural_blocks(site):
     `PLANTED_TREE_BLOCKS`. `NATURAL` covers `Ground.ROCK` and `Ground.SOIL` of the authoring part.
     ASS-163 is to export the tables, and this should then read the export.
     """
-    fingerprint = json.loads((site / "ae.lock").read_text())["components"]["earthworks"]
-    jar = site / ".ae/components" / (fingerprint.removeprefix("sha256:") + ".jar")
+    fingerprint = json.loads((site / LOCK).read_text())["components"]["earthworks"]
+    jar = state(site) / "components" / (fingerprint.removeprefix("sha256:") + ".jar")
     with zipfile.ZipFile(jar) as earthworks:
         texts = texts_of(earthworks.read("earthworks/Terrain.class"))
     blocks = {text for text in texts if text.startswith("minecraft:")}
@@ -159,11 +160,11 @@ def assert_nothing_natural(site):
 
 
 def assert_canonical(ae, site):
-    (site / "data/kits").mkdir(parents=True, exist_ok=True)
+    (assembly(site) / "data/kits").mkdir(parents=True, exist_ok=True)
     for name in shipped_kits.NAMES:
-        path = f"data/kits/{name}.aekit"
-        shutil.copyfile(shipped_kits.KITS / (name + ".aekit"), site / path)
-        run(ae, site, "fmt", "--check", path)
+        kit = assembly(site) / f"data/kits/{name}.aekit"
+        shutil.copyfile(shipped_kits.KITS / (name + ".aekit"), kit)
+        run(ae, site, "fmt", "--check", kit.relative_to(site).as_posix())
 
 
 def assert_plan(ae, site, inputs):
@@ -212,7 +213,7 @@ def parapet(string, x):
 def plan_a_structure_of_each_kit(ae, site, inputs):
     """One test structure names the kits in turn. It is solved again for each and built of its
     deck section, on an abutment at each end."""
-    design = site / "structure.ae"
+    design = assembly(site) / "structure.ae"
     for name in shipped_kits.NAMES:
         design.write_text(
             "test_structure probe {\n"
@@ -296,10 +297,10 @@ def assert_parapets_join(name, kit, cells):
 
 def plan_every_section_and_part(ae, site, inputs):
     """Lay each kit's sections and parts on the ground, one kit to a plan."""
-    (site / "structure.ae").unlink()
+    (assembly(site) / "structure.ae").unlink()
     for path in solved_files(site, "probe"):
         path.unlink()
-    design = site / "laid.ae"
+    design = assembly(site) / "laid.ae"
     for name in shipped_kits.NAMES:
         kit = shipped_kits.read(name)
         laid = laid_cells(kit)
@@ -319,7 +320,7 @@ def plan_every_section_and_part(ae, site, inputs):
 
 def with_hand_built(site, inputs, placed):
     """The inputs with a capture in which the blocks of `placed` stand, owned by no element."""
-    directory = site / ".ae/snapshots"
+    directory = state(site) / "snapshots"
     snapshot = json.loads((directory / (inputs[3] + ".json")).read_bytes())
     return (*inputs[:3], save_capture(directory, with_blocks(snapshot, placed)))
 
@@ -337,7 +338,7 @@ def beside(cells):
 def plan_lamps_among_hand_built_blocks(ae, site, inputs):
     """A lamp or a bollard has to plan wherever a street puts it, beside blocks that nobody
     designed and whose faces depend on their state."""
-    design = site / "laid.ae"
+    design = assembly(site) / "laid.ae"
     for name in shipped_kits.NAMES:
         kit = shipped_kits.read(name)
         laid = {}
@@ -360,7 +361,7 @@ def plan_lamps_among_hand_built_blocks(ae, site, inputs):
 def plan_parts_on_a_parapet(ae, site, inputs):
     """The lamps and bollards stand on a parapet, as the comment of the kit that has walls says.
     The run is straight, so a wall under a part has a post only because the part raises it."""
-    design = site / "laid.ae"
+    design = assembly(site) / "laid.ae"
     for name in shipped_kits.NAMES:
         kit = shipped_kits.read(name)
         laid = dict.fromkeys(PARAPET_RUN, "parapet")
@@ -402,7 +403,7 @@ def plan_a_wall_beside_a_slab_or_stair(ae, site, inputs):
         (dict.fromkeys(beside([at]), stair), ("south",), "true"),
         (corner, ("east", "west"), "false"),
     )
-    (site / "laid.ae").write_text(cells_element(0, at, "minecraft:stone_brick_wall"))
+    (assembly(site) / "laid.ae").write_text(cells_element(0, at, "minecraft:stone_brick_wall"))
     for placed, joined, post in cases:
         cells = assert_plan(ae, site, with_hand_built(site, inputs, placed))
         assert cells.keys() == {at}, (placed, sorted(cells))
@@ -426,7 +427,7 @@ def refuse_what_a_wall_cannot_stand_by(ae, site, inputs):
         ("unsettled_neighbor", turning, {(8, FLOOR, 7): hand_built(HAND_BUILT[1])}),
     )
     for cause, added, placed in cases:
-        (site / "laid.ae").write_text(
+        (assembly(site) / "laid.ae").write_text(
             "\n".join(
                 cells_element(number, at, block)
                 for number, (at, block) in enumerate(sorted((run_of_wall | added).items()))
@@ -441,7 +442,7 @@ def bridge_cases():
     """A test structure for each built-in bridge type and each joined type of the fixture, shipped
     kit and line, by name."""
     built_in = (ROOT / "library/bridges.ae").read_text()
-    own = (ROOT / "fixture/types.ae").read_text()
+    own = (assembly(ROOT / "fixture") / "types.ae").read_text()
     types = re.findall(r"^bridge_type (\w+) \{$(.*?)^\}", built_in + own, re.M | re.S)
     assert len(types) == 9, [name for name, _ in types]
 
@@ -488,7 +489,7 @@ def solve_every_bridge_type_with_each_kit(ae, site, inputs):
     out with each kit, and `type_goldens` plans them. `PLANNED_CASE` and every solve of a `JOINED`
     type are planned here, each by itself, and have to plan with no finding."""
     cases = bridge_cases()
-    (site / "bridge_cases.ae").write_text("".join(cases.values()))
+    (assembly(site) / "bridge_cases.ae").write_text("".join(cases.values()))
     results = solve_stale(ae, site, inputs)
     assert sorted(results) == sorted(cases), sorted(results)
     for name, result in results.items():
@@ -501,12 +502,16 @@ def solve_every_bridge_type_with_each_kit(ae, site, inputs):
     # A solved file of an element that the site does not declare stops a plan, so each is put back
     # for its own plan alone.
     held = {path: path.read_bytes() for name in planned for path in solved_files(site, name)}
+    # A solve keeps only the declared elements in the table of whose each solved file is, so the
+    # solve over the built structure would leave the later ones stale.
+    table = bindings(site).read_bytes()
     for path in held:
         path.unlink()
     for name in planned:
-        (site / "bridge_cases.ae").write_text(cases[name])
+        (assembly(site) / "bridge_cases.ae").write_text(cases[name])
         for path in solved_files(site, name):
             path.write_bytes(held[path])
+        bindings(site).write_bytes(table)
         cells = assert_plan(ae, site, inputs)
         if name == PLANNED_CASE:
             solve_over_the_built_structure(ae, site, inputs, cells)
@@ -530,13 +535,13 @@ def solve_over_the_built_structure(ae, site, inputs, cells):
 
 
 def solved_files(site, name):
-    return [site / "data/solved" / f"{name}.{member}" for member in STRUCTURE_FILES]
+    return [assembly(site) / "data/solved" / f"{name}.{member}" for member in STRUCTURE_FILES]
 
 
 def plan_what_carries_a_slanted_road(ae, site, inputs, name):
     """Solve and plan one of the carrying cases. The site is its own, since the road's formation
     could not be planned without the structure that carried it."""
-    (site / "bridge_cases.ae").write_text(SLANTED_ROAD + carrying_cases()[name])
+    (assembly(site) / "bridge_cases.ae").write_text(SLANTED_ROAD + carrying_cases()[name])
     results = solve_stale(ae, site, inputs)
     assert name in results, sorted(results)
     for solved, result in results.items():
@@ -547,7 +552,7 @@ def plan_what_carries_a_slanted_road(ae, site, inputs, name):
 
 def leave_no_design(site):
     for name in ("post.ae", "road.ae", "structure.ae"):
-        (site / name).unlink()
+        (assembly(site) / name).unlink()
 
 
 def plan_what_a_kit_draws(ae, site):

@@ -17,6 +17,7 @@ import unittest
 from unittest.mock import call, patch
 
 from fixture_capture import AIR
+from fixture_world import assembly, receipts
 import gate
 from gate_capture import DIRT, GRASS, SAND, SOURCE, STONE, Capture, block_state, flat_capture
 from gate_cases import (
@@ -333,15 +334,16 @@ class RunTest(unittest.TestCase):
     def delete(self, **changes):
         """A run of a case that deletes its bridge's design after the apply."""
         site = self.root / "deletion-site"
-        solved = site / "data/solved"
+        folder = assembly(site)
+        solved = folder / "data/solved"
         solved.mkdir(parents=True, exist_ok=True)
-        (site / "road.ae").write_text("road upper {\n}\n")
-        (site / "bridge.ae").write_text("bridge arch {\n}\n")
+        (folder / "road.ae").write_text("road upper {\n}\n")
+        (folder / "bridge.ae").write_text("bridge arch {\n}\n")
         for name in ("upper.solved", "arch.solved"):
             (solved / name).write_text(name)
         self.run_.site = site
         deletion = Deletion("bridge.ae", (UNCARRIED,))
-        designs = (site / "road.ae", site / "bridge.ae")
+        designs = (folder / "road.ae", folder / "bridge.ae")
         return self.go(designs=designs, deletes=deletion, **changes)
 
     def test_a_deletion_is_planned_and_refused_between_the_check_and_the_rollback(self):
@@ -356,9 +358,9 @@ class RunTest(unittest.TestCase):
             ],
             calls[calls.index("capture after") : calls.index("rollback r-1") + 1],
         )
-        self.assertEqual(["data/solved/upper.solved", "road.ae"], self.run_.planned_over)
-        self.assertTrue((self.run_.site / "data/solved/arch.solved").is_file())
-        self.assertTrue((self.run_.site / "bridge.ae").is_file())
+        self.assertEqual(["bay/data/solved/upper.solved", "bay/road.ae"], self.run_.planned_over)
+        self.assertTrue((assembly(self.run_.site) / "data/solved/arch.solved").is_file())
+        self.assertTrue((assembly(self.run_.site) / "bridge.ae").is_file())
         self.assertEqual([finding(UNCARRIED)], result["stopped"]["findings"])
         self.assertEqual(0, result["stopped_changes"]["count"])
 
@@ -424,7 +426,7 @@ class RunTest(unittest.TestCase):
             ],
             calls[calls.index("capture after") : calls.index("plan taken_out") + 1],
         )
-        self.assertIn("remove = yes", (self.run_.site / "bridge.ae").read_text())
+        self.assertIn("remove = yes", (assembly(self.run_.site) / "bridge.ae").read_text())
         self.assertEqual(0, result["take_out_changes"]["count"])
 
     def test_only_a_case_that_moves_says_what_stands_after_a_move(self):
@@ -469,7 +471,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual(
             ["bridge arch {\n  moved = yes\n}\n", "road lower {\n}\n"], self.run_.fresh_designs
         )
-        self.assertIn("moved = yes", (self.run_.site / "bridge.ae").read_text())
+        self.assertIn("moved = yes", (assembly(self.run_.site) / "bridge.ae").read_text())
 
     def test_a_move_needs_every_element_in_the_plan_it_is_compared_with(self):
         self.run_.fresh = []
@@ -1165,7 +1167,7 @@ class OutstandingTest(unittest.TestCase):
                 (4, "rollback", "done"),
                 (5, "apply", "rolled_back"),
             ):
-                receipt = root / "site/receipts" / f"r-{number:012}"
+                receipt = receipts(root / "site") / f"r-{number:012}"
                 receipt.mkdir(parents=True)
                 record = {"receipt_id": receipt.name, "kind": kind, "state": state}
                 (receipt / "receipt.json").write_text(json.dumps(record))
@@ -1348,7 +1350,7 @@ class CaseTest(unittest.TestCase):
             with self.subTest(case=name):
                 case, ground = CASES[name], PROOF_CASES[proof]
                 low, high = (", ".join(map(str, corner)) for corner in ground.box)
-                (site,) = [design for design in case.designs if design.name == "site.ae"]
+                (site,) = [design for design in case.designs if design.name == "assembly.ae"]
 
                 self.assertEqual(ground.box, case.box)
                 self.assertEqual(ground.world(), case.world())

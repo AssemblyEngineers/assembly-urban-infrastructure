@@ -11,6 +11,7 @@ from fixture_ae import run
 from fixture_bridge import BRIDGE_FILES, bridge, prepare, solve_and_accept, selectors
 from fixture_capture import planned_cells
 from fixture_publication import private_site
+from fixture_world import assembly, assembly_file
 import shipped_kits
 
 # The highest dirt of the flat ground that the bridges stand over.
@@ -149,7 +150,7 @@ def the_edges_of_the_steps_of_a_kit(name, runtime, target):
     roles = shipped_kits.read(name).roles
     with private_site(target) as site:
         prepare(site, designs(f"urban_infrastructure:kits/{name}.aekit"))
-        declared = site / "site.ae"
+        declared = assembly_file(site)
         narrow, wide = BOUNDS
         assert narrow in declared.read_text()
         declared.write_text(declared.read_text().replace(narrow, wide))
@@ -159,9 +160,9 @@ def the_edges_of_the_steps_of_a_kit(name, runtime, target):
         text = (shipped_kits.KITS / f"{name}.aekit").read_text()
         plain, removed = re.subn(r"(?m)^ *curb_step = .*\n", "", text)
         assert removed == 1
-        (site / "data/kits").mkdir(parents=True, exist_ok=True)
-        (site / "data/kits/plain_copy.aekit").write_text(plain)
-        (site / "bridge.ae").write_text(designs("kits/plain_copy.aekit"))
+        (assembly(site) / "data/kits").mkdir(parents=True, exist_ok=True)
+        (assembly(site) / "data/kits/plain_copy.aekit").write_text(plain)
+        (assembly(site) / "bridge.ae").write_text(designs("kits/plain_copy.aekit"))
         as_before = planned(ae, site, inputs)
 
     for line, cells in stepped.items():
@@ -193,7 +194,7 @@ def over_supports(name, runtime, target):
     cap = shipped_kits.block_of(roles["cap"])[0]
     with private_site(target) as site:
         prepare(site, designs(f"urban_infrastructure:kits/{name}.aekit", lines, "std_bents"))
-        declared = site / "site.ae"
+        declared = assembly_file(site)
         declared.write_text(declared.read_text().replace(*BOUNDS))
         inputs = selectors(site, block_at=flat, chunks_x=CHUNKS[0], chunks_z=CHUNKS[1])
         cells = planned(runtime / "ae", site, inputs, lines)

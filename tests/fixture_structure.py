@@ -1,4 +1,4 @@
-"""What the test structures in fixture/structure.ae plan, when they have to be solved again and what
+"""What the test structures in fixture/bay/structure.ae plan, when they have to be solved again and what
 stops their solve, all against the real runtime.
 
 Two have a path of their own and two carry the stand-in road. `arc` and `over` name no kit and get
@@ -20,6 +20,7 @@ from fixture_kits import inputs_with_the_kit_blocks, with_hand_built
 from fixture_parallel import on_private_site
 from fixture_publication import private_site
 from fixture_road import EAST_LEG, ROAD_FILES
+from fixture_world import LOCK, assembly, full, state
 
 COMPONENT = "structurefixture"
 STRUCTURES = ("arc", "ramp", "over", "span")
@@ -141,7 +142,7 @@ def solve(ae, site, inputs, *names):
 
 def offered(site):
     """The solutions that solves have staged for the editor to apply."""
-    return list(site.glob(".ae/jobs/*/solution"))
+    return list(state(site).glob("jobs/*/solution"))
 
 
 def input_members(site, name):
@@ -257,7 +258,7 @@ def solve_the_site(ae, site, inputs):
 def follow_the_road(ae, site, inputs):
     """Moving the road's line makes the road stale, and with it what carries it, and one solve
     answers for all three."""
-    edit(site / "road.ae", ROAD_LINE, MOVED_ROAD_LINE)
+    edit(assembly(site) / "road.ae", ROAD_LINE, MOVED_ROAD_LINE)
     stale, dependency = ("AE3005", "stale"), ("AE3003", "dependency")
     assert_waits(ae, site, inputs, {"road": stale, "over": dependency, "span": dependency})
     order = solve(ae, site, inputs, "road", "over", "span")
@@ -268,8 +269,8 @@ def follow_the_road(ae, site, inputs):
 
 def follow_the_named_kit(ae, site, inputs):
     """A cell of a kit makes stale what uses that kit. A file nobody names makes nothing stale."""
-    kit = site / "data/kits/brick.aekit"
-    spare = site / "data/kits/spare.aekit"
+    kit = assembly(site) / "data/kits/brick.aekit"
+    spare = assembly(site) / "data/kits/spare.aekit"
     shutil.copyfile(kit, spare)
     for change in (("kit brick", "kit spare"), ('["dd"]', '["d."]')):
         edit(spare, *change)
@@ -291,12 +292,12 @@ def follow_the_named_kit(ae, site, inputs):
 
 
 def locked(site):
-    return json.loads((site / "ae.lock").read_text())
+    return json.loads((site / LOCK).read_text())
 
 
 def follow_the_named_type(ae, site, inputs):
     """An edit of a type that the site declares makes stale what names it and nothing else."""
-    edit(site / "structure.ae", "up = -1 part = beam", "up = -2 part = beam")
+    edit(assembly(site) / "structure.ae", "up = -1 part = beam", "up = -2 part = beam")
     assert_stale(ae, site, inputs, "span")
     solve(ae, site, inputs, "span")
     cells = assert_plan(ae, site, inputs, SHARED)
@@ -310,7 +311,7 @@ def change_the_library(ae, site, entry_name, old, new):
     installed = lock["components"].pop(COMPONENT).removeprefix("sha256:")
     del lock["libraries"][COMPONENT]
     changed = site.parent / "changed.jar"
-    with zipfile.ZipFile(site / ".ae/components" / (installed + ".jar")) as jar:
+    with zipfile.ZipFile(state(site) / "components" / (installed + ".jar")) as jar:
         with zipfile.ZipFile(changed, "w") as copy:
             for entry in jar.infolist():
                 data = jar.read(entry)
@@ -318,7 +319,7 @@ def change_the_library(ae, site, entry_name, old, new):
                     assert old in data, data
                     data = data.replace(old, new)
                 copy.writestr(entry, data)
-    (site / "ae.lock").write_text(json.dumps(lock))
+    (site / LOCK).write_text(json.dumps(lock))
     run(ae, site, "component", "add", "--file", str(changed))
 
 
@@ -346,14 +347,14 @@ def follow_the_default_kit(ae, site, inputs):
 def miss_the_default_library(ae, site, inputs):
     """A default type or kit that the site does not have is the Engine's AE2344, at the name of
     each element that relies on it."""
-    original = (site / "ae.lock").read_text()
+    original = (site / LOCK).read_text()
     lock = locked(site)
     del lock["libraries"][COMPONENT]
-    (site / "ae.lock").write_text(json.dumps(lock))
+    (site / LOCK).write_text(json.dumps(lock))
 
     event = run(ae, site, "plan", *inputs, expect=1)[-1]
     assert event["event"] == "refused", event
-    declared = (site / "structure.ae").read_text().splitlines()
+    declared = (assembly(site) / "structure.ae").read_text().splitlines()
     found = [
         (finding["code"], finding["cause"], finding["name"], declared[finding["line"] - 1])
         for finding in event["findings"]
@@ -367,7 +368,7 @@ def miss_the_default_library(ae, site, inputs):
         (*no_type, "test_structure over {"),
         (*no_kit, "test_structure over {"),
     ], found
-    (site / "ae.lock").write_text(original)
+    (site / LOCK).write_text(original)
 
 
 def keep(box):
@@ -472,7 +473,7 @@ def solve_and_stop(ae, site, inputs, name, reason, member):
     (stop,) = result["report"]["stops"]
     subject = stop.get("subject")
     found = None if subject is None else (subject["element"], subject["member"])
-    assert found == (None if member is None else (name, member)), stop
+    assert found == (None if member is None else (full(name), member)), stop
 
 
 def stop_for_what_the_check_finds(ae, site):
@@ -544,9 +545,9 @@ def carry_a_stretch_of_a_bent_road(ae, site):
     """A tower at the end of a stretch of a road passes blocks of the road's deck beyond the
     stretch. The layout leaves them to the road, and the check lets the tower stand on through
     them."""
-    (site / "post.ae").unlink()
-    (site / "road.ae").write_text(BENT_ROAD)
-    (site / "structure.ae").write_text(SLIM_SUSPENSION + BENT_STRETCH)
+    (assembly(site) / "post.ae").unlink()
+    (assembly(site) / "road.ae").write_text(BENT_ROAD)
+    (assembly(site) / "structure.ae").write_text(SLIM_SUSPENSION + BENT_STRETCH)
     inputs = inputs_with_the_kit_blocks(site)
     results = solve_stale(ae, site, inputs)
     assert list(results) == ["road", "one"], results
@@ -561,9 +562,9 @@ def carry_a_stretch_of_a_bent_road(ae, site):
 
 def stop_each_design(ae, site, inputs):
     """Planning asks for a solve of an edited structure, and the solve says what is wrong."""
-    design = site / "structure.ae"
+    design = assembly(site) / "structure.ae"
     accepted = design.read_text()
-    (site / "data/kits/bare.aekit").write_text(
+    (assembly(site) / "data/kits/bare.aekit").write_text(
         'kit bare {\n  version = 1\n  roles = { rail = "minecraft:bricks" }\n  legend = {}\n}\n'
     )
     for name, change, reason, member in STOPS:
@@ -578,8 +579,8 @@ def declare_alone(site, structure):
     """Leave one structure as the whole site, so that a solve of what is stale and a plan are of it
     alone. A plan would stop at the fixture's road, which nothing else here carries."""
     for name in ("post.ae", "road.ae"):
-        (site / name).unlink()
-    (site / "structure.ae").write_text(structure)
+        (assembly(site) / name).unlink()
+    (assembly(site) / "structure.ae").write_text(structure)
 
 
 ARC_ALONE = "test_structure arc {\n  " + ARC_PATH + "\n  radius = [4]\n  width = 3\n}\n"
@@ -602,7 +603,7 @@ def stop_without_the_beam(ae, site, inputs, name, kit):
     ), result["report"]
     (stop,) = result["report"]["stops"]
     subject = stop["subject"]
-    assert (subject["element"], subject["member"]) == ("test_beam", "guides"), stop
+    assert (subject["element"], subject["member"]) == (full("test_beam"), "guides"), stop
 
 
 def lose_a_role_of_the_named_kit(ae, site):
@@ -611,7 +612,7 @@ def lose_a_role_of_the_named_kit(ae, site):
     inputs = selectors(site)
     solve(ae, site, inputs, "ramp")
 
-    edit(site / "data/kits/brick.aekit", '    beam = "minecraft:gray_concrete"\n', "")
+    edit(assembly(site) / "data/kits/brick.aekit", '    beam = "minecraft:gray_concrete"\n', "")
 
     assert_stale(ae, site, inputs, "ramp")
     stop_without_the_beam(
@@ -637,7 +638,7 @@ def refuse_a_block_the_registry_lacks(ae, site):
     declare_alone(site, RAMP_ALONE)
     inputs = selectors(site)
     solve(ae, site, inputs, "ramp")
-    kit = site / "data/kits/brick.aekit"
+    kit = assembly(site) / "data/kits/brick.aekit"
     accepted = kit.read_text()
     solved = solved_payload(site, "ramp", "solved")
 
@@ -665,7 +666,7 @@ SIDES = ("east", "north", "south", "west")
 
 def with_a_railing(site, inputs):
     """The inputs with a registry that also lists the railing."""
-    directory = site / ".ae/registry"
+    directory = state(site) / "registry"
     listed = json.loads((directory / (inputs[1] + ".json")).read_bytes())
     listed["mods"]["fixturemod"] = "1.0.0"
     listed["blocks"][RAILING] = {
@@ -684,7 +685,7 @@ def refuse_a_block_whose_sides_no_pack_describes(ae, site):
     kit that writes them out is taken at its word."""
     declare_alone(site, RAMP_ALONE)
     inputs = with_a_railing(site, selectors(site))
-    kit = site / "data/kits/brick.aekit"
+    kit = assembly(site) / "data/kits/brick.aekit"
     edit(kit, "minecraft:bricks", RAILING)
 
     one = ("ramp", "--component", COMPONENT, "--solver", "deck")
@@ -695,7 +696,7 @@ def refuse_a_block_whose_sides_no_pack_describes(ae, site):
     assert (block_finding["code"], block_finding["cause"]) == ("AE2601", "undescribed_state"), event
     assert RAILING in block_finding["message"], event
     assert (kit_finding["code"], kit_finding["name"]) == ("AE2340", "kits/brick.aekit"), event
-    assert not (site / "data/solved/ramp.solved").exists()
+    assert not (assembly(site) / "data/solved/ramp.solved").exists()
 
     written = ",".join(side + "=false" for side in SIDES)
     edit(kit, RAILING, RAILING + "[" + written + "]")
@@ -744,7 +745,7 @@ def plan_a_climb_on_a_slant(ae, site, inputs):
 
 def stop_for_a_protection(ae, site, inputs):
     """A protected box stops the solve of the structure that would touch it."""
-    (site / "protection.ae").write_text(
+    (assembly(site) / "protection.ae").write_text(
         "protection yard {\n  box = { min = [20, -58, 24] max = [20, -58, 24] }\n}\n"
     )
 

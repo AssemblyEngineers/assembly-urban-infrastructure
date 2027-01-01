@@ -10,7 +10,6 @@ words. A stop and a deletion are held to the place and the figures they name.
 from contextlib import contextmanager
 from itertools import groupby
 import json
-import shutil
 from types import SimpleNamespace
 
 from fixture_ae import run, solve_stale
@@ -19,6 +18,7 @@ from fixture_bridge import CHECKED
 from fixture_capture import AIR, canonical, planned_cells, save_capture
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
+from fixture_world import assembly, add_design, full, state
 from gate_capture import Capture
 from gate_cases import CASES
 from gate_engine import (
@@ -51,12 +51,12 @@ ROAD_BLOCKS = ("minecraft:gray_concrete", "minecraft:smooth_stone")
 
 def prepare(site, case, without=()):
     """The site with the designs of a gate case and no other, as the gate makes it."""
-    for design in site.glob("*.ae"):
+    for design in assembly(site).glob("*.ae"):
         if design.is_file():
             design.unlink()
     for design in case.designs:
         if design.name not in without:
-            shutil.copyfile(design, site / design.name)
+            add_design(site, design)
 
 
 def selectors(site, proof):
@@ -67,9 +67,9 @@ def selectors(site, proof):
         listed["blocks"].setdefault(name, block)
     return (
         "--registry",
-        save_capture(site / ".ae/registry", listed),
+        save_capture(state(site) / "registry", listed),
         "--snapshot",
-        save_capture(site / ".ae/snapshots", world),
+        save_capture(state(site) / "snapshots", world),
     )
 
 
@@ -84,9 +84,9 @@ def solve(ae, site, inputs):
 def saved(site):
     """The bytes of every solved file and solver store of a site."""
     return {
-        file.relative_to(site).as_posix(): file.read_bytes()
+        file.relative_to(assembly(site)).as_posix(): file.read_bytes()
         for folder in SOLUTIONS
-        for file in (site / folder).rglob("*")
+        for file in (assembly(site) / folder).rglob("*")
         if file.is_file()
     }
 
@@ -346,7 +346,7 @@ def low_soffit_stops(runtime, target):
     )
     assert reports[0]["summary"] == reason, reports[0]
     (stop,) = reports[0]["stops"]
-    assert stop["subject"] == {"element": BRIDGE, "member": "path"}, stop
+    assert stop["subject"] == {"element": full(BRIDGE), "member": "path"}, stop
     # The place: the road's blocks on its higher side under the deck. Station 14 is the first of
     # them along the line.
     higher, height = proof.points["road_high_z"][0], proof.points["road_high_y"]

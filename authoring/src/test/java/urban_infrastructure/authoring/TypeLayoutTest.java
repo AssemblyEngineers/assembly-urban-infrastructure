@@ -26,8 +26,8 @@ import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedSlotPoint;
 
-/// Lays types out whole, with the built-in types of the library, the three of `fixture/types.ae`
-/// and a type of each rule.
+/// Lays types out whole, with the built-in types of the library, the three of
+/// `fixture/bay/types.ae` and a type of each rule.
 final class TypeLayoutTest {
   private static final long FLOOR = 40;
 

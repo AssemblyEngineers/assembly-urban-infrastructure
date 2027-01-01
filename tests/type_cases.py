@@ -15,6 +15,7 @@ from fixture_capture import AIR, GROUND_Y
 from fixture_runtime import ROOT
 from gate_capture import BEDROCK, STONE, block_state, flat_capture
 import shipped_kits
+from fixture_world import assembly_text, world_text
 
 DESIGNS = ROOT / "tests/gate-cases/types"
 LINES = ("straight", "curved")
@@ -27,6 +28,7 @@ ROW_WIDTH = 300
 GAP = 2
 COMPONENTS = ("earthworks", "urban_infrastructure", "roadfixture", "structurefixture",
               "walltunnelfixture")
+WORLD = "urban_infrastructure_types"
 
 
 @dataclass(frozen=True)
@@ -235,17 +237,10 @@ def extent(found):
     return tuple(max(one.origin[axis] + one.size[axis] for one in found) - 1 for axis in (0, 1))
 
 
-def site(found):
+def bounds(found):
+    """The assembly's bounds, as `ae` writes them."""
     x, z = extent(found)
-    components = ", ".join(f'"{name}"' for name in COMPONENTS)
-    return (
-        "site urban_infrastructure_types {\n"
-        "  language = 1\n"
-        f"  uses = [{components}]\n"
-        '  dimension = "minecraft:overworld"\n'
-        f"  bounds = {{ min = [0, {BED}, 0] max = [{x}, {TOP}, {z}] }}\n"
-        "}\n"
-    )
+    return f"{{ min = [0, {BED}, 0] max = [{x}, {TOP}, {z}] }}"
 
 
 def box():
@@ -298,7 +293,8 @@ def files(found=None):
     found = found or cases()
     header = "# Written by `./gradlew writeTypeGoldens` from tests/type_cases.py.\n"
     return {
-        "site.ae": header + site(found),
+        "world.ae": header + world_text(WORLD, list(COMPONENTS)),
+        "assembly.ae": header + assembly_text(bounds(found)),
         "types.ae": header + "\n".join(design(one) for one in found),
     }
 

@@ -6,6 +6,7 @@ from contextlib import contextmanager
 
 from fixture_beside import Built, removed
 from fixture_publication import private_site
+from fixture_world import assembly, assembly_file
 
 KIT = """kit wide {
   version = 1
@@ -83,10 +84,10 @@ def upper_texts(*members, crosses="lower", line="[[40, 84, 28], [40, 84, 52]]"):
 def crossing(runtime, target, lower=COVERED, upper=COVERED, floor=ground):
     with private_site(target) as site:
         built = Built(runtime, site, chunks=(4, 4), ground=floor)
-        text = (site / "site.ae").read_text()
-        (site / "site.ae").write_text(text.replace("max = [63, 8, 63]", "max = [63, 120, 63]"))
-        (site / "data/kits/wide.aekit").write_text(KIT)
-        (site / "types.ae").write_text(
+        text = assembly_file(site).read_text()
+        assembly_file(site).write_text(text.replace("max = [63, 8, 63]", "max = [63, 120, 63]"))
+        (assembly(site) / "data/kits/wide.aekit").write_text(KIT)
+        (assembly(site) / "types.ae").write_text(
             f"bridge_type lower_t {{\n{lower}}}\nbridge_type upper_t {{\n{upper}}}\n"
         )
         yield built

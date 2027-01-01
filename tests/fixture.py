@@ -59,6 +59,7 @@ from fixture_wall_water import WALL_WATER_CHECKS
 from fixture_walls import WALL_KIND_CHECKS
 from fixture_weir_pools import POOL_CHECKS
 from fixture_weirs import WEIR_CHECKS
+from fixture_world import LOCK, add_design, assembly, assembly_file, state, world_file
 from type_goldens import TYPE_CHECKS
 
 FIXTURE = ROOT / "fixture"
@@ -102,12 +103,12 @@ def add_components(runtime, site, jars, expect=0):
 def check_lock(site, jars):
     """The lock names exactly the requested jars, and the site holds their bytes."""
     expected = {name: "sha256:" + sha(jar.read_bytes()) for name, jar in jars.items()}
-    locked = json.loads((site / "ae.lock").read_text()).get("components")
+    locked = json.loads((site / LOCK).read_text()).get("components")
     if locked != expected:
         raise ValueError(f"The component lock does not match the requested jars: {locked}")
     for name, fingerprint in expected.items():
         digest = fingerprint.removeprefix("sha256:")
-        if sha((site / ".ae/components" / (digest + ".jar")).read_bytes()) != digest:
+        if sha((state(site) / "components" / (digest + ".jar")).read_bytes()) != digest:
             raise ValueError(f"The installed {name} component differs from the requested jar")
 
 
@@ -128,9 +129,10 @@ def install(runtime, target, component, earthworks, post, road, structure, walls
     }
     jars.update(zip(("lanefixture", "pennantfixture"), dependents))
     with staging_site(target) as site:
-        for name in ("site.ae", "settings.ae", "types.ae", "post.ae", "road.ae", "structure.ae"):
-            shutil.copyfile(FIXTURE / name, site / name)
-        shutil.copytree(FIXTURE / "data", site / "data")
+        add_design(site, world_file(FIXTURE))
+        for name in ("assembly.ae", "settings.ae", "types.ae", "post.ae", "road.ae", "structure.ae"):
+            add_design(site, assembly(FIXTURE) / name)
+        shutil.copytree(assembly(FIXTURE) / "data", assembly(site) / "data")
         add_components(runtime, site, jars.values())
         check_lock(site, jars)
         selectors(site)
@@ -184,7 +186,7 @@ def assert_plan(ae, site, inputs, height):
 def assert_bad_road_waits_for_solve(ae, site, inputs):
     """A road with an accepted formation, edited into members no deck can be laid from, asks to be
     solved again, and the solve says why."""
-    design = site / "road.ae"
+    design = assembly(site) / "road.ae"
     accepted = design.read_text()
     one = ("road", "--component", "roadfixture", "--solver", "formation")
     for written, edit, reason in ROAD_EDITS:
@@ -207,7 +209,7 @@ def verify_solve_and_plan(runtime, target):
     """
     ae = runtime / "ae"
     with private_site(target) as site:
-        (site / "structure.ae").write_text(OVER)
+        (assembly(site) / "structure.ae").write_text(OVER)
         inputs = selectors(site)
         absent = {"post": "absent", "road": "absent"}
         assert_waits_for_solve(ae, site, inputs, absent, blocked=["over"])
@@ -220,7 +222,7 @@ def verify_solve_and_plan(runtime, target):
         deck = assert_plan(ae, site, inputs, height=2)
         check_formation(solved_payload(site, "road", "formation"), deck)
 
-        design = site / "post.ae"
+        design = assembly(site) / "post.ae"
         text = design.read_text()
         edited = text.replace("height = 2", "height = 3")
         assert edited != text, text
@@ -249,8 +251,8 @@ def verify_type_names(runtime, target):
     )
     with private_site(target) as site:
         for name in ("post.ae", "road.ae", "structure.ae"):
-            (site / name).unlink()
-        types = site / "types.ae"
+            (assembly(site) / name).unlink()
+        types = assembly(site) / "types.ae"
         written = types.read_text()
         inputs = selectors(site)
         for old, new, wanted in edits:
@@ -266,9 +268,9 @@ def verify_earthwork_follows_road(runtime, target):
     """An earthwork that lists the road in `fits` solves after it, in one `ae solve --stale`."""
     ae = runtime / "ae"
     with private_site(target) as site:
-        (site / "post.ae").unlink()
-        (site / "structure.ae").unlink()
-        shutil.copyfile(FIXTURE / "grade.ae", site / "grade.ae")
+        (assembly(site) / "post.ae").unlink()
+        (assembly(site) / "structure.ae").unlink()
+        add_design(site, assembly(FIXTURE) / "grade.ae")
         results = solve_stale(ae, site, selectors(site))
         assert list(results) == ["road", "grade"], list(results)
         assert all(result["outcome"] == "done" for result in results.values()), results
@@ -280,7 +282,8 @@ def verify_allow_list(runtime, component, earthworks, forbidden):
     pack = validate_runtime(runtime)
     with tempfile.TemporaryDirectory() as folder:
         site = Path(folder)
-        shutil.copyfile(FIXTURE / "site.ae", site / "site.ae")
+        add_design(site, world_file(FIXTURE))
+        add_design(site, assembly_file(FIXTURE))
         jars = (pack, earthworks, component, forbidden)
         event = add_components(runtime, site, jars, expect=1)[-1]
         assert event["event"] == "refused", event
@@ -291,7 +294,7 @@ def verify_allow_list(runtime, component, earthworks, forbidden):
             "postfixture",
         ), finding
         assert 'in "fixture.post.Material": "java.lang.System"' in finding["message"], finding
-        assert not (site / "ae.lock").exists()
+        assert not (site / LOCK).exists()
     print("allow-list refusal:", finding["message"])
 
 

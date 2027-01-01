@@ -9,6 +9,7 @@ from fixture_capture import AIR, planned_cells
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
+from fixture_world import assembly
 
 TOP = fixture_bridge.TOP
 FENCE = "minecraft:dark_oak_fence"
@@ -36,7 +37,7 @@ def lamps(*members):
 
 def write(site, **designs):
     for name, text in designs.items():
-        (site / DESIGNS[name][0]).write_text(text)
+        (assembly(site) / DESIGNS[name][0]).write_text(text)
 
 
 def solved(ae, site, inputs):
@@ -157,7 +158,7 @@ def lamps_on_a_bridge_with_banks(runtime, target):
 
     with private_site(target) as site:
         fixture_bridge.prepare(site, "")
-        (site / "arch.ae").write_text(fixture_bridge.own("arch", 16))
+        (assembly(site) / "arch.ae").write_text(fixture_bridge.own("arch", 16))
         write(site, grade=earthwork(areas, ["arch"]))
         inputs = fixture_bridge.selectors(site)
         inputs, _, _ = settled(ae, site, inputs, ["arch", "grade"])
@@ -231,10 +232,10 @@ def a_road_of_stone_with_bollards_across_it(runtime, target):
 
     with private_site(target) as site:
         fixture_bridge.prepare(site, "")
-        kit = (site / "data/kits/road.aekit").read_text()
+        kit = (assembly(site) / "data/kits/road.aekit").read_text()
         for block in ("gray_concrete", "smooth_stone"):
             kit = kit.replace(f'"minecraft:{block}"', '"minecraft:stone"')
-        (site / "data/kits/stone.aekit").write_text(kit)
+        (assembly(site) / "data/kits/stone.aekit").write_text(kit)
         write(site, road=road, grade=earthwork(areas, ["road"]))
         inputs = fixture_bridge.selectors(site)
         inputs, _, _ = settled(ae, site, inputs, ["grade", "road"])

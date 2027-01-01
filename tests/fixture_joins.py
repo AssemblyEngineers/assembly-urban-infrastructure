@@ -6,6 +6,7 @@ import shutil
 
 from fixture_publication import private_site
 from fixture_tunnels import FILLED, ROADS, Ground, differences
+from fixture_world import assembly
 
 DECK = -29
 # Each road: its corners, the radius at each inner one, the last station of its first structure, and
@@ -98,7 +99,7 @@ def end_to_end(kinds, splits, runtime, target, width=5, climb=0, mound=0, line="
     with private_site(target) as site:
         ground = Ground(runtime, site, lambda land: land.ground(top), uses=ROADS)
         if width != 5:
-            kit = site / "data/kits/road.aekit"
+            kit = assembly(site) / "data/kits/road.aekit"
             kit.write_text(f"{kit.read_text()}\nsection deck_{width} {{\n  bay = 1\n"
                            f'  at = [{width // 2}, 0]\n  rows = ["c{"d" * (width - 2)}c"]\n}}\n')
         ground.write(f"road road {{\n  line = [[{x}, {DECK}, {z}], [{far_x}, {deck(far_x - x)}, {far_z}]]\n"
@@ -229,10 +230,10 @@ def one_taken_out(line, kinds, runtime, target):
         design = structure(line, kinds, 0).replace("\n}\n", "\n  remove = yes\n}\n")
         ground.write(design, NAMES[0] + ".ae")
         settle(ground, (("AE4091", NAMES[0]),))
-        for saved in (site / (NAMES[0] + ".ae"),
-                      *(site / "data/solved").glob(NAMES[0] + ".*")):
+        for saved in (assembly(site) / (NAMES[0] + ".ae"),
+                      *(assembly(site) / "data/solved").glob(NAMES[0] + ".*")):
             saved.unlink()
-        shutil.rmtree(site / "data/stores/urban_infrastructure" / NAMES[0])
+        shutil.rmtree(assembly(site) / "data/stores/urban_infrastructure" / NAMES[0])
         settle(ground, hanging)
         now = ground.now()
     with private_site(target) as site:

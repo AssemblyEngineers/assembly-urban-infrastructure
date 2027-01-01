@@ -26,6 +26,7 @@ from fixture_parallel import on_private_site
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
 from fixture_runtime import ROOT
+from fixture_world import assembly, create, full, state
 from gate_capture import STONE, flat_capture
 import shipped_kits
 import type_cases
@@ -43,13 +44,7 @@ WATER = range(16, 49)
 CHUNKS = (9, 6)
 WIDTH = 5
 BOUNDS = "min = [0, -64, 0] max = [143, 20, 95]"
-SITE = f"""site urban_infrastructure_long_spans {{
-  language = 1
-  uses = ["earthworks", "urban_infrastructure"]
-  dimension = "minecraft:overworld"
-  bounds = {{ {BOUNDS} }}
-}}
-"""
+USES = ["earthworks", "urban_infrastructure"]
 
 
 @dataclass(frozen=True)
@@ -168,9 +163,9 @@ def flat_ground(site, last_x, last_z):
     one["box"] = {"cx": -1, "cz": -1, "count_x": wide, "count_z": deep}
     return (
         "--registry",
-        save_capture(site / ".ae/registry", type_cases.registry()),
+        save_capture(state(site) / "registry", type_cases.registry()),
         "--snapshot",
-        save_capture(site / ".ae/snapshots", one),
+        save_capture(state(site) / "snapshots", one),
     )
 
 
@@ -178,7 +173,7 @@ def large_spans(ae, site):
     """Every course solves with all its supports, passes the check and plans with no finding."""
     designs, (last_x, last_z) = placed_courses()
     bounds = f"min = [0, -64, 0] max = [{last_x}, 40, {last_z}]"
-    prepare(site, {"bridge.ae": designs}, SITE.replace(BOUNDS, bounds))
+    prepare(site, {"bridge.ae": designs}, bounds)
     inputs = flat_ground(site, last_x, last_z)
 
     results = solve_stale(ae, site, inputs, timeout=LARGE_TIMEOUT)
@@ -225,11 +220,11 @@ def block_at(x, y, z):
 
 def selectors(site, terrain=block_at, chunks=CHUNKS):
     registry, snapshot = world(site)
-    registries = site / ".ae/registry"
+    registries = state(site) / "registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
     listed["blocks"] |= shipped_kits.registry()
     listed["blocks"].setdefault("minecraft:water", family(False))
-    captured = json.loads((site / ".ae/snapshots" / (snapshot + ".json")).read_bytes())
+    captured = json.loads((state(site) / "snapshots" / (snapshot + ".json")).read_bytes())
     wide, deep = chunks
     captured["box"] |= {"count_x": wide, "count_z": deep}
     captured["chunks"] = [chunk(x, z, {}, terrain) for z in range(deep) for x in range(wide)]
@@ -237,17 +232,17 @@ def selectors(site, terrain=block_at, chunks=CHUNKS):
         "--registry",
         save_capture(registries, listed),
         "--snapshot",
-        save_capture(site / ".ae/snapshots", captured),
+        save_capture(state(site) / "snapshots", captured),
     )
 
 
-def prepare(site, designs, site_text=SITE):
-    for found in site.glob("*.ae"):
+def prepare(site, designs, bounds=BOUNDS, uses=USES):
+    for found in assembly(site).glob("*.ae"):
         if found.is_file():
             found.unlink()
-    (site / "site.ae").write_text(site_text)
+    create(site, "urban_infrastructure_long_spans", uses, f"{{ {bounds} }}")
     for name, text in designs.items():
-        (site / name).write_text(text)
+        (assembly(site) / name).write_text(text)
 
 
 def results(ae, site):
@@ -329,7 +324,7 @@ def too_long(ae, site):
     )
     assert result["report"]["summary"] == reason, result["report"]
     (stop,) = result["report"]["stops"]
-    assert stop["subject"] == {"element": "std_truss", "member": "max_span"}, stop
+    assert stop["subject"] == {"element": full("std_truss"), "member": "max_span"}, stop
 
 
 def rim_block_at(x, y, z):
@@ -419,10 +414,9 @@ def over_a_slanted_road(ae, site):
     )
     members = ("carries = road", "type = std_suspension")
     designs = {"road": ("road.ae", ROAD_FILES), "arch": ("bridge.ae", BRIDGE_FILES)}
-    site_text = SITE.replace(BOUNDS, "min = [0, -64, 0] max = [95, 20, 63]").replace(
-        '"urban_infrastructure"]', '"urban_infrastructure", "roadfixture"]'
-    )
-    prepare(site, {"road.ae": road, "bridge.ae": bridge("arch", members)}, site_text)
+    designs_written = {"road.ae": road, "bridge.ae": bridge("arch", members)}
+    bounds = "min = [0, -64, 0] max = [95, 20, 63]"
+    prepare(site, designs_written, bounds, [*USES, "roadfixture"])
     inputs = selectors(site, slant_block_at)
 
     def solve_again():
@@ -440,7 +434,7 @@ def over_a_slanted_road(ae, site):
     count, inputs = plan_into_the_world(ae, site, inputs)
     assert count == 0, count
 
-    (site / "bridge.ae").write_text(bridge("arch", (*members, "from = 6", "to = 61")))
+    (assembly(site) / "bridge.ae").write_text(bridge("arch", (*members, "from = 6", "to = 61")))
     solve_again()
     count, inputs = plan_into_the_world(ae, site, inputs)
     assert count, "the bridge did not move"
@@ -448,7 +442,7 @@ def over_a_slanted_road(ae, site):
     count, inputs = plan_into_the_world(ae, site, inputs)
     assert count == 0, count
 
-    for file in [site / "bridge.ae", *(site / "data/solved").glob("arch.*")]:
+    for file in [assembly(site) / "bridge.ae", *(assembly(site) / "data/solved").glob("arch.*")]:
         file.unlink()
     event = run(ae, site, "plan", *inputs)[-1]
     assert event["event"] == "finished", event

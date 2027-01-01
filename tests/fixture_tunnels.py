@@ -22,6 +22,7 @@ from fixture_capture import AIR, MIN_Y, canonical, family, planned_cells, save_c
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_runtime import ROOT
+from fixture_world import assembly, create, state
 from proof import terrain
 import shipped_kits
 import type_cases
@@ -82,29 +83,23 @@ test_tunnel lit {{
 }}
 """
 
-SITE = f"""site urban_infrastructure_tunnels {{
-  language = 1
-  uses = [{", ".join(f'"{name}"' for name in type_cases.COMPONENTS)}]
-  dimension = "minecraft:overworld"
-  bounds = {{ min = [0, {type_cases.BED}, 0] max = [{LAST + 8}, {type_cases.TOP}, {LIT_Z + 8}] }}
-}}
-"""
+BOUNDS = f"{{ min = [0, {type_cases.BED}, 0] max = [{LAST + 8}, {type_cases.TOP}, {LIT_Z + 8}] }}"
 
 
 def prepare(site):
     """Put the two tunnels and the kit with the gable in a site, and give the plan's inputs."""
-    for design in site.glob("*.ae"):
+    for design in assembly(site).glob("*.ae"):
         if design.is_file():
             design.unlink()
-    shutil.rmtree(site / "data/solved", ignore_errors=True)
-    (site / "site.ae").write_text(SITE)
-    (site / "tunnels.ae").write_text(DESIGN)
+    shutil.rmtree(assembly(site) / "data/solved", ignore_errors=True)
+    create(site, "urban_infrastructure_tunnels", list(type_cases.COMPONENTS), BOUNDS)
+    (assembly(site) / "tunnels.ae").write_text(DESIGN)
     plain = (ROOT / "library/data/kits/plain_stone.aekit").read_text()
-    kits = site / "data/kits"
+    kits = assembly(site) / "data/kits"
     kits.mkdir(parents=True, exist_ok=True)
     (kits / "gabled.aekit").write_text(plain.replace("kit plain_stone {", "kit gabled {") + GABLE)
-    registry = save_capture(site / ".ae/registry", type_cases.registry())
-    snapshot = save_capture(site / ".ae/snapshots", type_cases.world())
+    registry = save_capture(state(site) / "registry", type_cases.registry())
+    snapshot = save_capture(state(site) / "snapshots", type_cases.world())
     return ("--registry", registry, "--snapshot", snapshot)
 
 
@@ -196,29 +191,24 @@ class Ground:
 
     def __init__(self, runtime, site, shape, chunks=(4, 3), top=-10, uses=USES):
         self.ae, self.site = runtime / "ae", site
-        for file in site.glob("*.ae"):
+        for file in assembly(site).glob("*.ae"):
             if file.is_file():
                 file.unlink()
-        shutil.rmtree(site / "data/solved", ignore_errors=True)
-        names = ", ".join(f'"{name}"' for name in uses)
-        (site / "site.ae").write_text(
-            "site tunnels_on_ground {\n  language = 1\n"
-            f"  uses = [{names}]\n"
-            '  dimension = "minecraft:overworld"\n'
-            f"  bounds = {{ min = [0, {MIN_Y}, 0] "
-            f"max = [{16 * chunks[0] - 1}, {top}, {16 * chunks[1] - 1}] }}\n"
-            "}\n")
+        shutil.rmtree(assembly(site) / "data/solved", ignore_errors=True)
+        bounds = (f"{{ min = [0, {MIN_Y}, 0] "
+                  f"max = [{16 * chunks[0] - 1}, {top}, {16 * chunks[1] - 1}] }}")
+        create(site, "tunnels_on_ground", list(uses), bounds)
         land = terrain.Land(*chunks)
         shape(land)
         snapshot = land.snapshot()
         self.inputs = (
-            "--registry", save_capture(site / ".ae/registry", registry(snapshot)),
-            "--snapshot", save_capture(site / ".ae/snapshots", snapshot))
+            "--registry", save_capture(state(site) / "registry", registry(snapshot)),
+            "--snapshot", save_capture(state(site) / "snapshots", snapshot))
         self.start = self.now()
 
     def now(self):
         """Every block of the capture that is not air, by position."""
-        path = self.site / ".ae/snapshots" / (self.inputs[3] + ".json")
+        path = state(self.site) / "snapshots" / (self.inputs[3] + ".json")
         found = {}
         for chunk in json.loads(path.read_bytes())["chunks"]:
             runs, held, at = chunk["runs"], chunk["palette"], 0
@@ -239,7 +229,7 @@ class Ground:
         self.start = self.now()
 
     def write(self, design, name="tunnel.ae"):
-        (self.site / name).write_text(design)
+        (assembly(self.site) / name).write_text(design)
 
     def stops(self, design, *words, name="tunnel.ae"):
         """Solve the design, which has to stop for a reason that holds every one of `words`."""
@@ -486,8 +476,8 @@ def a_bored_line(shape, runtime, target):
 
         if shape == "straight":
             # Deleting an element leaves its blocks, and its solved files leave with it.
-            (site / "tunnel.ae").unlink()
-            for file in (site / "data/solved").glob("tube.*"):
+            (assembly(site) / "tunnel.ae").unlink()
+            for file in (assembly(site) / "data/solved").glob("tube.*"):
                 file.unlink()
             assert ground.plan() == {}
     print(f"bored a {shape} tunnel, moved it and moved it back")
@@ -599,8 +589,8 @@ def earthworks_at_the_faces(ground, design):
     assert differences(built, ground.now()) == [], "moved back"
 
     for name in ("tube", "grade", "grade_far"):
-        (ground.site / ("tunnel.ae" if name == "tube" else name + ".ae")).unlink()
-        for file in (ground.site / "data/solved").glob(name + ".*"):
+        (assembly(ground.site) / ("tunnel.ae" if name == "tube" else name + ".ae")).unlink()
+        for file in (assembly(ground.site) / "data/solved").glob(name + ".*"):
             file.unlink()
     assert ground.plan(notices=FILLED) == {}
 
@@ -948,8 +938,8 @@ def a_covered_line(shape, runtime, target):
         if shape == "straight":
             # Deleting the two leaves their blocks, and their solved files leave with them.
             for name in ("tube", "grade"):
-                (site / ("tunnel.ae" if name == "tube" else name + ".ae")).unlink()
-                for file in (site / "data/solved").glob(name + ".*"):
+                (assembly(site) / ("tunnel.ae" if name == "tube" else name + ".ae")).unlink()
+                for file in (assembly(site) / "data/solved").glob(name + ".*"):
                     file.unlink()
             assert ground.plan(notices=FILLED) == {}
     print(f"covered a {shape} tunnel with an earthwork, moved it and moved it back")
@@ -1300,8 +1290,8 @@ def portals(shape, runtime, target):
         ground = Ground(runtime, site, land, chunks=(8, 7))
         if shape == "drawn":
             plain = (ROOT / "library/data/kits/plain_stone.aekit").read_text()
-            (site / "data/kits").mkdir(parents=True, exist_ok=True)
-            (site / "data/kits/gabled.aekit").write_text(
+            (assembly(site) / "data/kits").mkdir(parents=True, exist_ok=True)
+            (assembly(site) / "data/kits/gabled.aekit").write_text(
                 plain.replace("kit plain_stone {", "kit gabled {") + GABLE)
         ground.write(design(path))
         summaries = ground.accept()
@@ -1704,7 +1694,7 @@ def a_wall_slot_at_a_portal(runtime, target):
         assert "The near portal stands at station" in told, told
         built = ground.build(notices=FILLED)
         plain = (ROOT / "library/data/kits/plain_stone.aekit").read_text()
-        kits = site / "data/kits"
+        kits = assembly(site) / "data/kits"
         kits.mkdir(parents=True, exist_ok=True)
         (kits / "sconce.aekit").write_text(
             plain.replace("kit plain_stone {", "kit sconce {")

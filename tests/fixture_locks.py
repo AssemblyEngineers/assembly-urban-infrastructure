@@ -17,6 +17,7 @@ from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_wall_water import CUTS, WATER, Wet, applied, assert_holds, solid, water_of
 from fixture_walls import built_cells, shaped
+from fixture_world import assembly, add_design, world_file
 from gate_capture import SOURCE, block_state
 from gate_cases import CASES
 from gate_engine import Plan, planned_elements
@@ -85,9 +86,9 @@ class Canal:
         capture, box = shaped(chunks, ground, shape)
         self.case = Wet(runtime / "ae", site, capture, box)
         self.site = site
-        (site / "data/kits").mkdir(parents=True, exist_ok=True)
+        (assembly(site) / "data/kits").mkdir(parents=True, exist_ok=True)
         shutil.copyfile(
-            shipped_kits.KITS / "modern_concrete.aekit", site / "data/kits/modern_concrete.aekit"
+            shipped_kits.KITS / "modern_concrete.aekit", assembly(site) / "data/kits/modern_concrete.aekit"
         )
 
     def at(self, u, w):
@@ -127,7 +128,7 @@ class Canal:
             return
         fits = fits if fits is not None else [*locks, "head_water", "tail_water"]
         high = self.cell(self.length - 1, 12, 31)
-        (self.site / "ground.ae").write_text(
+        (assembly(self.site) / "ground.ae").write_text(
             "earthwork grade {\n"
             f"  areas = [{{ box = {{ min = [0, {-self.drop - 14}, 0] max = {list(high)} }} }}]\n"
             "  cut_slope = 1\n  fill_slope = 1\n  replant = none\n"
@@ -362,10 +363,10 @@ def a_lock_moved_changed_opened_closed_and_deleted(runtime, target):
 
         # A deleted design takes nothing back: rolling a plan back does that.
         for name in ("lock.ae", "ground.ae"):
-            (site / name).unlink()
-        for file in [*(site / "data").glob("*/step.*"), *(site / "data").glob("*/grade.*")]:
+            (assembly(site) / name).unlink()
+        for file in [*(assembly(site) / "data").glob("*/step.*"), *(assembly(site) / "data").glob("*/grade.*")]:
             file.unlink()
-        for folder in (site / "data/stores").glob("*/*"):
+        for folder in (assembly(site) / "data/stores").glob("*/*"):
             shutil.rmtree(folder)
         canal.case.designs = {}
         assert canal.case.plan() == {}
@@ -419,7 +420,7 @@ def water_flowing_in_an_open_lock(runtime, target):
 
 def use_pennants(site):
     """Let the design name the parts of the pennant fixture."""
-    settings = site / "site.ae"
+    settings = world_file(site)
     uses = settings.read_text()
     settings.write_text(
         uses.replace('"urban_infrastructure"', '"urban_infrastructure", "pennantfixture"')
@@ -489,7 +490,7 @@ def parts_in_a_file_of_their_own(runtime, target):
             canal = Canal(runtime, site)
             lines = ("upper = head_water", "lower = tail_water", f"gates = {gates}")
             canal.write(canal.waters() + lock("step", canal.path(), *lines))
-            (site / "parts.ae").write_text(TOP_LEAF + LOW_LEAF)
+            (assembly(site) / "parts.ae").write_text(TOP_LEAF + LOW_LEAF)
             use_pennants(site)
             print("parts in a file of their own, gates", gates, flush=True)
 
@@ -628,7 +629,7 @@ def the_gate_cases_of_a_lock(runtime, target):
         with private_site(target) as site:
             case = Wet(runtime / "ae", site, gate.world(), ((0, -64, 0), (95, 31, 63)))
             for design in gate.designs:
-                shutil.copyfile(design, site / design.name)
+                add_design(site, design)
             case.designs = {"step": ("lock.ae", STRUCTURE_FILES), "grade": ("ground.ae", "solved")}
             case.solve()
             before = water_of(case.now())

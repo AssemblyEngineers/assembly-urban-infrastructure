@@ -23,6 +23,7 @@ from gate_engine import Plan, planned_elements
 from gate_run import check_plan
 from proof.terrain import registry
 import shipped_kits
+from fixture_world import state
 
 BRIDGE = "span"
 DECK = 8
@@ -52,9 +53,9 @@ def solved(runtime, target, name):
             prepare(one, case)
             inputs = (
                 "--registry",
-                save_capture(one / ".ae/registry", listed),
+                save_capture(state(one) / "registry", listed),
                 "--snapshot",
-                save_capture(one / ".ae/snapshots", world),
+                save_capture(state(one) / "snapshots", world),
             )
             summaries = solve(ae, one, inputs)
             answers.append((inputs, summaries, saved(one), plan(ae, one, inputs)))

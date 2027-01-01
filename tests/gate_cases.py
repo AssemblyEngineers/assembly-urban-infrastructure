@@ -7,6 +7,7 @@ from typing import Callable
 
 from fixture_capture import AIR, GROUND_Y, SOIL_DEPTH
 from fixture_runtime import ROOT
+from fixture_world import full
 from gate_capture import (
     DIRT,
     SAND,
@@ -291,7 +292,10 @@ def capped_world():
 
 POST = Case(
     name="post",
-    designs=(ROOT / "fixture/site.ae", ROOT / "fixture/post.ae"),
+    designs=tuple(
+        ROOT / "fixture" / name
+        for name in ("world.ae", "bay/assembly.ae", "bay/post.ae")
+    ),
     world=lambda: flat_capture(-1, -1, 3, 3),
     box=((0, -64, 0), (15, 8, 15)),
     water_diff_must_be_empty=True,
@@ -303,7 +307,10 @@ POST = Case(
 # shows that a new earthwork is solved and its ground store accepted.
 PAD_POST = Case(
     name="pad-post",
-    designs=tuple(DESIGNS / "pad-post" / name for name in ("site.ae", "grade.ae", "post.ae")),
+    designs=tuple(
+        DESIGNS / "pad-post" / name
+        for name in ("world.ae", "assembly.ae", "grade.ae", "post.ae")
+    ),
     world=rock_world,
     box=((0, -64, 0), (15, 8, 15)),
     water_diff_must_be_empty=True,
@@ -315,7 +322,9 @@ PAD_POST = Case(
 # that fluid ticks run in the forceloaded chunks with no player online.
 BANK_LEAK = Case(
     name="bank-leak",
-    designs=(DESIGNS / "bank-leak/site.ae", DESIGNS / "bank-leak/breach.ae"),
+    designs=tuple(
+        DESIGNS / "bank-leak" / name for name in ("world.ae", "assembly.ae", "breach.ae")
+    ),
     world=bank_world,
     box=((1024, -64, 1024), (1039, 8, 1039)),
     water_diff_must_be_empty=True,
@@ -330,7 +339,11 @@ BANK_LEAK = Case(
 # toward those again, so `planTest` holds the shape of a wall beside a slab or a stair.
 CAPPED_WALLS = Case(
     name="capped-walls",
-    designs=(ROOT / "fixture/site.ae", DESIGNS / "capped-walls/walls.ae"),
+    designs=(
+        ROOT / "fixture/world.ae",
+        ROOT / "fixture/bay/assembly.ae",
+        DESIGNS / "capped-walls/walls.ae",
+    ),
     world=capped_world,
     box=((0, -64, 0), (15, 8, 15)),
     water_diff_must_be_empty=True,
@@ -343,7 +356,7 @@ CAPPED_WALLS = Case(
 # where each structure stands. Each camera is named for its structure.
 TYPES = Case(
     name="types",
-    designs=tuple(type_cases.DESIGNS / name for name in ("site.ae", "types.ae")),
+    designs=tuple(type_cases.DESIGNS / name for name in ("world.ae", "assembly.ae", "types.ae")),
     world=type_cases.world,
     box=type_cases.box(),
     water_diff_must_be_empty=True,
@@ -361,7 +374,10 @@ TYPES = Case(
 # fill them. `planTest` holds the plan of the same world and design to the same cells.
 PIERS_IN_WATER = Case(
     name="piers-in-water",
-    designs=tuple(DESIGNS / "piers-in-water" / name for name in ("site.ae", "bridge.ae")),
+    designs=tuple(
+        DESIGNS / "piers-in-water" / name
+        for name in ("world.ae", "assembly.ae", "bridge.ae")
+    ),
     world=pool_world,
     box=((0, -64, 0), (31, -40, 31)),
     water_diff_must_be_empty=False,
@@ -407,7 +423,10 @@ def dammed_valley_world():
 # and design to the same cells.
 DAMMED_VALLEY = Case(
     name="dammed-valley",
-    designs=tuple(DESIGNS / "dammed-valley" / name for name in ("site.ae", "dam.ae", "pond.ae")),
+    designs=tuple(
+        DESIGNS / "dammed-valley" / name
+        for name in ("world.ae", "assembly.ae", "dam.ae", "pond.ae")
+    ),
     world=dammed_valley_world,
     box=((24, -10, 6), (54, 14, 42)),
     water_diff_must_be_empty=False,
@@ -449,7 +468,7 @@ CULVERT_THROUGH = Case(
     name="culvert-through",
     designs=tuple(
         DESIGNS / "culvert-through" / name
-        for name in ("site.ae", "road.ae", "pipe.ae", "ground.ae")
+        for name in ("world.ae", "assembly.ae", "road.ae", "pipe.ae", "ground.ae")
     ),
     world=culvert_world,
     box=((16, -16, 16), (79, 16, 63)),
@@ -476,7 +495,10 @@ def lock_case(name, cameras, **changes):
     and the earthwork that digs them, in one plan."""
     return Case(
         name=name,
-        designs=tuple(DESIGNS / name / design for design in ("site.ae", "lock.ae", "ground.ae")),
+        designs=tuple(
+            DESIGNS / name / design
+            for design in ("world.ae", "assembly.ae", "lock.ae", "ground.ae")
+        ),
         world=lock_world,
         box=((16, -24, 16), (79, 16, 47)),
         water_diff_must_be_empty=False,
@@ -521,7 +543,10 @@ OPEN_LOCK = lock_case(
 # fixture check holds the plan of the same world and design to these cells.
 WEIR = Case(
     name="weir",
-    designs=tuple(DESIGNS / "weir" / name for name in ("site.ae", "weir.ae", "ground.ae")),
+    designs=tuple(
+        DESIGNS / "weir" / name
+        for name in ("world.ae", "assembly.ae", "weir.ae", "ground.ae")
+    ),
     world=lock_world,
     box=((16, -24, 16), (79, 16, 47)),
     water_diff_must_be_empty=False,
@@ -550,7 +575,10 @@ def canal_world():
 # last one, and none of that water may be outside the walled drop.
 CANAL = Case(
     name="canal",
-    designs=tuple(DESIGNS / "canal" / name for name in ("site.ae", "canal.ae", "ground.ae")),
+    designs=tuple(
+        DESIGNS / "canal" / name
+        for name in ("world.ae", "assembly.ae", "canal.ae", "ground.ae")
+    ),
     world=canal_world,
     box=((16, -30, 16), (111, 16, 47)),
     water_diff_must_be_empty=False,
@@ -581,7 +609,10 @@ def spillway_world():
 # else: beside the opening the dam still holds the lake.
 SPILLWAY = Case(
     name="spillway",
-    designs=tuple(DESIGNS / "spillway" / name for name in ("site.ae", "dam.ae", "pond.ae")),
+    designs=tuple(
+        DESIGNS / "spillway" / name
+        for name in ("world.ae", "assembly.ae", "dam.ae", "pond.ae")
+    ),
     world=spillway_world,
     box=((16, -10, 6), (54, 14, 42)),
     water_diff_must_be_empty=False,
@@ -597,7 +628,10 @@ SPILLWAY = Case(
 )
 
 
-def viaduct(name, cameras, designs=("site.ae", "road.ae", "bridge.ae"), ground=None, **changes):
+VIADUCT = ("world.ae", "assembly.ae", "road.ae", "bridge.ae")
+
+
+def viaduct(name, cameras, designs=VIADUCT, ground=None, **changes):
     """A case of the viaduct gate: a bridge over the roads of a proof case's ground, whose box is
     that of the proof case. `ground` names the proof case where the gate case has another name."""
     proof = PROOF_CASES[ground or name]
@@ -641,7 +675,7 @@ LOW_SOFFIT = viaduct(
 LOW_SOFFIT_SETTING = viaduct(
     "low-soffit-setting",
     (Camera("the low deck over the road", (51, 3, 12), 0.0, -5.0),),
-    designs=("site.ae", "settings.ae", "road.ae", "bridge.ae"),
+    designs=("world.ae", "assembly.ae", "settings.ae", "road.ae", "bridge.ae"),
     ground="low-soffit",
 )
 
@@ -657,10 +691,15 @@ DELETED_BRIDGE = viaduct(
             (
                 "AE5009",
                 "viaduct",
-                "viaduct is gone from the design, but blocks it built still stand: to take it out, "
-                "put it back, set remove = yes, solve, apply the plan, then delete it.",
+                f"{full('viaduct')} is gone from the design, but blocks it built still stand: to "
+                "take it out, put it back, set remove = yes, solve, apply the plan, then "
+                "delete it.",
             ),
-            ("AE4173", "upper", "No element carries this span of upper: stations 10 to 97"),
+            (
+                "AE4173",
+                "upper",
+                f"No element carries this span of {full('upper')}: stations 10 to 97",
+            ),
         ),
     ),
 )
@@ -677,7 +716,10 @@ def tower_water():
 # the water. The towers of the suspension bridge stand in it, on footings in the bed.
 THROUGH_ARCH = Case(
     name="through-arch",
-    designs=tuple(DESIGNS / "through-arch" / name for name in ("site.ae", "bridge.ae")),
+    designs=tuple(
+        DESIGNS / "through-arch" / name
+        for name in ("world.ae", "assembly.ae", "bridge.ae")
+    ),
     world=proof_world("through-arch"),
     box=PROOF_CASES["through-arch"].box,
     water_diff_must_be_empty=True,
@@ -690,7 +732,9 @@ THROUGH_ARCH = Case(
 )
 TRUSS = Case(
     name="truss",
-    designs=tuple(DESIGNS / "truss" / name for name in ("site.ae", "bridge.ae")),
+    designs=tuple(
+        DESIGNS / "truss" / name for name in ("world.ae", "assembly.ae", "bridge.ae")
+    ),
     world=channel_world,
     box=((0, -64, 0), (95, 31, 47)),
     water_diff_must_be_empty=True,
@@ -702,7 +746,10 @@ TRUSS = Case(
 )
 SUSPENSION = Case(
     name="suspension",
-    designs=tuple(DESIGNS / "suspension" / name for name in ("site.ae", "bridge.ae")),
+    designs=tuple(
+        DESIGNS / "suspension" / name
+        for name in ("world.ae", "assembly.ae", "bridge.ae")
+    ),
     world=proof_world("through-arch"),
     box=PROOF_CASES["through-arch"].box,
     water_diff_must_be_empty=False,
@@ -719,7 +766,10 @@ SUSPENSION = Case(
 # two arms gives way to the one with a single arm, since each stands with the road on one side.
 CLIMBING_CURVE = Case(
     name="climbing-curve",
-    designs=tuple(DESIGNS / "climbing-curve" / name for name in ("site.ae", "bridge.ae")),
+    designs=tuple(
+        DESIGNS / "climbing-curve" / name
+        for name in ("world.ae", "assembly.ae", "bridge.ae")
+    ),
     world=proof_world("climbing-curve"),
     box=PROOF_CASES["climbing-curve"].box,
     water_diff_must_be_empty=True,
@@ -734,7 +784,10 @@ CLIMBING_CURVE = Case(
 # bollards, fence posts with a rail, and the fixture kit's pylons with a wire.
 STREET_LAMPS = Case(
     name="street-lamps",
-    designs=tuple(DESIGNS / "street-lamps" / name for name in ("site.ae", "street.ae", "parts.ae")),
+    designs=tuple(
+        DESIGNS / "street-lamps" / name
+        for name in ("world.ae", "assembly.ae", "street.ae", "parts.ae")
+    ),
     world=proof_world("lamps"),
     box=PROOF_CASES["lamps"].box,
     water_diff_must_be_empty=True,
@@ -762,7 +815,10 @@ SHARED_FENCES = tuple(
 )
 MOVED_LAMPS = Case(
     name="moved-lamps",
-    designs=tuple(DESIGNS / "moved-lamps" / name for name in ("site.ae", "bridge.ae")),
+    designs=tuple(
+        DESIGNS / "moved-lamps" / name
+        for name in ("world.ae", "assembly.ae", "bridge.ae")
+    ),
     world=proof_world("lamps"),
     box=PROOF_CASES["lamps"].box,
     water_diff_must_be_empty=True,
@@ -777,7 +833,8 @@ MOVED_LAMPS = Case(
 RIDGE_TUNNEL = Case(
     name="ridge-tunnel",
     designs=tuple(
-        DESIGNS / "ridge-tunnel" / name for name in ("site.ae", "tunnel.ae", "grade.ae")
+        DESIGNS / "ridge-tunnel" / name
+        for name in ("world.ae", "assembly.ae", "tunnel.ae", "grade.ae")
     ),
     world=proof_world("ridge-tunnel"),
     box=PROOF_CASES["ridge-tunnel"].box,
@@ -813,7 +870,8 @@ PIERS_TAKEN_OUT = replace(
     PIERS_IN_WATER,
     name="piers-taken-out",
     designs=(
-        DESIGNS / "piers-in-water/site.ae",
+        DESIGNS / "piers-in-water/world.ae",
+        DESIGNS / "piers-in-water/assembly.ae",
         DESIGNS / "piers-taken-out/built/bridge.ae",
     ),
     water_displaced=footings((7, 14, 21)),
@@ -841,7 +899,7 @@ def wall_case(name, designs, cameras, **changes):
 # it that its returns close. `planTest` follows it down to the rock and floods the hollow.
 HOLLOW_WALL = wall_case(
     "hollow-wall",
-    ("site.ae", "wall.ae"),
+    ("world.ae", "assembly.ae", "wall.ae"),
     (
         Camera("the face of the wall", (12, 10, 23), -90.0, 5.0),
         Camera("the closed hollow behind it", (34, 20, 23), 90.0, 45.0),
@@ -854,7 +912,7 @@ HOLLOW_WALL = wall_case(
 # the ground up to the wall's top.
 WALL_AND_EARTHWORK = wall_case(
     "wall-and-earthwork",
-    ("site.ae", "wall.ae", "grade.ae"),
+    ("world.ae", "assembly.ae", "wall.ae", "grade.ae"),
     (
         Camera("the face of the wall", (12, 10, 60), -90.0, 5.0),
         Camera("the ground behind the wall", (40, 26, 60), 90.0, 45.0),
@@ -875,7 +933,10 @@ def meadow_world():
 # that the wall holds up. `planTest` reads the slope of that ground in the built blocks.
 WALL_AND_FILL = Case(
     name="wall-and-fill",
-    designs=tuple(DESIGNS / "wall-and-fill" / name for name in ("site.ae", "wall.ae", "grade.ae")),
+    designs=tuple(
+        DESIGNS / "wall-and-fill" / name
+        for name in ("world.ae", "assembly.ae", "wall.ae", "grade.ae")
+    ),
     world=meadow_world,
     box=((16, -8, 0), (47, 31, 47)),
     water_diff_must_be_empty=True,
@@ -893,7 +954,7 @@ WALL_AND_FILL = Case(
 # plan of the same world and designs to the same cells.
 QUAY_AND_DAM = wall_case(
     "quay-and-dam",
-    ("site.ae", "quay.ae", "dam.ae"),
+    ("world.ae", "assembly.ae", "quay.ae", "dam.ae"),
     (
         Camera("the quay from the lake", (26, 8, 24), -90.0, 20.0),
         Camera("the quay from the land", (56, 14, 24), 90.0, 30.0),
@@ -916,7 +977,8 @@ QUAY_AND_DAM = wall_case(
 WALL_TYPES = Case(
     name="wall-types",
     designs=tuple(
-        wall_type_cases.DESIGNS / name for name in ("site.ae", "walls.ae", "grade.ae")
+        wall_type_cases.DESIGNS / name
+        for name in ("world.ae", "assembly.ae", "walls.ae", "grade.ae")
     ),
     world=wall_type_cases.world,
     box=wall_type_cases.box(),
@@ -946,7 +1008,7 @@ SEWER_NETWORK = Case(
     name="sewer-network",
     designs=tuple(
         DESIGNS / "sewer-network" / name
-        for name in ("site.ae", "main.ae", "branch.ae", "under.ae", "drain.ae")
+        for name in ("world.ae", "assembly.ae", "main.ae", "branch.ae", "under.ae", "drain.ae")
     ),
     world=sewer_world,
     box=((16, -32, 16), (79, 8, 79)),

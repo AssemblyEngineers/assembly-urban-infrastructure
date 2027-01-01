@@ -6,6 +6,7 @@ import unittest
 from fixture_runtime import ROOT
 from proof import terrain
 import shipped_kits
+from fixture_world import assembly
 
 # The fields of a type that name something in the kit, as `docs/types.md` marks them.
 ROLE_FIELDS = ("part", "footing", "cap", "coping", "rib", "portal", "abutment")
@@ -91,7 +92,7 @@ def built_in_names():
 
 def joint_entries():
     """The kit's brace entries that a type names as a `joint`, each with the entry it closes."""
-    files = [*sorted((ROOT / "library").glob("*.ae")), ROOT / "fixture/types.ae"]
+    files = [*sorted((ROOT / "library").glob("*.ae")), assembly(ROOT / "fixture") / "types.ae"]
     text = shipped_kits.uncommented("".join(file.read_text() for file in files))
     records = re.findall(r"\{ brace = (\w+) joint = (\w+) ", text)
     return {joint: brace for brace, joint in records}

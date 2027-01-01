@@ -19,18 +19,13 @@ from fixture_measure import every, mirrored
 from fixture_parallel import on_private_site
 from fixture_runtime import ROOT
 from fixture_viaduct import runs
+from fixture_world import assembly, create, add_design, state
 from proof.catalog import CASES
 from proof.terrain import registry
 import shipped_kits
 
 UNPLANNED = ROOT / "fixture/unplanned"
-SITE = """site urban_infrastructure_unplanned {
-  language = 1
-  uses = ["earthworks", "urban_infrastructure"]
-  dimension = "minecraft:overworld"
-  bounds = { min = [0, -64, 0] max = [111, 47, 95] }
-}
-"""
+BOUNDS = "{ min = [0, -64, 0] max = [111, 47, 95] }"
 
 
 # The wall has to close at 19 stations, where one 7 long would leave a slit beside each abutment.
@@ -68,14 +63,14 @@ bridge shallow_crossing {
 
 def prepare(site):
     """The five designs, the copies and their kits, alone in the site."""
-    for design in site.glob("*.ae"):
+    for design in assembly(site).glob("*.ae"):
         if design.is_file():
             design.unlink()
-    (site / "site.ae").write_text(SITE)
+    create(site, "urban_infrastructure_unplanned", ["earthworks", "urban_infrastructure"], BOUNDS)
     for design in UNPLANNED.glob("*.ae"):
-        shutil.copyfile(design, site / design.name)
-    (site / "copies.ae").write_text(COPIES)
-    shutil.copytree(UNPLANNED / "data", site / "data", dirs_exist_ok=True)
+        add_design(site, design)
+    (assembly(site) / "copies.ae").write_text(COPIES)
+    shutil.copytree(UNPLANNED / "data", assembly(site) / "data", dirs_exist_ok=True)
 
 
 def selectors(site):
@@ -86,9 +81,9 @@ def selectors(site):
         listed["blocks"].setdefault(name, block)
     return (
         "--registry",
-        save_capture(site / ".ae/registry", listed),
+        save_capture(state(site) / "registry", listed),
         "--snapshot",
-        save_capture(site / ".ae/snapshots", world),
+        save_capture(state(site) / "snapshots", world),
     )
 
 

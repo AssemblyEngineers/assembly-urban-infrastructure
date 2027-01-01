@@ -22,6 +22,7 @@ from fixture_capture import (
     SOIL_DEPTH,
     canonical,
     family,
+    named,
     planned_cells,
     save_capture,
     world,
@@ -29,6 +30,7 @@ from fixture_capture import (
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
+from fixture_world import assembly, assembly_file, bindings, full, state
 from gate_cases import CASES
 from gate_diff import holds_fluid
 from proof.catalog import CASES as PROOF_CASES
@@ -137,7 +139,7 @@ def selectors(site, standing=None, block_at=block_at, chunks_x=CHUNKS_X, chunks_
     `standing` gives the blocks of a case's own by position, `block_at` another ground than the
     gorge and `chunks_x` and `chunks_z` how many chunks of it the site is long and wide."""
     registry, snapshot = world(site)
-    registries = site / ".ae/registry"
+    registries = state(site) / "registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
     listed["blocks"] |= shipped_kits.registry()
     for name in ("seagrass", "oak_log", "oak_leaves", "torch", "rail"):
@@ -150,7 +152,7 @@ def selectors(site, standing=None, block_at=block_at, chunks_x=CHUNKS_X, chunks_
     halves = {"default": {"half": "lower"}, "properties": {"half": ["lower", "upper"]}}
     listed["blocks"]["minecraft:tall_grass"] = family(False) | {"states": halves}
     listed["blocks"].setdefault("minecraft:grass_block", family(True))
-    captured = json.loads((site / ".ae/snapshots" / (snapshot + ".json")).read_bytes())
+    captured = json.loads((state(site) / "snapshots" / (snapshot + ".json")).read_bytes())
     captured["box"]["count_x"] = chunks_x
     captured["box"]["count_z"] = chunks_z
     captured["chunks"] = [
@@ -160,7 +162,7 @@ def selectors(site, standing=None, block_at=block_at, chunks_x=CHUNKS_X, chunks_
         "--registry",
         save_capture(registries, listed),
         "--snapshot",
-        save_capture(site / ".ae/snapshots", captured),
+        save_capture(state(site) / "snapshots", captured),
     )
 
 
@@ -203,7 +205,7 @@ def read_plan(plan):
     cells = {}
     for page in sorted((plan / "cells").glob("*.json")):
         for cell in json.loads(page.read_bytes()):
-            owner = (cell["owner"] or {}).get("element")
+            owner = (named(cell)["owner"] or {}).get("element")
             change = (cell["from"]["block"], cell.get("to", AIR)["block"])
             cells.setdefault(owner, {})[tuple(cell["at"])] = change
     report = plan / "reports/urban_infrastructure.bridge.json"
@@ -242,8 +244,8 @@ def assert_deck(cells, z, first=2, last=29):
 
 def prepare(site, design):
     for name in ("post.ae", "road.ae", "structure.ae", "types.ae"):
-        (site / name).unlink()
-    (site / "bridge.ae").write_text(design)
+        (assembly(site) / name).unlink()
+    (assembly(site) / "bridge.ae").write_text(design)
 
 
 def own_paths(runtime, target):
@@ -300,7 +302,7 @@ def legs_in_an_s_curve(runtime, target):
     )
     with private_site(target) as site:
         prepare(site, design)
-        declared = site / "site.ae"
+        declared = assembly_file(site)
         narrow = "max = [31, 8, 31]"
         assert narrow in declared.read_text()
         declared.write_text(declared.read_text().replace(narrow, "max = [175, 63, 79]"))
@@ -367,7 +369,7 @@ def close_built_gaps(runtime, target):
         prepare(site, design)
         inputs = selectors(site)
         # The first solve needs a matching history. Give its slabs only their two single forms.
-        directory = site / ".ae/registry"
+        directory = state(site) / "registry"
         registry = json.loads((directory / (inputs[1] + ".json")).read_bytes())
         slab = registry["blocks"]["minecraft:polished_andesite_slab"]
         slab["states"]["properties"]["type"].remove("double")
@@ -378,24 +380,24 @@ def close_built_gaps(runtime, target):
         summary = solve_and_accept(ae, site, single, designs)
         built = {tuple(cell["at"]): cell["to"] for cell in planned_cells(plan(ae, site, single))}
         gaps = {
-            (x, y, z): state
-            for (x, y, z), state in built.items()
-            if state["block"] == "minecraft:polished_andesite_slab" and (x, y - 1, z) in built
+            (x, y, z): held
+            for (x, y, z), held in built.items()
+            if held["block"] == "minecraft:polished_andesite_slab" and (x, y - 1, z) in built
         }
         assert gaps
-        for at, state in gaps.items():
+        for at, held in gaps.items():
             x, y, z = at
             below = "minecraft:stone_bricks" if x in (2, 29) else "minecraft:polished_andesite"
             assert built[x, y - 1, z]["block"] == below, at
-            assert state["properties"] == {"type": "top", "waterlogged": "false"}, at
+            assert held["properties"] == {"type": "top", "waterlogged": "false"}, at
         inputs = with_hand_built(site, inputs, built)
 
         assert solve_and_accept(ae, site, inputs, designs) == summary
         changes = {tuple(cell["at"]): cell["to"] for cell in planned_cells(plan(ae, site, inputs))}
         assert changes.keys() == gaps.keys(), (changes, gaps)
-        for at, state in changes.items():
-            assert state["block"] == gaps[at]["block"], at
-            assert state["properties"] == {"type": "double", "waterlogged": "false"}, at
+        for at, held in changes.items():
+            assert held["block"] == gaps[at]["block"], at
+            assert held["properties"] == {"type": "double", "waterlogged": "false"}, at
 
 
 def carrying_a_road(runtime, target):
@@ -410,7 +412,7 @@ def carrying_a_road(runtime, target):
     }
     with private_site(target) as site:
         prepare(site, bridge("arch", ("carries = road", "type = std_bents")))
-        (site / "road.ae").write_text(ROAD)
+        (assembly(site) / "road.ae").write_text(ROAD)
         inputs = with_hand_built(site, selectors(site), grass)
         designs = {"road": ("road.ae", ROAD_FILES), "arch": ("bridge.ae", BRIDGE_FILES)}
         solve_and_accept(ae, site, inputs, designs)
@@ -424,12 +426,12 @@ def carrying_a_road(runtime, target):
         assert_report(reports["arch"], cells["arch"], placed=1)
 
         # The solved files leave with the design, since the Engine refuses those of no element.
-        for file in [site / "bridge.ae", *(site / "data/solved").glob("arch.*")]:
+        for file in [assembly(site) / "bridge.ae", *(assembly(site) / "data/solved").glob("arch.*")]:
             file.unlink()
         event = run(ae, site, "plan", *inputs)[-1]
         assert event["event"] == "finished", event
         found = [(one["code"], one["name"], one["message"]) for one in event["findings"]]
-        span = "No element carries this span of road: stations 2 to 25"
+        span = f"No element carries this span of {full('road')}: stations 2 to 25"
         assert found == [("AE4173", "road", span)], event["findings"]
         # The event lists the first cells of a finding and counts the rest.
         hanging = {(x, DECK, z) for x in range(4, 28) for z in range(14, 19)}
@@ -449,7 +451,7 @@ def crossing_a_road(runtime, target):
     members = ("type = std_bents", "crosses = [road]")
     with private_site(target) as site:
         prepare(site, own("arch", 16, *members))
-        (site / "road.ae").write_text(low)
+        (assembly(site) / "road.ae").write_text(low)
         inputs = selectors(site)
         designs = {"road": ("road.ae", ROAD_FILES), "arch": ("bridge.ae", BRIDGE_FILES)}
         summary = solve_and_accept(ae, site, inputs, designs)["arch"]
@@ -462,7 +464,7 @@ def crossing_a_road(runtime, target):
         found = sorted(at for at in cells["arch"] if (at[0], at[2]) in roadway and at[1] in clear)
         assert not found, found
 
-        (site / "road.ae").write_text(low.replace("width = 3", "width = 5"))
+        (assembly(site) / "road.ae").write_text(low.replace("width = 3", "width = 5"))
         event = run(ae, site, "plan", *inputs, expect=1)[-1]
         waiting = {one["name"] for one in event["findings"]}
         assert waiting == {"road", "arch"}, event["findings"]
@@ -477,7 +479,7 @@ def earthworks_at_the_abutments(runtime, target):
     with private_site(target) as site:
         prepare(site, own("arch", 26, "type = std_bents", first=5, last=26, height=height))
         for name, west, east in (("west", 0, 9), ("east", 21, 31)):
-            (site / (name + ".ae")).write_text(EARTHWORK.format(name=name, west=west, east=east))
+            (assembly(site) / (name + ".ae")).write_text(EARTHWORK.format(name=name, west=west, east=east))
         inputs = selectors(site)
         results = solve_stale(ae, site, inputs)
         # The bridge goes first, since each earthwork fits its formation.
@@ -519,7 +521,7 @@ def a_changed_span(runtime, target):
         assert before == "3 spans, the longest 7 stations." + CHECKED, before
         first, _ = planned(ae, site, inputs)
 
-        (site / "bridge.ae").write_text(own("arch", 16, keep, "span = 13"))
+        (assembly(site) / "bridge.ae").write_text(own("arch", 16, keep, "span = 13"))
         event = run(ae, site, "plan", *inputs, expect=1)[-1]
         found = [(one["code"], one["cause"], one["name"]) for one in event["findings"]]
         assert found == [("AE3005", "stale", "arch")], event["findings"]
@@ -550,7 +552,7 @@ class Built:
     def build(self, design):
         """Solve `design`, accept it, plan it and write the plan into the capture. Give the plan's
         cells, the block each takes and the block it writes by position."""
-        (self.site / "bridge.ae").write_text(design)
+        (assembly(self.site) / "bridge.ae").write_text(design)
         designs = {"arch": ("bridge.ae", BRIDGE_FILES)}
         solve_and_accept(self.ae, self.site, self.inputs, designs)
         event = run(self.ae, self.site, "plan", *self.inputs)[-1]
@@ -678,8 +680,8 @@ def arches_solved_again_save_the_same_bytes(runtime, target):
         with private_site(target) as site:
             prepare(site, design)
             solve_and_accept(ae, site, selectors(site, None, over_a_hill), designs)
-            files = sorted(path for path in (site / "data").rglob("*") if path.is_file())
-            saved.append({path.relative_to(site).as_posix(): path.read_bytes() for path in files})
+            files = sorted(path for path in (assembly(site) / "data").rglob("*") if path.is_file())
+            saved.append({path.relative_to(assembly(site)).as_posix(): path.read_bytes() for path in files})
     assert "data/solved/far.solved" in saved[0], sorted(saved[0])
     for other in saved[1:]:
         names = saved[0].keys() | other.keys()
@@ -794,11 +796,11 @@ def changes_under_a_climbing_road(runtime, target):
     designs = {"road": ("road.ae", ROAD_FILES), "arch": ("bridge.ae", BRIDGE_FILES)}
     with private_site(target) as site:
         prepare(site, "")
-        (site / "road.ae").write_text(climbing)
+        (assembly(site) / "road.ae").write_text(climbing)
         inputs = selectors(site)
         for members in (("type = std_piers",), ("type = std_bents",), ("span = 6",)):
             design = bridge("arch", ("carries = road", *members))
-            (site / "bridge.ae").write_text(design)
+            (assembly(site) / "bridge.ae").write_text(design)
             inputs = settle_and_build(ae, site, inputs, designs)
 
 
@@ -817,10 +819,10 @@ def changes_under_torches(runtime, target):
         inputs = with_hand_built(site, inputs, torches)
 
         changed = own("arch", 16, "type = std_bents", first=3, last=28, height=height)
-        (site / "bridge.ae").write_text(changed)
+        (assembly(site) / "bridge.ae").write_text(changed)
         inputs = settle_and_build(ae, site, inputs, designs)
 
-        (site / "bridge.ae").write_text(own("arch", 26, "type = std_bents", height=height))
+        (assembly(site) / "bridge.ae").write_text(own("arch", 26, "type = std_bents", height=height))
         summary = solve_and_accept(ae, site, inputs, designs)["arch"]
         said = (
             " 3 blocks that are not its own would lose what holds them here, the first the"
@@ -845,12 +847,12 @@ def a_tree_an_earthwork_felled_too(runtime, target):
     height = DECK + 2
     with private_site(target) as site:
         prepare(site, own("arch", 26, "type = std_bents", first=5, last=26, height=height))
-        (site / "west.ae").write_text(EARTHWORK.format(name="west", west=0, east=9))
+        (assembly(site) / "west.ae").write_text(EARTHWORK.format(name="west", west=0, east=9))
         inputs = settle_and_build(ae, site, selectors(site, standing), designs)
-        (site / "bridge.ae").write_text(own("arch", 16, "type = std_bents", height=height))
+        (assembly(site) / "bridge.ae").write_text(own("arch", 16, "type = std_bents", height=height))
         inputs = settle_and_build(ae, site, inputs, designs)
 
-        directory = site / ".ae/snapshots"
+        directory = state(site) / "snapshots"
         captured = json.loads((directory / (inputs[3] + ".json")).read_bytes())
         trunk = [at for at, block in standing.items() if block == "oak_log"]
         assert {block_in(captured, at) for at in trunk} == {"minecraft:oak_log"}
@@ -882,25 +884,25 @@ def a_tree_only_the_bridge_felled(runtime, target):
         trunks = [at for at, block in standing.items() if block == "oak_log"]
         with private_site(target) as site:
             prepare(site, there)
-            declared = site / "site.ae"
+            declared = assembly_file(site)
             narrow = "max = [31, 8, 31]"
             assert narrow in declared.read_text()
             declared.write_text(declared.read_text().replace(narrow, "max = [47, 8, 31]"))
             inputs = selectors(site, standing, bowl, chunks_x=3)
             inputs = settle_and_build(ae, site, inputs, designs)
-            (site / "land.ae").write_text(
+            (assembly(site) / "land.ae").write_text(
                 "earthwork land {\n  areas = [{ box = { min = [0, -64, 0] max = [47, 8, 31] } }]\n"
                 "  cut_slope = 1\n  fill_slope = 1\n  replant = none\n  fits = [arch]\n}\n"
             )
             inputs = settle_and_build(ae, site, inputs, designs)
 
-            (site / "bridge.ae").write_text(own("arch", 24, first=3, last=44))
+            (assembly(site) / "bridge.ae").write_text(own("arch", 24, first=3, last=44))
             inputs = settle_and_build(ae, site, inputs, designs)
-            captured = json.loads((site / ".ae/snapshots" / (inputs[3] + ".json")).read_bytes())
+            captured = json.loads((state(site) / "snapshots" / (inputs[3] + ".json")).read_bytes())
             left = sorted(at for at in trunks if block_in(captured, at) != "minecraft:air")
             assert not left, left
 
-            (site / "bridge.ae").write_text(there)
+            (assembly(site) / "bridge.ae").write_text(there)
             settle_and_build(ae, site, inputs, designs)
 
 
@@ -917,7 +919,7 @@ def its_own_logs_in_a_felled_trunk(runtime, target):
         return own("arch", z, "type = std_piers", 'kit = "kits/logs.aekit"', first=3, last=44)
 
     def solve(site, inputs, design):
-        (site / "bridge.ae").write_text(design)
+        (assembly(site) / "bridge.ae").write_text(design)
         solve_and_accept(ae, site, inputs, designs)
 
     def build(site, inputs, design):
@@ -932,12 +934,12 @@ def its_own_logs_in_a_felled_trunk(runtime, target):
     trunks = sorted(at for at, block in standing.items() if block == "oak_log")
 
     def logs(site, inputs):
-        captured = json.loads((site / ".ae/snapshots" / (inputs[3] + ".json")).read_bytes())
+        captured = json.loads((state(site) / "snapshots" / (inputs[3] + ".json")).read_bytes())
         return [at for at in trunks if block_in(captured, at) == "minecraft:oak_log"]
 
     with private_site(target) as site:
         prepare(site, piers(10))
-        declared = site / "site.ae"
+        declared = assembly_file(site)
         narrow = "max = [31, 8, 31]"
         assert narrow in declared.read_text()
         declared.write_text(declared.read_text().replace(narrow, "max = [47, 8, 31]"))
@@ -946,8 +948,8 @@ def its_own_logs_in_a_felled_trunk(runtime, target):
             line = f'{role} = "minecraft:{block}"'
             assert line in kit, line
             kit = kit.replace(line, f'{role} = "minecraft:oak_log"')
-        (site / "data/kits").mkdir(parents=True, exist_ok=True)
-        (site / "data/kits/logs.aekit").write_text(kit.replace("kit plain_stone ", "kit logs "))
+        (assembly(site) / "data/kits").mkdir(parents=True, exist_ok=True)
+        (assembly(site) / "data/kits/logs.aekit").write_text(kit.replace("kit plain_stone ", "kit logs "))
         inputs = selectors(site, standing, bowl, chunks_x=3)
 
         inputs = build(site, inputs, piers(10))
@@ -985,7 +987,7 @@ def parts_move_with_their_bridge(runtime, target):
         def build(height):
             """Solve, plan and apply, and give where the blocks of lamps then are."""
             nonlocal inputs
-            (site / "bridge.ae").write_text(design(height))
+            (assembly(site) / "bridge.ae").write_text(design(height))
             solve_and_accept(ae, site, inputs, designs)
             event = run(ae, site, "plan", *inputs)[-1]
             assert event["event"] == "finished" and event["findings"] == [], event
@@ -993,7 +995,7 @@ def parts_move_with_their_bridge(runtime, target):
             fixture_apply.apply(SimpleNamespace(ae=ae, site=site, inputs=inputs), event["plan_id"])
             inputs = with_hand_built(site, inputs, placed)
             written.update(placed)
-            captured = json.loads((site / ".ae/snapshots" / (inputs[3] + ".json")).read_bytes())
+            captured = json.loads((state(site) / "snapshots" / (inputs[3] + ".json")).read_bytes())
             return {at for at in written if block_in(captured, at) in lamp_blocks}
 
         first = build(DECK)
@@ -1036,7 +1038,7 @@ def earthworks_beside_a_hill(runtime, target):
     }
     with private_site(target) as site:
         prepare(site, own("arch", 16, "type = std_bents"))
-        (site / "land.ae").write_text(
+        (assembly(site) / "land.ae").write_text(
             EARTHWORK.format(name="land", west=0, east=31).replace(
                 "22] max = [31, 8, 30]", "4] max = [31, 8, 15]"
             )
@@ -1060,7 +1062,7 @@ def earthworks_beside_a_hill(runtime, target):
 def pool_selectors(site, captured):
     """Save a gate case's world as the capture to plan against."""
     registry, _ = world(site)
-    registries = site / ".ae/registry"
+    registries = state(site) / "registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
     listed["blocks"] |= shipped_kits.registry()
     for name in ("bedrock", "grass_block", "sand"):
@@ -1086,7 +1088,7 @@ def pool_selectors(site, captured):
         "--registry",
         save_capture(registries, listed),
         "--snapshot",
-        save_capture(site / ".ae/snapshots", captured),
+        save_capture(state(site) / "snapshots", captured),
     )
 
 
@@ -1143,7 +1145,7 @@ def piers_in_wide_water(runtime, target):
     members = (f"path = [{path}]", "width = 5", "in_water = yes", 'kit = "kits/wall_piers.aekit"')
     with private_site(target) as site:
         prepare(site, bridge("arch", members))
-        declared = site / "site.ae"
+        declared = assembly_file(site)
         narrow = "max = [31, 8, 31]"
         assert narrow in declared.read_text()
         declared.write_text(declared.read_text().replace(narrow, "max = [159, 63, 47]"))
@@ -1257,7 +1259,7 @@ def a_low_beam_and_a_gap(runtime, target):
             )
             + "fixtures lamps {\n  carries = skew\n  slot = posts\n  part = lamp_single\n}\n",
         )
-        (site / "data/kits/headed.aekit").write_text(headed_kit())
+        (assembly(site) / "data/kits/headed.aekit").write_text(headed_kit())
         inputs = selectors(site)
         designs = {name: ("bridge.ae", BRIDGE_FILES) for name in ("gantry", "gap", "skew", "lamps")}
         summaries = solve_and_accept(ae, site, inputs, designs)
@@ -1293,7 +1295,7 @@ def nothing_to_bridge(runtime, target):
     for kind in ("std_piers", "std_truss"):
         with private_site(target) as site:
             prepare(site, bridge("arch", ("carries = road", f"type = {kind}")))
-            (site / "road.ae").write_text(ROAD)
+            (assembly(site) / "road.ae").write_text(ROAD)
             inputs = selectors(site, filled)
             designs = {"road": ("road.ae", ROAD_FILES), "arch": ("bridge.ae", BRIDGE_FILES)}
             summary = solve_and_accept(ae, site, inputs, designs)["arch"]
@@ -1382,7 +1384,7 @@ def climbing_line(member, corner_up=0, end_up=0):
 
 def climbing_site(site, design):
     prepare(site, design)
-    declared = site / "site.ae"
+    declared = assembly_file(site)
     narrow, wide = CLIMB_BOUNDS
     assert narrow in declared.read_text()
     declared.write_text(declared.read_text().replace(narrow, wide))
@@ -1462,7 +1464,7 @@ def a_bridge_that_climbs_around_a_curve(runtime, target):
     designs = {"arch": ("bridge.ae", BRIDGE_FILES)}
     with private_site(target) as site:
 
-        solved = [site / "data/solved" / f"arch.{member}" for member in BRIDGE_FILES]
+        solved = [assembly(site) / "data/solved" / f"arch.{member}" for member in BRIDGE_FILES]
 
         def answers():
             return [solved_payload(site, "arch", member) for member in BRIDGE_FILES]
@@ -1472,6 +1474,7 @@ def a_bridge_that_climbs_around_a_curve(runtime, target):
         summaries = solve_and_accept(ae, site, inputs, designs)
         assert summaries["arch"].endswith(CHECKED), summaries
         first, held = answers(), [file.read_bytes() for file in solved]
+        table = bindings(site).read_bytes()
         records, blocks = plan_climbing(ae, site, inputs)
 
         deck = assert_stepped_deck(blocks, width)
@@ -1488,6 +1491,7 @@ def a_bridge_that_climbs_around_a_curve(runtime, target):
         # Rolled back, the world and the files saved over it are as they were, and are current.
         for file, data in zip(solved, held, strict=True):
             file.write_bytes(data)
+        bindings(site).write_bytes(table)
         assert solve_stale(ae, site, inputs) == {}
         assert plan_climbing(ae, site, inputs)[0] == records
 
@@ -1556,7 +1560,7 @@ def a_road_that_climbs_around_a_curve(runtime, target):
     ) + "}\n"
     with private_site(target) as site:
         climbing_site(site, bridge("arch", ("carries = road", "span = 4")))
-        (site / "road.ae").write_text(road)
+        (assembly(site) / "road.ae").write_text(road)
         inputs = pool_selectors(site, CLIMB.world())
         designs = {"road": ("road.ae", ROAD_FILES), "arch": ("bridge.ae", BRIDGE_FILES)}
         summaries = solve_and_accept(ae, site, inputs, designs)
@@ -1590,7 +1594,7 @@ def on_deck(block):
 
 def with_covers(site, inputs):
     """The inputs with a registry that lists snow, in its layers, and a fence."""
-    registries = site / ".ae/registry"
+    registries = state(site) / "registry"
     listed = json.loads((registries / (inputs[1] + ".json")).read_bytes())
     layers = {"default": {"layers": "1"}, "properties": {"layers": [str(n) for n in range(1, 9)]}}
     listed["blocks"]["minecraft:snow"] = family(False) | {"states": layers}
@@ -1652,12 +1656,12 @@ def a_cliff_holds_some_stretches(ae, target, designs):
     }
     with private_site(target) as site:
         prepare(site, bridge("arch", ("carries = road", "type = std_bents", "span = 48")))
-        declared = site / "site.ae"
+        declared = assembly_file(site)
         narrow = "max = [31, 8, 31]"
         assert narrow in declared.read_text()
         declared.write_text(declared.read_text().replace(narrow, "max = [63, 8, 31]"))
         road = ROAD.replace(f"[29, {DECK}, 16]", f"[56, {DECK + 9}, 16]")
-        (site / "road.ae").write_text(road)
+        (assembly(site) / "road.ae").write_text(road)
         inputs = selectors(site, rock, long_gorge, chunks_x=4)
         solve_and_accept(ae, site, inputs, designs)
         planned(ae, site, inputs)
@@ -1677,7 +1681,7 @@ def a_road_that_climbs_between_supports(runtime, target):
         with private_site(target) as site:
             prepare(site, bridge("arch", ("carries = road", f"type = {kind}")))
             road = ROAD.replace(f"[29, {DECK}, 16]", f"[29, {DECK + climb}, 16]")
-            (site / "road.ae").write_text(road)
+            (assembly(site) / "road.ae").write_text(road)
             inputs = selectors(site)
             solve_and_accept(ae, site, inputs, designs)
             cells, _ = planned(ae, site, inputs)
@@ -1691,7 +1695,7 @@ def a_road_that_climbs_between_supports(runtime, target):
     }
     with private_site(target) as site:
         prepare(site, bridge("arch", ("carries = road", "type = std_bents")))
-        (site / "road.ae").write_text(ROAD.replace(f"[29, {DECK}, 16]", f"[29, {DECK + 3}, 16]"))
+        (assembly(site) / "road.ae").write_text(ROAD.replace(f"[29, {DECK}, 16]", f"[29, {DECK + 3}, 16]"))
         inputs = selectors(site, beside)
         solve_and_accept(ae, site, inputs, designs)
         cells, _ = planned(ae, site, inputs)
@@ -1712,7 +1716,7 @@ def a_road_that_climbs_between_supports(runtime, target):
     with private_site(target) as site:
         prepare(site, bridge("arch", ("carries = road", "type = std_bents", f"keep = [{keep}]")))
         road = ROAD.replace(f"[29, {DECK}, 16]", f"[29, {DECK + 3}, 16]")
-        (site / "road.ae").write_text(road)
+        (assembly(site) / "road.ae").write_text(road)
         inputs = selectors(site)
         stopped = run(ae, site, "solve", "--stale", *inputs, expect=1)[-1]["result"]
         summary = stopped["report"]["summary"]

@@ -12,6 +12,7 @@ import struct
 from urllib.parse import unquote, urlsplit
 
 from fixture_runtime import sha
+from fixture_world import ASSEMBLY, assembly, bindings, state
 
 # The solved members of the test structure, in the order a solve offers them.
 STRUCTURE_FILES = ("solved", "formation")
@@ -61,7 +62,8 @@ def store_moves(site, stage, solved, store, element):
     """What one solver store offer writes, as `(payload, target)` pairs."""
     directory = store.get("directory", "")
     require(
-        store["kind"] == "solverStore" and re.fullmatch("data/stores/[a-z][a-z0-9_]*", directory),
+        store["kind"] == "solverStore"
+        and re.fullmatch(ASSEMBLY + "/data/stores/[a-z][a-z0-9_]*", directory),
         "Expected a solver store",
     )
     for key in ("solutionFingerprint", "designFingerprint"):
@@ -77,6 +79,19 @@ def store_moves(site, stage, solved, store, element):
         payload = staged_payload(one, stage / "store" / name, one["fingerprint"])
         moves.append((payload, offer_path(one["newUri"], root / name)))
     return moves
+
+
+def bindings_move(site, stage, change):
+    """The table that says whose each solved file is moves with the files it describes."""
+    require(change["kind"] == "solutionBindings", "Expected the solution bindings")
+    target = bindings(site)
+    payload = staged_payload(change, stage / "bindings.json", change["fingerprint"])
+    offer_path(change["newUri"], target)
+    current = digest(target.read_bytes()) if target.exists() else None
+    # One solve of several elements ends each offer with the same table, and an editor writes it once.
+    held = (change["previousFingerprint"], change["fingerprint"])
+    require(current in held, "The solution bindings changed")
+    return payload, target
 
 
 def solved_move(site, stage, change, design, target, staged):
@@ -131,19 +146,22 @@ def accept_solution(site, result, element, member, design=None):
     members = (member,) if isinstance(member, str) else tuple(member)
     offered = result["edit"]["documentChanges"]
     designs = [one for one in offered if one["kind"] == "designFile"]
-    changes = [one for one in offered if one["kind"] != "designFile"]
+    (table,) = [one for one in offered if one["kind"] == "solutionBindings"]
+    # The guard writes nothing, and the Engine judges it before an editor writes the rest.
+    apart = ("designFile", "solutionBindings", "solveGuard")
+    changes = [one for one in offered if one["kind"] not in apart]
     files, stores = changes[: len(members)], changes[len(members) :]
     require(len(files) == len(members), f"Expected a solved file for each of {members}")
 
-    design = site / (design or element + ".ae")
-    stage = site / ".ae/jobs" / result["job"]
+    design = assembly(site) / (design or element + ".ae")
+    stage = state(site) / "jobs" / result["job"]
     moves = [
         solved_move(
             site,
             stage,
             change,
             design,
-            site / "data/solved" / (element + "." + name),
+            assembly(site) / "data/solved" / (element + "." + name),
             "solution" if at == 0 else "solution." + name,
         )
         for at, (change, name) in enumerate(zip(files, members))
@@ -151,7 +169,8 @@ def accept_solution(site, result, element, member, design=None):
     for store in stores:
         moves += store_moves(site, stage, files[0], store, element)
     moves += [design_move(site, one) for one in designs]
-    pending = site / ".ae/accept.pending"
+    moves.append(bindings_move(site, stage, table))
+    pending = state(site) / "accept.pending"
     for payload, target in moves:
         target.parent.mkdir(parents=True, exist_ok=True)
         pending.write_bytes(payload)
@@ -160,6 +179,6 @@ def accept_solution(site, result, element, member, design=None):
 
 def solved_payload(site, element, member):
     """The bytes the solver returned, after the job data header the Engine puts before them."""
-    saved = (site / "data/solved" / (element + "." + member)).read_bytes()
+    saved = (assembly(site) / "data/solved" / (element + "." + member)).read_bytes()
     require(saved.startswith(b"AEJOBDAT\1"), f"Unknown solved file header: {saved[:9]!r}")
     return saved[13 + struct.unpack_from(">I", saved, 9)[0] :]

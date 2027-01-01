@@ -11,6 +11,7 @@ from fixture_joins import DECK, GAP, LINES, NAMES, road, site_of, structure
 from fixture_publication import private_site
 from fixture_take_out import REMOVE
 from fixture_tunnels import FILLED, FORMED, ROADS, Ground, differences, tunnel
+from fixture_world import assembly
 
 SQUARE = "gets a square face."
 EVEN = "gets a frame of even width."
@@ -85,7 +86,7 @@ def slanted_mouths(runtime, target):
     back."""
     with private_site(target) as site:
         ground = Ground(runtime, site, ridges, chunks=(8, 6))
-        (site / "protection.ae").write_text(BOX)
+        (assembly(site) / "protection.ae").write_text(BOX)
         for name in BORED:
             ground.write(bored(name), name + ".ae")
         summaries = ground.accept()

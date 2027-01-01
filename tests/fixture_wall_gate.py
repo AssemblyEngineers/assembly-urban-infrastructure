@@ -10,10 +10,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import product
 import json
-import shutil
 
 from fixture_acceptance import solved_payload
-from fixture_ae import run
+from fixture_ae import approved, run
 from fixture_capture import AIR, planned_cells
 from fixture_publication import private_site
 from fixture_road import formation_rows
@@ -22,6 +21,7 @@ from fixture_walls import (
     OPEN, Cased, assert_no_ground_pockets, assert_stands, built_cells, columns_of,
 )
 from fixture_wall_water import WATER, assert_holds, touching, water_of
+from fixture_world import assembly, add_design
 from gate_cases import CASES
 from gate_engine import Plan, accept_offer, planned_elements
 from gate_run import check_plan
@@ -62,7 +62,7 @@ def answers(site):
     before them."""
     return {
         file.name: solved_payload(site, *file.name.split("."))
-        for file in sorted((site / "data/solved").iterdir())
+        for file in sorted((assembly(site) / "data/solved").iterdir())
     }
 
 
@@ -123,7 +123,7 @@ def built_gate(runtime, target, name, elements, warns=()):
         for one in (site, again):
             ground = Cased(ae, one, world, case.box)
             for design in case.designs:
-                shutil.copyfile(design, one / design.name)
+                add_design(one, design)
             summaries = solve(ae, one, ground.inputs)
             planned = plan(ae, one, ground.inputs)
             found.append((ground, summaries, saved(one), planned))

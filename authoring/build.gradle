@@ -51,7 +51,7 @@ tasks.test {
     // TypeLayoutTest lays out the built-in types and the three of the fixture.
     inputs.files(rootProject.fileTree('library') { include '*.ae' })
         .withPropertyName('builtInTypes').withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.file(rootProject.file('fixture/types.ae')).withPropertyName('fixtureTypes')
+    inputs.file(rootProject.file('fixture/bay/types.ae')).withPropertyName('fixtureTypes')
         .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty 'urban_infrastructure.authoringApi', rootProject.authoringApi.tokenize(':').last()
 }
@@ -67,7 +67,7 @@ def engineTest = tasks.register('engineTest', Test) {
     workingDir rootProject.projectDir
     inputs.files(rootProject.fileTree('library') { include '*.ae' })
         .withPropertyName('builtInTypes').withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.file(rootProject.file('fixture/types.ae')).withPropertyName('fixtureTypes')
+    inputs.file(rootProject.file('fixture/bay/types.ae')).withPropertyName('fixtureTypes')
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file('library/data/kits')).withPropertyName('shippedKits')
         .withPathSensitivity(PathSensitivity.RELATIVE)

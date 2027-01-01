@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from fixture_acceptance import accept_solution, digest, solved_payload
+from fixture_world import assembly, bindings, state
 
 
 class FixtureAcceptanceTest(unittest.TestCase):
@@ -15,13 +16,24 @@ class FixtureAcceptanceTest(unittest.TestCase):
         workspace = TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
         self.site = Path(workspace.name).resolve()
-        self.target = self.site / "data/solved/post.column"
+        self.data = assembly(self.site) / "data"
+        self.target = self.data / "solved/post.column"
         job = "a" * 64
-        self.staged = self.site / ".ae/jobs" / job / "solution"
+        self.staged = state(self.site) / "jobs" / job / "solution"
         self.staged.parent.mkdir(parents=True)
         self.staged.write_bytes(b"solution")
-        self.design = self.site / "post.ae"
+        self.design = assembly(self.site) / "post.ae"
+        self.design.parent.mkdir()
         self.design.write_bytes(b"design")
+        table = self.staged.with_name("bindings.json")
+        table.write_bytes(b"table")
+        self.table = {
+            "kind": "solutionBindings",
+            "oldUri": table.as_uri(),
+            "newUri": bindings(self.site).as_uri(),
+            "previousFingerprint": None,
+            "fingerprint": digest(b"table"),
+        }
         self.solved = {
             "kind": "solvedFile",
             "version": None,
@@ -36,7 +48,7 @@ class FixtureAcceptanceTest(unittest.TestCase):
             "outcome": "done",
             "refused": None,
             "job": job,
-            "edit": {"documentChanges": [self.solved]},
+            "edit": {"documentChanges": [self.solved, self.table]},
         }
 
     def accept(self):
@@ -50,10 +62,31 @@ class FixtureAcceptanceTest(unittest.TestCase):
     def test_creates_the_first_solution_and_replaces_a_matching_one(self):
         self.accept()
         self.assertEqual(b"solution", self.target.read_bytes())
+        self.assertEqual(b"table", bindings(self.site).read_bytes())
         self.target.write_bytes(b"old solution")
         self.solved["previousFingerprint"] = digest(b"old solution")
+        self.table["previousFingerprint"] = digest(b"table")
         self.accept()
         self.assertEqual(b"solution", self.target.read_bytes())
+
+    def test_takes_the_table_that_another_offer_of_the_solve_has_written(self):
+        bindings(self.site).parent.mkdir(parents=True)
+        bindings(self.site).write_bytes(b"table")
+        self.accept()
+        self.assertEqual(b"solution", self.target.read_bytes())
+        self.assertEqual(b"table", bindings(self.site).read_bytes())
+
+    def test_moves_nothing_when_the_bindings_offer_is_wrong(self):
+        for field, value in (
+            ("previousFingerprint", digest(b"a table that is not there")),
+            ("fingerprint", digest(b"another table")),
+            ("newUri", self.design.as_uri()),
+        ):
+            with self.subTest(field=field), patch.dict(self.table, {field: value}):
+                with self.assertRaises(ValueError):
+                    self.accept()
+                self.assertFalse(self.data.exists())
+                self.assertFalse(bindings(self.site).exists())
 
     def test_a_solution_changed_since_the_solve_is_kept(self):
         self.seed_previous()
@@ -75,14 +108,14 @@ class FixtureAcceptanceTest(unittest.TestCase):
             with self.subTest(field=field), patch.dict(self.solved, {field: value}):
                 with self.assertRaises(ValueError):
                     self.accept()
-                self.assertFalse((self.site / "data").exists())
+                self.assertFalse(self.data.exists())
                 self.assertEqual(b"design", self.design.read_bytes())
 
     def offer_store(self):
-        ground = self.site / ".ae/jobs" / ("a" * 64) / "store/post/ground.aeground"
+        ground = self.staged.parent / "store/post/ground.aeground"
         ground.parent.mkdir(parents=True)
         ground.write_bytes(b"ground")
-        target = self.site / "data/stores/earthworks/post/ground.aeground"
+        target = self.data / "stores/earthworks/post/ground.aeground"
         record = {
             "path": "post/ground.aeground",
             "oldUri": ground.as_uri(),
@@ -91,7 +124,7 @@ class FixtureAcceptanceTest(unittest.TestCase):
         }
         store = {
             "kind": "solverStore",
-            "directory": "data/stores/earthworks",
+            "directory": "bay/data/stores/earthworks",
             "fingerprint": digest(b"[]"),
             "designFingerprint": self.solved["designFingerprint"],
             "solutionFingerprint": self.solved["solutionFingerprint"],
@@ -110,6 +143,7 @@ class FixtureAcceptanceTest(unittest.TestCase):
         entries = [["post/", None], ["post/ground.aeground", digest(b"ground")]]
         store["fingerprint"] = digest(json.dumps(entries, separators=(",", ":")).encode())
         self.solved["previousFingerprint"] = digest(b"solution")
+        self.table["previousFingerprint"] = digest(b"table")
         self.accept()
         ground.write_bytes(b"newer")
         with self.assertRaisesRegex(ValueError, "store changed"):
@@ -118,8 +152,9 @@ class FixtureAcceptanceTest(unittest.TestCase):
     def test_moves_nothing_when_a_store_offer_is_wrong(self):
         store, record, ground = self.offer_store()
         for offered, field, value in (
-            (store, "directory", "data/solved"),
-            (store, "directory", "data/stores/.."),
+            (store, "directory", "bay/data/solved"),
+            (store, "directory", "bay/data/stores/.."),
+            (store, "directory", "data/stores/earthworks"),
             (store, "designFingerprint", digest(b"older design")),
             (store, "fingerprint", digest(b"another store")),
             (record, "path", "other/ground.aeground"),
@@ -130,21 +165,21 @@ class FixtureAcceptanceTest(unittest.TestCase):
             with self.subTest(field=field, value=value), patch.dict(offered, {field: value}):
                 with self.assertRaises(ValueError):
                     self.accept()
-                self.assertFalse((self.site / "data").exists())
+                self.assertFalse(self.data.exists())
 
     def test_refuses_a_stopped_solve_and_an_incomplete_store_offer(self):
         for field, value in (
             ("outcome", "stopped"),
             ("job", "../outside"),
-            ("edit", {"documentChanges": [self.solved, {"kind": "solverStore"}]}),
+            ("edit", {"documentChanges": [self.solved, {"kind": "solverStore"}, self.table]}),
         ):
             with self.subTest(field=field), patch.dict(self.result, {field: value}):
                 with self.assertRaises(ValueError):
                     self.accept()
-                self.assertFalse((self.site / "data").exists())
+                self.assertFalse(self.data.exists())
 
     def test_refuses_a_redirected_destination(self):
-        (self.site / "data").symlink_to(self.staged.parent, target_is_directory=True)
+        self.data.symlink_to(self.staged.parent, target_is_directory=True)
         with self.assertRaisesRegex(ValueError, "direct path"):
             self.accept()
         self.assertFalse((self.staged.parent / "solved").exists())
@@ -185,7 +220,7 @@ class FixtureAcceptanceTest(unittest.TestCase):
             with self.subTest(field=field), patch.dict(second, {field: value}):
                 with self.assertRaises(ValueError):
                     self.accept_both()
-                self.assertFalse((self.site / "data").exists())
+                self.assertFalse(self.data.exists())
                 self.assertFalse(formation.exists())
 
     def test_refuses_an_offer_with_more_or_fewer_solved_files_than_named(self):
@@ -194,7 +229,7 @@ class FixtureAcceptanceTest(unittest.TestCase):
         self.offer_second()
         with self.assertRaisesRegex(ValueError, "solver store"):
             self.accept()
-        self.assertFalse((self.site / "data").exists())
+        self.assertFalse(self.data.exists())
 
     def offer_edit(self):
         """A design edit of the same solve, which appends to the file that declares the element."""
@@ -225,7 +260,7 @@ class FixtureAcceptanceTest(unittest.TestCase):
             with self.subTest(field=field, value=value), patch.dict(edit, {field: value}):
                 with self.assertRaises(ValueError):
                     self.accept()
-                self.assertFalse((self.site / "data").exists())
+                self.assertFalse(self.data.exists())
                 self.assertEqual(b"design", self.design.read_bytes())
 
     def test_reads_the_payload_after_the_job_data_header(self):

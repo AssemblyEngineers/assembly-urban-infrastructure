@@ -16,6 +16,7 @@ from fixture_parallel import on_private_site
 from fixture_road import ROAD_FILES, formation_rows
 from fixture_runtime import ROOT
 from fixture_structure import MOVED_ROAD_LINE, ROAD_LINE, edit
+from fixture_world import assembly, assembly_file, full
 
 # The design file and the solved members of each element of the site.
 ELEMENTS = {
@@ -53,12 +54,12 @@ def declare(site):
     """Make the road, the structure that carries it and the earthwork that fits the structure the
     whole design."""
     for name in ("post.ae", "structure.ae", "types.ae"):
-        (site / name).unlink()
-    (site / "span.ae").write_text(SPAN)
-    (site / "beam.ae").write_text(BEAM)
-    grade = (ROOT / "fixture/grade.ae").read_text()
-    (site / "grade.ae").write_text(grade)
-    edit(site / "grade.ae", "fits = [road]", "fits = [span]")
+        (assembly(site) / name).unlink()
+    (assembly(site) / "span.ae").write_text(SPAN)
+    (assembly(site) / "beam.ae").write_text(BEAM)
+    grade = (assembly(ROOT / "fixture") / "grade.ae").read_text()
+    (assembly(site) / "grade.ae").write_text(grade)
+    edit(assembly(site) / "grade.ae", "fits = [road]", "fits = [span]")
 
 
 def solve(ae, site, inputs, expected):
@@ -89,7 +90,7 @@ def saved(site, name):
     """The bytes of each solved file of an element."""
     members = ELEMENTS[name][1]
     names = (members,) if isinstance(members, str) else members
-    return [(site / "data/solved" / f"{name}.{member}").read_bytes() for member in names]
+    return [(assembly(site) / "data/solved" / f"{name}.{member}").read_bytes() for member in names]
 
 
 def check_formation(site):
@@ -110,13 +111,13 @@ def follow_the_structure(ae, site, inputs):
         ("span.ae", "from = 18", "from = 19"),
     )
     for file, old, new in changes:
-        edit(site / file, old, new)
+        edit(assembly(site) / file, old, new)
         settle(ae, site, inputs, ["span", "grade"])
     assert saved(site, "road") == road
 
 
 def follow_the_earthwork(ae, site, inputs):
-    edit(site / "grade.ae", "cut_slope = 1", "cut_slope = 2")
+    edit(assembly(site) / "grade.ae", "cut_slope = 1", "cut_slope = 2")
     settle(ae, site, inputs, ["grade"])
 
 
@@ -132,29 +133,29 @@ def solve_by_name(ae, site, inputs, name):
 def follow_a_road_solved_alone(ae, site, inputs):
     """The structure notices by itself that the road changed: with the road solved and accepted
     by name, the plan still asks for the structure."""
-    edit(site / "road.ae", ROAD_LINE, MOVED_ROAD_LINE)
+    edit(assembly(site) / "road.ae", ROAD_LINE, MOVED_ROAD_LINE)
     solve_by_name(ae, site, inputs, "road")
     stale = refused(ae, site, inputs)
     assert stale == [("AE3003", "grade"), ("AE3005", "span")], stale
     settle(ae, site, inputs, ["span", "grade"])
-    edit(site / "road.ae", MOVED_ROAD_LINE, ROAD_LINE)
+    edit(assembly(site) / "road.ae", MOVED_ROAD_LINE, ROAD_LINE)
     settle(ae, site, inputs, ALL)
 
 
 def follow_the_road(ae, site, inputs):
     """An edit of the road, of its own kit or of a kit that it shares with the structure solves all
     three again."""
-    edit(site / "road.ae", ROAD_LINE, MOVED_ROAD_LINE)
+    edit(assembly(site) / "road.ae", ROAD_LINE, MOVED_ROAD_LINE)
     settle(ae, site, inputs, ALL)
 
-    edit(site / "data/kits/road.aekit", '["cc"]', '["c."]')
+    edit(assembly(site) / "data/kits/road.aekit", '["cc"]', '["c."]')
     settle(ae, site, inputs, ALL)
 
-    edit(site / "road.ae", '"kits/road.aekit"', '"kits/brick.aekit"')
+    edit(assembly(site) / "road.ae", '"kits/road.aekit"', '"kits/brick.aekit"')
     cells = settle(ae, site, inputs, ALL)
     deck = {cell["to"]["block"] for cell in cells if cell["owner"]["element"] == "road"}
     assert deck == {"minecraft:bricks"}, deck
-    edit(site / "data/kits/brick.aekit", '["d."]', '["dd"]')
+    edit(assembly(site) / "data/kits/brick.aekit", '["d."]', '["dd"]')
     settle(ae, site, inputs, ALL)
 
 
@@ -162,20 +163,20 @@ def follow_the_site(ae, site, inputs):
     """The Engine records the settings and the bounds of the site in every solved file, and the
     protections in those of the solvers that read them. The road's reads them for the record of the
     ground under its deck."""
-    edit(site / "settings.ae", "clear_over_road = 4", "clear_over_road = 5")
+    edit(assembly(site) / "settings.ae", "clear_over_road = 4", "clear_over_road = 5")
     settle(ae, site, inputs, ALL)
-    edit(site / "site.ae", "max = [31, 8, 31]", "max = [31, 8, 30]")
+    edit(assembly_file(site), "max = [31, 8, 31]", "max = [31, 8, 30]")
     settle(ae, site, inputs, ALL)
 
     # Earthworks 0.1.8 keeps the height of the site with its saved ground, so a change of it stops
     # the earthwork. Putting it back leaves nothing to solve.
-    edit(site / "site.ae", "max = [31, 8, 30]", "max = [31, 9, 30]")
+    edit(assembly_file(site), "max = [31, 8, 30]", "max = [31, 9, 30]")
     stopped = run(ae, site, "solve", "--stale", *inputs, expect=1)[-1]["result"]
     assert "height interval changed" in stopped["report"]["summary"], stopped["report"]
-    edit(site / "site.ae", "max = [31, 9, 30]", "max = [31, 8, 30]")
+    edit(assembly_file(site), "max = [31, 9, 30]", "max = [31, 8, 30]")
     assert solve_stale(ae, site, inputs) == {}
 
-    (site / "far.ae").write_text(PROTECTION)
+    (assembly(site) / "far.ae").write_text(PROTECTION)
     settle(ae, site, inputs, ALL)
 
 
@@ -233,13 +234,13 @@ def prepare_a_built_bridge(ae, site, members, grade):
     plans it, and gives the plan's cells and the elements that were solved."""
     road = fixture_bridge.ROAD.replace(", 16]", ", 26]") if grade else fixture_bridge.ROAD
     fixture_bridge.prepare(site, fixture_bridge.bridge("arch", members))
-    (site / "road.ae").write_text(road)
+    (assembly(site) / "road.ae").write_text(road)
     boxes = grade or [(0, 9, 31, 23)]
     areas = ", ".join(
         f"{{ box = {{ min = [{west}, -64, {north}] max = [{east}, 8, {south}] }} }}"
         for west, north, east, south in boxes
     )
-    (site / "grade.ae").write_text(
+    (assembly(site) / "grade.ae").write_text(
         f"earthwork grade {{\n  areas = [{areas}]\n  cut_slope = 1\n  fill_slope = 1\n"
         "  replant = none\n  fits = [arch, road]\n}\n"
     )
@@ -291,7 +292,7 @@ def follow_a_built_bridge(ae, site):
     assert {"road", "arch"} <= {(cell["owner"] or {}).get("element") for cell in cells}
     built = build(site, inputs, cells)
 
-    edit(site / "bridge.ae", "to = 24", "to = 25")
+    edit(assembly(site) / "bridge.ae", "to = 24", "to = 25")
     again, _ = settle_all(built)
     # Station 24 is at x 26, where the old abutment stood in the terrace.
     given_back = [
@@ -314,8 +315,8 @@ def shorten_a_built_bridge(ae, site):
     again, _ = settle_all(built)
     assert not again, again[:4]
 
-    edit(site / "bridge.ae", "from = 3", "from = 4")
-    edit(site / "bridge.ae", "to = 25", "to = 24")
+    edit(assembly(site) / "bridge.ae", "from = 3", "from = 4")
+    edit(assembly(site) / "bridge.ae", "to = 25", "to = 24")
     moved, _ = settle_all(built)
     assert moved, "nothing changed"
 
@@ -345,7 +346,7 @@ def follow_a_moved_host(ae, site):
     """Lamps at the places of a bridge's slot wait for a bridge that moved, stay stale once it is
     solved alone, and are solved after it."""
     fixture_bridge.prepare(site, fixture_bridge.own("arch", 16))
-    (site / "lamps.ae").write_text(
+    (assembly(site) / "lamps.ae").write_text(
         "fixtures lamps {\n  carries = arch\n  slot = parapet\n  part = lamp_single\n"
         "  every = 8\n}\n"
     )
@@ -365,14 +366,14 @@ def follow_a_moved_host(ae, site):
         assert solve_stale(ae, site, inputs) == {}
 
     settle_both()
-    edit(site / "bridge.ae", "[2, -46, 16], [29, -46, 16]", "[2, -46, 14], [29, -46, 14]")
+    edit(assembly(site) / "bridge.ae", "[2, -46, 16], [29, -46, 16]", "[2, -46, 14], [29, -46, 14]")
     assert refused(ae, site, inputs) == [("AE3003", "lamps"), ("AE3005", "arch")]
     one = ("arch", "--component", "urban_infrastructure", "--solver", "bridge")
     result = run(ae, site, "solve", *one, *inputs)[-1]["result"]
     accept_solution(site, result, "arch", fixture_bridge.BRIDGE_FILES, "bridge.ae")
     assert refused(ae, site, inputs) == [("AE3005", "lamps")]
     assert list(solve_stale(ae, site, inputs)) == ["lamps"]
-    edit(site / "bridge.ae", "[2, -46, 14], [29, -46, 14]", "[2, -46, 16], [29, -46, 16]")
+    edit(assembly(site) / "bridge.ae", "[2, -46, 14], [29, -46, 14]", "[2, -46, 16], [29, -46, 16]")
     settle_both()
 
 
@@ -380,8 +381,8 @@ def refuse_a_cycle(ae, site, inputs):
     """A structure that names an earthwork that fits it has no order with it. The run stops before
     any job, the stale road's too, names both, and leaves the solved files as they are."""
     before = [saved(site, name) for name in ALL]
-    edit(site / "road.ae", MOVED_ROAD_LINE, ROAD_LINE)
-    edit(site / "span.ae", "carries = road", "carries = grade")
+    edit(assembly(site) / "road.ae", MOVED_ROAD_LINE, ROAD_LINE)
+    edit(assembly(site) / "span.ae", "carries = road", "carries = grade")
     events = run(ae, site, "solve", "--stale", *inputs, expect=1)
     assert [event["event"] for event in events] == ["started", "refused"], events
     found = [(one["code"], one["cause"], one["name"]) for one in events[-1]["findings"]]
@@ -390,7 +391,8 @@ def refuse_a_cycle(ae, site, inputs):
         ("AE3005", "stale", "road"),
         ("AE3003", "cycle", "span"),
         ("AE3005", "stale", "span"),
-        ("AE8029", "cycle", "grade, span"),
+        # The Engine takes the assembly off the front of the whole list, not of each name.
+        ("AE8029", "cycle", f"grade, {full('span')}"),
     ], found
     assert [saved(site, name) for name in ALL] == before
 

@@ -21,6 +21,7 @@ from fixture_take_out import (
     tube,
 )
 from fixture_walls import Cased, shaped
+from fixture_world import assembly, state
 from proof.terrain import DIRT, GRASS, STURDY, block_state
 
 MYCELIUM = block_state("minecraft:mycelium", snowy="false")
@@ -87,7 +88,7 @@ def round_trip(built, declare, turns=False, water=None, bank=()):
     box and stands there for the next step."""
     # The synthetic registry knows grass. Mycelium has the same properties and sturdy faces.
     case = built.case
-    folder = case.site / ".ae/registry"
+    folder = state(case.site) / "registry"
     registry = json.loads((folder / (case.inputs[1] + ".json")).read_bytes())
     blocks = registry["blocks"]
     blocks[MYCELIUM["block"]] = blocks[GRASS["block"]]
@@ -186,7 +187,7 @@ def lamps_over_turned_soil(runtime, target):
         built.fits = ("road", "lamps")
         # Four-block walks leave the arms of the lamps clear of the lanes.
         kit = STREET_KIT.replace("cccdddddddccc", "ccccdddddcccc")
-        (site / "data/kits/street.aekit").write_text(kit)
+        (assembly(site) / "data/kits/street.aekit").write_text(kit)
         road = """road road {
   line = [[4, 1, 16], [22, 4, 16], [28, 4, 16]]
   width = 13
@@ -252,7 +253,7 @@ def a_culvert_through_mixed_soil(runtime, target):
         def declare(height, out):
             design = culvert(ACROSS, f"clear_height = {3 + height}")
             built.declare(removed(design) if out else design, ("pipe",))
-            (site / "ground.ae").write_text(banked(GRADED, ("pipe",), 8))
+            (assembly(site) / "ground.ae").write_text(banked(GRADED, ("pipe",), 8))
 
         round_trip(built, declare, water=BOX)
 
@@ -286,7 +287,7 @@ def a_weir_over_mixed_soil(runtime, target):
             )
             canal.write(waters(side, 26 if out else 25) + (removed(design) if out else design))
             if out:
-                earth = site / "ground.ae"
+                earth = assembly(site) / "ground.ae"
                 text = earth.read_text()
                 earth.write_text(
                     text.replace("replant = none", "replant = none\n  shoreline = change")

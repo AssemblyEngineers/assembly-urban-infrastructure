@@ -9,6 +9,7 @@ from fixture_ae import run, solve_stale
 from fixture_publication import private_site
 from fixture_runtime import ROOT
 from fixture_tunnels import Ground, USES, block, rock
+from fixture_world import assembly
 
 
 LANE = """trial_lane causeway {
@@ -32,7 +33,7 @@ def trial(runtime, site, design=LANE):
     ground = Ground(runtime, site, rock, uses=(*USES, "lanefixture"))
     ground.write(design, "design.ae")
     ground.write(TYPE, "type.ae")
-    kit = site / "data/kits/trial.aekit"
+    kit = assembly(site) / "data/kits/trial.aekit"
     kit.write_text((ROOT / "library/data/kits/plain_stone.aekit").read_text())
     return ground
 
@@ -107,14 +108,14 @@ def changed_inputs(runtime, target):
             ("data/kits/trial.aekit", 'lining = "minecraft:stone_bricks"',
              'lining = "minecraft:cobblestone"'),
         ):
-            file = site / path
+            file = assembly(site) / path
             before = file.read_text()
             assert old in before, path
             file.write_text(before.replace(old, new))
             changed(path)
             file.write_text(before)
 
-        protection = site / "protected.ae"
+        protection = assembly(site) / "protected.ae"
         protection.write_text("""protection keep {
   box = { min = [26, -55, 27] max = [26, -55, 27] }
   allows = [causeway]
@@ -144,7 +145,7 @@ def crossing_changes(runtime, target):
     with private_site(target) as site:
         design = LANE.replace("  over", "  crossing = above\n  crossing_ground = none\n  over")
         ground = trial(runtime, site, design)
-        crossing = site / "above.ae"
+        crossing = assembly(site) / "above.ae"
         crossing.write_text("""lane above {
   line = [[26, -33, 2], [26, -33, 45]]
   width = 5
@@ -164,7 +165,7 @@ def crossing_changes(runtime, target):
         accept(ground, result)
         result = offer(ground)
         approve(ground, result)
-        source = site / "design.ae"
+        source = assembly(site) / "design.ae"
         source.write_text(source.read_text().replace("crossing_ground = none", "crossing_ground = unknown"))
         approve(ground, result, False)
         assert "causeway" in solve_stale(ground.ae, site, ground.inputs)

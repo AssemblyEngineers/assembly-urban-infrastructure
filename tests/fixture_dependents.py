@@ -19,6 +19,7 @@ from fixture_kits import with_hand_built
 from fixture_host_roles import bridge_with_caller_roles, waterway_without_envelope
 from fixture_publication import private_site
 from fixture_tunnels import USES, Ground
+from fixture_world import assembly, full, state, world_file
 
 # A lane 5 wide from one terrace to the other. Its stations 2 to 25 are over the gorge.
 LANE = f"""lane causeway {{
@@ -42,13 +43,13 @@ SOLVE_BRIDGE = ("causeway_bridge", "--component", "urban_infrastructure", "--sol
 def use(site, component, design):
     """A site of one design file, which may also use the kinds of one more component."""
     for name in ("post.ae", "road.ae", "structure.ae", "types.ae"):
-        (site / name).unlink()
-    settings = site / "site.ae"
+        (assembly(site) / name).unlink()
+    settings = world_file(site)
     text = settings.read_text()
     edited = text.replace('"structurefixture"]', f'"structurefixture", "{component}"]')
     assert edited != text, text
     settings.write_text(edited)
-    (site / "design.ae").write_text(design)
+    (assembly(site) / "design.ae").write_text(design)
 
 
 def design_changes(result):
@@ -102,14 +103,14 @@ def a_lane_that_proposes_its_bridge(runtime, target):
         finished = run(ae, site, "solve", "--stale", *inputs)[-1]
         (result,) = finished["review"]
         assert result["outcome"] == "done", result
-        assert finished["pending"] == ["causeway_bridge"], finished
+        assert finished["pending"] == [full("causeway_bridge")], finished
         assert len(design_changes(result)) == 1, result
         summary = result["report"]["summary"]
         over_the_gorge = "Stations 2 to 25 need the bridge causeway_bridge."
         assert summary == over_the_gorge, summary
         accept_with_edits(site, result, "causeway")
 
-        written = (site / "design.ae").read_text()
+        written = (assembly(site) / "design.ae").read_text()
         assert written.startswith(LANE), written
         assert written[len(LANE) :].strip() == PROPOSED.strip(), written
 
@@ -142,7 +143,7 @@ def a_lane_that_proposes_its_bridge(runtime, target):
         # from there, and the bridge stays over the gorge.
         moved = written.replace("[[2, ", "[[0, ")
         assert moved != written, written
-        (site / "design.ae").write_text(moved)
+        (assembly(site) / "design.ae").write_text(moved)
         results = solve_stale(ae, site, built)
         assert sorted(results) == ["causeway", "causeway_bridge"], results
         result, bridged = results["causeway"], results["causeway_bridge"]
@@ -163,8 +164,8 @@ def a_lane_that_proposes_its_bridge(runtime, target):
         assert changed == {(0, DECK), (1, DECK)}, sorted(changed)
 
         # Without its bridge the lane's span is carried by nothing.
-        (site / "design.ae").write_text(moved[: moved.index("bridge causeway_bridge")])
-        for saved in (site / "data/solved").glob("causeway_bridge.*"):
+        (assembly(site) / "design.ae").write_text(moved[: moved.index("bridge causeway_bridge")])
+        for saved in (assembly(site) / "data/solved").glob("causeway_bridge.*"):
             saved.unlink()
         event = run(ae, site, "plan", *built)[-1]
         assert [finding["code"] for finding in event["findings"]] == ["AE4173"], event
@@ -181,7 +182,7 @@ def on_one_layer_of_bedrock(x, y, z):
 
 def with_bedrock(site, inputs):
     """The inputs with a registry that lists bedrock too."""
-    registries = site / ".ae/registry"
+    registries = state(site) / "registry"
     listed = json.loads((registries / (inputs[1] + ".json")).read_bytes())
     listed["blocks"]["minecraft:bedrock"] = family(True)
     return (inputs[0], save_capture(registries, listed), *inputs[2:])
@@ -213,7 +214,7 @@ def a_lane_that_stops_at_its_type(runtime, target):
         reason = "The element std_quay, named as a type, is not a bridge_type."
         assert result["report"]["summary"] == reason, result["report"]
         (stop,) = result["report"]["stops"]
-        assert stop["subject"] == {"element": "causeway", "member": "over"}, stop
+        assert stop["subject"] == {"element": full("causeway"), "member": "over"}, stop
     print("stopped a lane at its type")
 
 
@@ -300,11 +301,12 @@ def a_lane_on_a_curve_asks_for_a_bridge_and_a_tunnel(runtime, target):
             finished = run(ae, site, "solve", "--stale", *land.inputs)[-1]
             (result,) = finished["review"]
             assert result["outcome"] == "done", (over, result)
-            assert sorted(finished["pending"]) == ["causeway_bridge", "causeway_tunnel"], finished
+            asks = [full("causeway_bridge"), full("causeway_tunnel")]
+            assert sorted(finished["pending"]) == asks, finished
             summary = result["report"]["summary"]
             assert asked.fullmatch(summary), (over, summary)
             accept_with_edits(site, result, "causeway")
-            written = (site / "design.ae").read_text()
+            written = (assembly(site) / "design.ae").read_text()
             for kind, type_ in (("bridge", over), ("tunnel", "std_bored")):
                 block = written.split(f"{kind} causeway_{kind} {{")[1].split("}")[0]
                 assert "carries = causeway" in block and f"type = {type_}" in block, written

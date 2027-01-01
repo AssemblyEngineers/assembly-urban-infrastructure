@@ -2,8 +2,8 @@
 real runtime. The reference's "What a carried kind declares" states the rule these cases hold the
 road and the structures to.
 
-The road of `fixture/road.ae` crosses the valley at x 24 to 26, which are its stations 31 to 33. A
-plan with a span that nothing carries is written and blocks.
+The road of `fixture/bay/road.ae` crosses the valley at x 24 to 26, which are its stations 31 to 33.
+A plan with a span that nothing carries is written and blocks.
 """
 
 import json
@@ -15,10 +15,15 @@ from fixture_kits import inputs_with_the_kit_blocks, with_hand_built
 from fixture_parallel import on_private_site
 from fixture_road import ROAD_FILES, formation_rows
 from fixture_structure import edit
+from fixture_world import assembly, full, listed, world_file
 
 # The deck over the floor of the valley, three wide.
 VALLEY = {(x, -57, z) for x in range(24, 27) for z in range(2, 5)}
-UNCARRIED = ("AE4173", "road", "No element carries this span of road: stations 31 to 33")
+UNCARRIED = (
+    "AE4173",
+    "road",
+    f"No element carries this span of {full('road')}: stations 31 to 33",
+)
 
 BRIDGE = """test_structure viaduct {
   carries = road
@@ -32,7 +37,11 @@ SPUR = """road spur {
   kit = "kits/road.aekit"
 }
 """
-SPUR_UNCARRIED = ("AE4173", "spur", "No element carries this span of spur: stations 1 to 3")
+SPUR_UNCARRIED = (
+    "AE4173",
+    "spur",
+    f"No element carries this span of {full('spur')}: stations 1 to 3",
+)
 # A road on a slant and a curve, too high over all of its ground to stand on any.
 HIGH_ROAD = """road road {
   line = [[3, -55, 29], [9, -55, 29], [22, -55, 16]]
@@ -50,7 +59,11 @@ STRAIGHT_ROAD = """road road {
 }
 """
 STRAIGHT_VALLEY = {(x, -57, z) for x in range(24, 27) for z in range(15, 18)}
-STRAIGHT_UNCARRIED = ("AE4173", "road", "No element carries this span of road: stations 13 to 15")
+STRAIGHT_UNCARRIED = (
+    "AE4173",
+    "road",
+    f"No element carries this span of {full('road')}: stations 13 to 15",
+)
 # The deck of the high road's last six stations, 27 to 32, on its slant.
 HIGH_END = {
     (x, -55, z)
@@ -85,16 +98,16 @@ def structure(name, *members, kind="test_structure", carries="road"):
 def declare(site, **designs):
     """Leave the road as the only fixture element and add a design file for each name."""
     for name in ("post.ae", "structure.ae", "types.ae"):
-        (site / name).unlink()
+        (assembly(site) / name).unlink()
     for name, text in designs.items():
-        (site / f"{name}.ae").write_text(text)
+        (assembly(site) / f"{name}.ae").write_text(text)
 
 
 def design_of(site, element):
     """The one design file that declares an element."""
     found = [
         file.name
-        for file in site.glob("*.ae")
+        for file in assembly(site).glob("*.ae")
         if file.is_file() and f" {element} {{" in file.read_text()
     ]
     assert len(found) == 1, (element, found)
@@ -106,7 +119,7 @@ def solve(ae, site, inputs):
     for name, result in solve_stale(ae, site, inputs).items():
         assert result["outcome"] == "done", (name, result)
         design = design_of(site, name)
-        text = (site / design).read_text()
+        text = (assembly(site) / design).read_text()
         if f"road {name} {{" in text:
             members = ROAD_FILES
         elif f"test_structure {name} {{" in text or f"test_wall {name} {{" in text:
@@ -141,7 +154,11 @@ def findings(event):
 def shared_stretch(first, second):
     """The warning on each of two elements that carry one stretch of the road."""
     return [
-        ("AE4175", name, f"{name} carries the same stretch as another element: {other} on road")
+        (
+            "AE4175",
+            name,
+            f"{full(name)} carries the same stretch as another element: {other} on road",
+        )
         for name, other in ((first, second), (second, first))
     ]
 
@@ -183,14 +200,15 @@ def delete_the_bridge(ae, site):
 
     # The Engine refuses a solved file of an element that no design declares, so the bridge's
     # solved files leave with it.
-    bridge = [site / "bridge.ae", *sorted((site / "data/solved").glob("viaduct.*"))]
+    solved = sorted((assembly(site) / "data/solved").glob("viaduct.*"))
+    bridge = [assembly(site) / "bridge.ae", *solved]
     aside = site.parent / "aside"
     aside.mkdir()
     for file in bridge:
         file.rename(aside / file.name)
     event, directory = plan(ae, site, inputs)
     assert findings(event) == [UNCARRIED], event
-    assert event["findings"][0]["path"] == "road.ae", event
+    assert event["findings"][0]["path"] == listed("road.ae"), event
     assert cells_of(event) == VALLEY, event
     assert_no_third_state(site, directory, VALLEY)
 
@@ -209,12 +227,12 @@ def shorten_the_bridge(ae, site):
     assert findings(event) == [UNCARRIED], event
     assert cells_of(event) == {cell for cell in VALLEY if cell[0] == 26}, event
 
-    (site / "bridge.ae").write_text(structure("viaduct", "from = 32"))
+    (assembly(site) / "bridge.ae").write_text(structure("viaduct", "from = 32"))
     event, _ = settle(ae, site, inputs)
     assert findings(event) == [UNCARRIED], event
     assert cells_of(event) == {cell for cell in VALLEY if cell[0] == 24}, event
 
-    (site / "bridge.ae").write_text(structure("viaduct", "from = 31", "to = 33"))
+    (assembly(site) / "bridge.ae").write_text(structure("viaduct", "from = 31", "to = 33"))
     event, _ = settle(ae, site, inputs)
     assert event["findings"] == [], event
 
@@ -228,8 +246,8 @@ def repoint_the_bridge(ae, site):
 
     # The stale bridge names the spur now, and the Engine judges no span of an element that a
     # pending one names. Nothing names the road, so its span is found.
-    (site / "bridge.ae").write_text(structure("viaduct", carries="spur"))
-    stale = ("AE3005", "viaduct", "The solved data for viaduct is stale.")
+    (assembly(site) / "bridge.ae").write_text(structure("viaduct", carries="spur"))
+    stale = ("AE3005", "viaduct", f"The solved data for {full('viaduct')} is stale.")
     assert findings(run(ae, site, "plan", *inputs, expect=1)[-1]) == [stale, UNCARRIED]
     event, _ = settle(ae, site, inputs)
     assert findings(event) == [UNCARRIED], event
@@ -322,7 +340,7 @@ def solve_the_road_over_abutments_in_its_ground(ae, site):
     before = solved_payload(site, "road", "solved")
     built = build_and_solve_the_road(ae, site, inputs, directory)
     assert solved_payload(site, "road", "solved") == before
-    (site / "data/stores/roadfixture/road/stations.tops").unlink()
+    (assembly(site) / "data/stores/roadfixture/road/stations.tops").unlink()
     solve_the_road(ae, site, built)
     assert solved_payload(site, "road", "solved") != before
     solve(ae, site, built)
@@ -333,9 +351,9 @@ def solve_the_road_over_abutments_in_its_ground(ae, site):
 
 def straighten_the_road(site):
     """Give the site the straight road and the walls and tunnels. Gives its inputs."""
-    (site / "road.ae").write_text(STRAIGHT_ROAD)
+    (assembly(site) / "road.ae").write_text(STRAIGHT_ROAD)
     # The fixture site names no component with a wall or a tunnel.
-    edit(site / "site.ae", '"structurefixture"]', '"structurefixture", "walltunnelfixture"]')
+    edit(world_file(site), '"structurefixture"]', '"structurefixture", "walltunnelfixture"]')
     return inputs_with_the_kit_blocks(site)
 
 
@@ -346,7 +364,7 @@ def carry_with_walls_and_tunnels(ae, site, kind, *members):
     event, _ = settle(ae, site, inputs)
     assert event["findings"] == [], event
 
-    (site / "carrier.ae").write_text(structure("viaduct", *members, "to = 14", kind=kind))
+    (assembly(site) / "carrier.ae").write_text(structure("viaduct", *members, "to = 14", kind=kind))
     event, _ = settle(ae, site, inputs)
     assert findings(event) == [STRAIGHT_UNCARRIED], event
     assert cells_of(event) == {cell for cell in STRAIGHT_VALLEY if cell[0] == 26}, event
@@ -372,14 +390,14 @@ def split_a_slant_and_a_curve(ae, site):
     the rest of the road."""
     first = structure("first", "to = 26")
     declare(site, bridge=first + structure("second", "from = 27"))
-    (site / "road.ae").write_text(HIGH_ROAD)
+    (assembly(site) / "road.ae").write_text(HIGH_ROAD)
     inputs = selectors(site)
     event, _ = settle(ae, site, inputs)
     assert event["findings"] == [], event
     assert formation_rows(solved_payload(site, "road", "formation")) == []
 
-    (site / "bridge.ae").write_text(first)
-    for file in (site / "data/solved").glob("second.*"):
+    (assembly(site) / "bridge.ae").write_text(first)
+    for file in (assembly(site) / "data/solved").glob("second.*"):
         file.unlink()
     event, _ = plan(ae, site, inputs)
     ((code, name, message),) = findings(event)

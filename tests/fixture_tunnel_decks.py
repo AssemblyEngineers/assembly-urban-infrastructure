@@ -9,6 +9,7 @@ from fixture_acceptance import solved_payload
 from fixture_capture import family, save_capture
 from fixture_publication import private_site
 from fixture_tunnels import FILLED, ROADS, Ground, block, differences, rock
+from fixture_world import assembly, state
 
 
 def held(site, name):
@@ -60,7 +61,7 @@ def road(runtime, site, street, marked=True, points=None, radius=None):
 }}
 """, "road.ae")
     if street == "slabs":
-        directory = site / ".ae/registry"
+        directory = state(site) / "registry"
         registry = json.loads((directory / (ground.inputs[1] + ".json")).read_bytes())
         slab = family(False)
         slab["states"] = {
@@ -168,10 +169,10 @@ def moved_and_removed(runtime, target):
             assert now.get(at) == before.get(at), at
         ground.write(tunnel(32, 43).replace("{\n", "{\n  remove = yes\n", 1))
         settle(ground)
-        (site / "tunnel.ae").unlink()
-        for file in (site / "data/solved").glob("tube.*"):
+        (assembly(site) / "tunnel.ae").unlink()
+        for file in (assembly(site) / "data/solved").glob("tube.*"):
             file.unlink()
-        shutil.rmtree(site / "data/stores/urban_infrastructure/tube")
+        shutil.rmtree(assembly(site) / "data/stores/urban_infrastructure/tube")
         assert ground.now() == before, differences(ground.now(), before)[:8]
         ground.accept()
         assert not ground.plan(notices=FILLED)

@@ -6,8 +6,6 @@ captured the world, and it leaves a marker for each thing it did.
 """
 
 import json
-import os
-from pathlib import Path
 import shutil
 import signal
 import subprocess
@@ -18,6 +16,7 @@ from types import SimpleNamespace
 from fixture_capture import planned_cells
 from fixture_publication import private_site
 from fixture_runtime import PIN, ROOT
+from fixture_world import receipts, state
 from gate_capture import Capture
 from gate_cases import PASS
 from gate_diff import connection_updates, differences, planned_contents
@@ -54,11 +53,11 @@ def city_site(site):
     """The city's ground with its road and nothing built, and the capture it was solved against."""
     with private_site(ROOT / "build/fixture") as fixture:
         studio_host_site.city(fixture, site)
-    (snapshot,) = (site / ".ae/snapshots").glob("*.json")
+    (snapshot,) = (state(site) / "snapshots").glob("*.json")
     world = json.loads(snapshot.read_bytes())
     # Studio picks its world and registry itself, so it may find only the sandbox's own.
-    for state in ("registry", "snapshots"):
-        shutil.rmtree(site / ".ae" / state)
+    for folder in ("registry", "snapshots"):
+        shutil.rmtree(state(site) / folder)
     return world
 
 
@@ -137,7 +136,7 @@ def judge_applied(site, before, applied, result):
     """The world has to hold each cell the saved plan writes, and no other change but the water
     that runs on from the weir. A block beside the plan that only changed how it connects is listed
     and isn't counted."""
-    (plan,) = (site / ".ae/plans").iterdir()
+    (plan,) = (state(site) / "plans").iterdir()
     planned = planned_contents(planned_cells(plan))
     if not planned:
         raise GateFailure("The plan writes nothing")
@@ -172,9 +171,9 @@ def judge_restored(before, restored, result):
 
 def keep_evidence(site, directory):
     """The plan and the receipts Studio saved, which go when the sandbox is removed."""
-    for saved in (".ae/plans", "receipts"):
-        if (site / saved).is_dir():
-            shutil.copytree(site / saved, directory / "studio-site" / Path(saved).name)
+    for saved, name in ((state(site) / "plans", "plans"), (receipts(site), "receipts")):
+        if saved.is_dir():
+            shutil.copytree(saved, directory / "studio-site" / name)
 
 
 def first_capture(session, world, result):

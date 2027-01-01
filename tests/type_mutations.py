@@ -26,6 +26,7 @@ from fixture_publication import private_site
 from fixture_runtime import PIN, ROOT, validate_runtime
 import type_cases
 import type_goldens
+from fixture_world import assembly
 
 TOKEN = re.compile(r"#[^\n]*|-?\d+(?:/\d+)?|[a-z_][a-z0-9_]*|[=\[\]{},]")
 TYPE = re.compile(r"^(bridge|wall|tunnel)_type (\w+) \{$.*?^\}$", re.M | re.S)
@@ -152,7 +153,7 @@ def noticed(ae, target, name, source):
     found = [case for case in type_cases.cases() if case.type == name]
     with private_site(target) as site:
         inputs = type_goldens.prepare(site, found, "\n" + renamed(source) + "\n")
-        design = site / "types.ae"
+        design = assembly(site) / "types.ae"
         written = design.read_text()
         assert written.count(f"  type = {name}\n") == len(found), name
         design.write_text(written.replace(f"  type = {name}\n", f"  type = {name}_changed\n"))

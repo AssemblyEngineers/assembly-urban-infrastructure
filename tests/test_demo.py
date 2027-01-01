@@ -15,6 +15,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "demo"))
 
 import everything  # noqa: E402
+from fixture_world import ASSEMBLY_FILE, WORLD_FILE
 import gate  # noqa: E402
 from gate_capture import Capture  # noqa: E402
 import gate_rules  # noqa: E402
@@ -59,7 +60,7 @@ class TourTest(unittest.TestCase):
                 self.assertTrue(holding, (stop.title, view.label))
 
     def test_the_sites_bounds_hold_every_plot(self):
-        text = (everything.DEMO / "designs/site.ae").read_text(encoding="utf-8")
+        text = (everything.DEMO / "designs" / ASSEMBLY_FILE).read_text(encoding="utf-8")
         corner = r"\[(-?\d+), -?\d+, (-?\d+)\]"
         bounds = re.search(f"bounds = {{ min = {corner} max = {corner} }}", text).groups()
         low_x, low_z, high_x, high_z = map(int, bounds)
@@ -220,7 +221,7 @@ earthwork grade {
         own = sorted((everything.DEMO / "designs").glob("*.ae"))
         with tempfile.TemporaryDirectory() as folder:
             written = everything.write(Path(folder))
-            self.assertEqual(len(written), len(proof) - 1)
+            self.assertEqual(len(written), len(proof) - len(everything.DEFINITIONS))
             self.assertEqual(everything.names(written), everything.names(proof))
             self.assertFalse(everything.names(written) & everything.names(own))
 
@@ -228,7 +229,8 @@ earthwork grade {
         with tempfile.TemporaryDirectory() as folder:
             designs = Path(folder) / "designs"
             designs.mkdir()
-            shutil.copy(everything.DEMO / "designs/site.ae", designs)
+            for name in everything.DEFINITIONS:
+                shutil.copy(everything.DEMO / "designs" / name, designs)
             (designs / "own.ae").write_text("road street {\n}\n")
             with mock.patch.object(everything, "DEMO", Path(folder)):
                 with self.assertRaisesRegex(ValueError, "both declare"):
@@ -256,17 +258,17 @@ earthwork grade {
                 self.assertEqual(top(demo, x + dx, z + dz), (y + dy, block))
 
     def test_a_site_that_the_demos_definition_does_not_cover_stops_the_build(self):
-        definition = (everything.DEMO / "designs/site.ae").read_text(encoding="utf-8")
-        for old, new, wanted in (
-            (r"max = \[.*?\]", "max = [271, 95, 463]", "does not fit"),
-            (r', "roadfixture"', "", "does not use"),
+        for name, old, new, wanted in (
+            (ASSEMBLY_FILE, r"max = \[.*?\]", "max = [271, 95, 463]", "does not fit"),
+            (WORLD_FILE, r', "roadfixture"', "", "does not use"),
         ):
             with self.subTest(wanted), tempfile.TemporaryDirectory() as folder:
                 designs = Path(folder) / "designs"
-                designs.mkdir()
+                shutil.copytree(everything.DEMO / "designs", designs)
+                definition = (designs / name).read_text(encoding="utf-8")
                 changed, count = re.subn(old, new, definition)
                 self.assertEqual(count, 1)
-                (designs / "site.ae").write_text(changed, encoding="utf-8")
+                (designs / name).write_text(changed, encoding="utf-8")
                 with mock.patch.object(everything, "DEMO", Path(folder)):
                     with self.assertRaisesRegex(ValueError, wanted):
                         everything.write(Path(folder) / "moved")

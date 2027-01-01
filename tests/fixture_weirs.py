@@ -19,6 +19,7 @@ from fixture_tunnels import block
 from fixture_wall_gate import answers, solve_by_name
 from fixture_wall_water import CUTS, WATER, Wet, applied, grade, water_body, water_of
 from fixture_walls import differences, shaped
+from fixture_world import assembly, add_design, full, state
 from gate_cases import CASES
 from gate_engine import Plan, planned_elements
 from gate_run import check_plan
@@ -83,10 +84,10 @@ def planned_gate(runtime, site, name, designs):
     every element it names writes. Gives the site and what each element's solve says."""
     gate = CASES[name]
     for design in gate.designs:
-        shutil.copyfile(design, site / design.name)
+        add_design(site, design)
     case = Wet(runtime / "ae", site, gate.world(), ((0, -64, 0), gate.box[1]))
     for design in gate.designs:
-        shutil.copyfile(design, site / design.name)
+        add_design(site, design)
     case.designs = designs
     summaries = case.solve()
     event = run(case.ae, site, "plan", *case.inputs)[-1]
@@ -158,7 +159,7 @@ def the_gate_case_of_a_canal(runtime, target):
 
         def again():
             solve_by_name(case.ae, site, case.inputs, solvers)
-            files = sorted((site / "data/solved").iterdir())
+            files = sorted((assembly(site) / "data/solved").iterdir())
             return answers(site), {file.name: file.read_bytes() for file in files}
 
         first = answers(site)
@@ -248,10 +249,10 @@ def a_weir_that_moves_and_goes(runtime, target):
         applied(case)
         assert case.now() == before, differences(case.now(), before)
 
-        (site / "weirs.ae").unlink()
-        for file in (site / "data").glob("*/spill.*"):
+        (assembly(site) / "weirs.ae").unlink()
+        for file in (assembly(site) / "data").glob("*/spill.*"):
             file.unlink()
-        for folder in (site / "data/stores").glob("*/spill"):
+        for folder in (assembly(site) / "data/stores").glob("*/spill"):
             shutil.rmtree(folder)
         assert case.plan() == {}
         assert case.now() == before
@@ -376,7 +377,7 @@ def snow_on_a_dams_face_is_cleared_for_its_spillway(runtime, target):
     capture, _ = shaped((4, 3), valley, pooled)
     with private_site(target) as site:
         for design in gate.designs:
-            shutil.copyfile(design, site / design.name)
+            add_design(site, design)
         case = Wet(runtime / "ae", site, capture, ((0, -64, 0), gate.box[1]))
         case.write("dam.ae", dam_alone, ("dam",))
         case.solve()
@@ -396,7 +397,7 @@ def snow_on_a_dams_face_is_cleared_for_its_spillway(runtime, target):
 
         case.write("dam.ae", with_weir(24), ("dam", "spill"))
         (pond,) = [design for design in gate.designs if design.name == "pond.ae"]
-        shutil.copyfile(pond, site / "pond.ae")
+        shutil.copyfile(pond, assembly(site) / "pond.ae")
         case.designs["grade"] = ("pond.ae", "solved")
         case.solve()
         applied(case, CUTS)
@@ -448,7 +449,7 @@ def a_spillway_beside_sandy_banks_passes_its_check(runtime, target):
     )
     with private_site(target) as site:
         for each in gate.designs:
-            shutil.copyfile(each, site / each.name)
+            add_design(site, each)
         case = Wet(runtime / "ae", site, capture, ((0, -64, 0), gate.box[1]))
         case.write("dam.ae", design, ("dam", "spill"))
         case.solve()
@@ -502,7 +503,7 @@ def a_dam_solved_before_and_after_its_weir(runtime, target):
     dam_alone = "wall dam {\n  path = [[30, 5, 14], [30, 5, 34]]\n  type = std_dam\n}\n"
     with private_site(target) as site:
         for design in gate.designs:
-            shutil.copyfile(design, site / design.name)
+            add_design(site, design)
         case = Wet(runtime / "ae", site, gate.world(), ((0, -64, 0), gate.box[1]))
         case.write("dam.ae", dam_alone, ("dam",))
         case.solve()
@@ -515,7 +516,7 @@ def a_dam_solved_before_and_after_its_weir(runtime, target):
         )
         case.write("dam.ae", both, ("dam", "spill"))
         (pond,) = [design for design in gate.designs if design.name == "pond.ae"]
-        shutil.copyfile(pond, site / "pond.ae")
+        shutil.copyfile(pond, assembly(site) / "pond.ae")
         case.designs["grade"] = ("pond.ae", "solved")
         summaries = case.solve()
         assert "Blocks of dam still stand in the opening" in summaries["spill"], summaries
@@ -577,7 +578,7 @@ def a_spillway_taken_out_closes_its_dam(runtime, target):
 
     def start(site):
         for each in gate.designs:
-            shutil.copyfile(each, site / each.name)
+            add_design(site, each)
         return Wet(runtime / "ae", site, capture, ((0, -64, 0), gate.box[1]))
 
     with private_site(target) as site:
@@ -665,7 +666,7 @@ def a_spillway_in_a_standing_lake(runtime, target):
         )
         with private_site(target) as site:
             for each in gate.designs:
-                shutil.copyfile(each, site / each.name)
+                add_design(site, each)
             case = Wet(runtime / "ae", site, capture, ((0, -64, 0), gate.box[1]))
             start = case.now()
             case.write("dam.ae", both, ("dam", "spill"))
@@ -718,7 +719,7 @@ def a_spillway_whose_lake_ends_short_says_it_stays_dry(runtime, target):
         capture, _ = shaped((4, 3), valley, lake)
         with private_site(target) as site:
             for each in gate.designs:
-                shutil.copyfile(each, site / each.name)
+                add_design(site, each)
             case = Wet(runtime / "ae", site, capture, ((0, -64, 0), gate.box[1]))
             # A lake that ends short runs down the gap before the dam, or over the shelf to it.
             running = {
@@ -802,7 +803,7 @@ def a_source_beside_the_falling_water_stays_when_the_weir_goes(runtime, target):
             for n in (1, 2, 3):
                 now[x + n, 0, 31] = {"block": WATER, "properties": {"level": str(4 - n)}}
             now[x + 4, 0, 31] = put
-            design = site / "weirs.ae"
+            design = assembly(site) / "weirs.ae"
             design.write_text(design.read_text().replace("{\n", "{\n  remove = yes\n", 1))
             case.inputs = with_hand_built(site, case.inputs, now)
             case.solve()
@@ -821,7 +822,7 @@ def check_waterway_change(runtime, target, kind, change, wet, ground=False):
     with private_site(target) as site:
         case = Wet(runtime / "ae", site, gate.world(), ((0, -64, 0), gate.box[1]))
         for file in gate.designs:
-            shutil.copyfile(file, site / file.name)
+            add_design(site, file)
         case.designs = {"spill": (design, STRUCTURE_FILES), "grade": (grade, "solved")}
         if lake:
             case.designs["dam"] = (design, STRUCTURE_FILES)
@@ -860,8 +861,8 @@ def check_waterway_change(runtime, target, kind, change, wet, ground=False):
                 # The earthwork still clears this cell on an unchanged solve.
                 assert case.planned(CUTS) == {(26, 2, 24): AIR}
                 case.inputs = normal
-        text = (site / design).read_text()
-        earth = (site / grade).read_text()
+        text = (assembly(site) / design).read_text()
+        earth = (assembly(site) / grade).read_text()
         if change == "move":
             text = text.replace(", 24]", ", 25]") if lake else text.replace(", 32]", ", 33]")
             if not lake:
@@ -873,8 +874,8 @@ def check_waterway_change(runtime, target, kind, change, wet, ground=False):
             if not lake:
                 earth = earth.replace("[49, 0, 32]", "[50, 0, 32]")
                 earth = earth.replace("  replant = none", "  replant = none\n  shoreline = change")
-        (site / design).write_text(text)
-        (site / grade).write_text(earth)
+        (assembly(site) / design).write_text(text)
+        (assembly(site) / grade).write_text(earth)
         if wet and not ground and change in ("close", "move", "remove"):
             if lake:
                 spread = {(26, 2, 23): 2, (26, 2, 24): 2}
@@ -895,10 +896,10 @@ def check_waterway_change(runtime, target, kind, change, wet, ground=False):
         if change == "larger" and wet:
             reason = case.stopped()
             assert "Close the opening first" in reason, reason
-            (site / design).write_text(text.replace("[29, 5,", "[30, 5,"))
+            (assembly(site) / design).write_text(text.replace("[29, 5,", "[30, 5,"))
             settle()
-            (site / design).write_text(text)
-            (site / grade).write_text(earth.replace("[34, 0,", "[33, 0,"))
+            (assembly(site) / design).write_text(text)
+            (assembly(site) / grade).write_text(earth.replace("[34, 0,", "[33, 0,"))
         case.solve()
         placed = applied(case, CUTS)
         if wet and not lake and change == "remove":
@@ -1087,7 +1088,7 @@ def dug_channels(runtime, site, level, tail):
 
     canal = Canal(runtime, site, shape=mixed_surface(height))
     case = canal.case
-    folder = site / ".ae/registry"
+    folder = state(site) / "registry"
     registry = json.loads((folder / (case.inputs[1] + ".json")).read_bytes())
     registry["blocks"][MYCELIUM["block"]] = registry["blocks"][GRASS["block"]]
     case.inputs = (case.inputs[0], save_capture(folder, registry), *case.inputs[2:])
@@ -1159,7 +1160,7 @@ def a_weir_taken_out_after_raising_and_returning(runtime, target):
                 raise_and_return(built, canal, waters, weir)
 
             canal.write(waters(0, 26) + removed(weir))
-            ground = site / "ground.ae"
+            ground = assembly(site) / "ground.ae"
             ground.write_text(
                 ground.read_text().replace("replant = none", "replant = none\n  shoreline = change")
             )
@@ -1201,7 +1202,7 @@ def a_weir_taken_out_over_a_dug_channel(runtime, target):
             assert all(now[at] == flow for at in landing)
             canal.write(waters(0, 31) + removed(weir))
             if change_shore:
-                ground = site / "ground.ae"
+                ground = assembly(site) / "ground.ae"
                 ground.write_text(
                     ground.read_text().replace("replant = none", "replant = none\n  shoreline = change")
                 )
@@ -1321,7 +1322,7 @@ def a_weir_with_a_floor_over_a_lowered_channel(runtime, target):
             event = run(case.ae, site, "solve", "--stale", *case.inputs, expect=1)[-1]
             stop = event["result"]["report"]["stops"][0]
             assert stop["box"] == {"min": [25, -1, 90], "max": [25, -1, 90]}, stop
-            assert stop["subject"] == {"element": "tail", "member": "points"}, stop
+            assert stop["subject"] == {"element": full("tail"), "member": "points"}, stop
 
             changed = earthwork.replace("head, tail", "head, other")
             case.write("grade.ae", head + tail + other + changed, ("grade",), "solved")

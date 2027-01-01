@@ -1,0 +1,5 @@
+world urban_infrastructure_demo {
+  format = 2
+  language = 1
+  uses = ["earthworks", "urban_infrastructure", "roadfixture"]
+}

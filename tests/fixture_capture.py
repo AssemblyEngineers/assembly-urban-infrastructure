@@ -3,6 +3,7 @@
 import json
 
 from fixture_runtime import sha
+from fixture_world import local, state
 
 MIN_Y = -64
 HEIGHT = 384
@@ -95,15 +96,25 @@ def world(site):
         ],
     }
     return (
-        save_capture(site / ".ae/registry", registry),
-        save_capture(site / ".ae/snapshots", snapshot),
+        save_capture(state(site) / "registry", registry),
+        save_capture(state(site) / "snapshots", snapshot),
     )
 
 
 def planned_cells(plan):
     """Every cell record of the plan, in the order the plan's pages hold them."""
     return [
-        cell
+        named(cell)
         for page in sorted((plan / "cells").glob("*.json"))
         for cell in json.loads(page.read_bytes())
     ]
+
+
+def named(cell):
+    """A plan cell with its elements named as the designs name them, without the assembly."""
+    for owner in (cell.get("owner"), *cell.get("co_owners", [])):
+        if owner:
+            owner["element"] = local(owner["element"])
+    if "elements" in cell:
+        cell["elements"] = [local(element) for element in cell["elements"]]
+    return cell

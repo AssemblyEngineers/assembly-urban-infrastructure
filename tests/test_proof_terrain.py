@@ -1,7 +1,7 @@
 """What makes each proof terrain fit its cases, read back from the snapshot the Engine loads.
 
 Where a case depends on where a structure type puts things, the type is read from the library's
-design files or from `fixture/types.ae`, and its places are worked out as `docs/types.md` gives
+design files or from `fixture/bay/types.ae`, and its places are worked out as `docs/types.md` gives
 them.
 """
 
@@ -25,7 +25,7 @@ TYPES = "".join(
     file.read_text(encoding="utf-8")
     for file in (
         *sorted((PROOF.parents[1] / "library").glob("*.ae")),
-        PROOF.parents[1] / "fixture/types.ae",
+        PROOF.parents[1] / "fixture/bay/types.ae",
     )
 )
 NATURAL = frozenset({"bedrock", "stone", "dirt", "grass_block", "gravel"})
@@ -36,7 +36,7 @@ DECK_WIDTH = 9
 CLEAR_OVER_ROAD = 4
 CLEAR_OVER_WATER = 6
 FILLED_HEIGHT = 2
-# How many blocks out the side of a fill takes for each block down, as `fixture/grade.ae` has it.
+# How many blocks out the side of a fill takes for each block down, as `fixture/bay/grade.ae` has it.
 FILL_SLOPE = 1
 # What the contract gives a wall whose type says nothing.
 WALL_THICK = 2

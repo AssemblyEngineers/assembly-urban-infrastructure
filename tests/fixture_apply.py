@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from fixture_ae import run
 from fixture_capture import canonical
+from fixture_world import state
 
 SERVER = "sandbox"
 # The answer of a mod to `GET /v1/info`, with the dimension that these sites are in.
@@ -112,8 +113,8 @@ def transact(case, command, identifier):
     """Send the transaction to the mod, returning the receipt ID and its cells."""
     site = case.site.resolve()
     with scripted_mod() as mod:
-        mod.registry = site / ".ae/registry" / (case.inputs[1] + ".json")
-        mod.snapshot = site / ".ae/snapshots" / (case.inputs[3] + ".json")
+        mod.registry = state(site) / "registry" / (case.inputs[1] + ".json")
+        mod.snapshot = state(site) / "snapshots" / (case.inputs[3] + ".json")
         servers = {
             SERVER: {
                 "key": "sandbox-key",

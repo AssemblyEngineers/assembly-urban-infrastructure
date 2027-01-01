@@ -21,6 +21,7 @@ from fixture_capture import planned_cells, save_capture
 from fixture_kits import with_hand_built
 import fixture_long_spans as spans
 from fixture_parallel import on_private_site
+from fixture_world import ASSEMBLY, assembly, create, handshake, listed, state
 from proof import terrain as proof
 import shipped_kits
 
@@ -40,7 +41,12 @@ class Serve:
         self.alarm = threading.Timer(TIMEOUT, self.process.kill)
         self.alarm.start()
         self.asked = 0
-        self.ask("initialize", {"processId": None, "rootUri": site.as_uri(), "capabilities": {}})
+        self.ask("initialize", {
+            "processId": None,
+            "rootUri": site.as_uri(),
+            "capabilities": {},
+            "initializationOptions": handshake(site),
+        })
         self.tell("initialized", {})
 
     def tell(self, method, params, **more):
@@ -78,6 +84,7 @@ class Serve:
     def survey(self, survey, boxes, settings, path):
         """Run a survey and give its result. A start is refused until the site has been read."""
         params = {
+            "assembly": ASSEMBLY,
             "component": COMPONENT,
             "survey": survey,
             "boxes": [{"min": list(low), "max": list(high)} for low, high in boxes],
@@ -117,7 +124,8 @@ def copy_style(ae, site, inputs, box, name, **settings):
     """Survey a box. The server takes its staged files away as it ends, so each data file is read
     into its entry of the result."""
     with served(ae, site, inputs) as server:
-        result = server.survey("copy_style", [box], {"name": name} | settings, f"{name}.ae")
+        result = server.survey("copy_style", [box], {"name": name} | settings,
+                               listed(f"{name}.ae"))
         # A job that stops or fails offers no edit at all.
         for change in (result["edit"] or {}).get("documentChanges", []):
             if change["kind"] == "dataFile":
@@ -135,6 +143,9 @@ def accept(result):
     file."""
     assert result["outcome"] == "done" and result.get("refused") is None, result
     for change in result["edit"]["documentChanges"]:
+        # The guard writes nothing, and the Engine judges it before an editor writes the rest.
+        if change["kind"] == "surveyGuard":
+            continue
         if change["kind"] == "dataFile":
             target = file_of(change["newUri"])
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -203,16 +214,14 @@ def proof_world(site, name, extra=()):
     """Write a site over one proof terrain, and give the inputs of its capture."""
     found = proof.TERRAINS[name]
     low, high = found.box
-    for design in site.glob("*.ae"):
+    for design in assembly(site).glob("*.ae"):
         if design.is_file():
             design.unlink()
-    (site / "site.ae").write_text(
-        f"site survey_{name} {{\n  language = 1\n"
-        '  uses = ["earthworks", "urban_infrastructure"]\n'
-        '  dimension = "minecraft:overworld"\n'
-        f"  bounds = {{ min = [{low[0]}, {low[1]}, {low[2]}]"
-        f" max = [{high[0]}, {high[1]}, {high[2]}] }}\n}}\n"
+    bounds = (
+        f"{{ min = [{low[0]}, {low[1]}, {low[2]}]"
+        f" max = [{high[0]}, {high[1]}, {high[2]}] }}"
     )
+    create(site, f"survey_{name}", ["earthworks", "urban_infrastructure"], bounds)
     snapshot = found.snapshot()
     listed = proof.registry(snapshot, (*found.extra_blocks, *extra))
     # With the blocks of the shipped kits, so that a type written by hand draws too.
@@ -220,9 +229,9 @@ def proof_world(site, name, extra=()):
         listed["blocks"].setdefault(block, entry)
     return (
         "--registry",
-        save_capture(site / ".ae/registry", listed),
+        save_capture(state(site) / "registry", listed),
         "--snapshot",
-        save_capture(site / ".ae/snapshots", snapshot),
+        save_capture(state(site) / "snapshots", snapshot),
     )
 
 
@@ -249,7 +258,7 @@ def built_bents(ae, site):
     )
     # The copy first, then a type written by hand in its place, on the same line.
     for design_text in (copied_bridge("copied", "bents", line, deck_width(kit)), by_hand):
-        (site / "new.ae").write_text(design_text)
+        (assembly(site) / "new.ae").write_text(design_text)
         said = solve_and_accept(ae, site, inputs, {"copied": ("new.ae", BRIDGE_FILES)})["copied"]
         assert said.endswith(CHECKED), said
         event = run(ae, site, "plan", *inputs)[-1]
@@ -379,7 +388,7 @@ def shipped_copies(ae, site, south=False):
     if south:
         low, high = spans.BOUNDS.split(" max = ")
         x, y, z = high.strip("[]").split(", ")
-        turned = spans.SITE.replace(spans.BOUNDS, f"{low} max = [{z}, {y}, {x}]")
+        turned = f"{low} max = [{z}, {y}, {x}]"
         spans.prepare(site, designs, turned)
         inputs = spans.selectors(site, over_water_to_the_south, spans.CHUNKS[::-1])
     else:
@@ -395,7 +404,7 @@ def shipped_copies(ae, site, south=False):
     # The bridges now stand in the world as if built by hand, so their designs and solved files go.
     spans.prepare(site, {}, turned) if south else spans.prepare(site, {})
     for store in ("solved", "stores"):
-        shutil.rmtree(site / "data" / store, ignore_errors=True)
+        shutil.rmtree(assembly(site) / "data" / store, ignore_errors=True)
     built = with_hand_built(site, inputs, placed)
 
     offered = {}
@@ -426,7 +435,7 @@ def shipped_copies(ae, site, south=False):
                 ),
             )
         )
-    (site / "copies.ae").write_text("".join(copies))
+    (assembly(site) / "copies.ae").write_text("".join(copies))
     solve_stands(ae, site, inputs, "copies.ae")
     cells = cells_by_element(ae, site, inputs)
     found = {
@@ -450,18 +459,18 @@ def humped_bridge(ae, site):
         return "water" if y <= 59 else "air"
 
     def draw(line, *members):
-        (site / "bridge.ae").write_text(
+        (assembly(site) / "bridge.ae").write_text(
             bridge("span", (line, "width = 7", "in_water = yes", *members))
         )
         solve_and_accept(ae, site, inputs, {"span": ("bridge.ae", BRIDGE_FILES)})
         return standing(cells_by_element(ae, site, inputs)["span"])
 
-    spans.prepare(site, {}, spans.SITE.replace(spans.BOUNDS, bounds))
+    spans.prepare(site, {}, bounds)
     inputs = spans.selectors(site, ground, (8, 8))
     original = draw(path)
-    (site / "bridge.ae").unlink()
+    (assembly(site) / "bridge.ae").unlink()
     for store in ("solved", "stores"):
-        shutil.rmtree(site / "data" / store, ignore_errors=True)
+        shutil.rmtree(assembly(site) / "data" / store, ignore_errors=True)
     built = with_hand_built(site, inputs, original)
     result = copy_style(ae, site, built, ((64, 45, 54), (80, 80, 116)), "crest")
     assert result["outcome"] == "done", result
@@ -558,7 +567,7 @@ def copied_tunnel_section(ae, site):
     capture, bounds = shaped((3, 3), lambda x, z: 18)
     case = Cased(ae, site, capture, bounds)
     path = [(8, 0, 16), (38, 0, 16)]
-    kit = site / "data/kits/irregular.aekit"
+    kit = assembly(site) / "data/kits/irregular.aekit"
     kit.parent.mkdir(parents=True, exist_ok=True)
     kit.write_text("""kit irregular {
   version = 1
@@ -571,7 +580,7 @@ section shell {
   rows = ["lllll", "l...l", "b...l", "l...l", "lllll"]
 }
 """)
-    (site / "type.ae").write_text("""tunnel_type original {
+    (assembly(site) / "type.ae").write_text("""tunnel_type original {
   clear_height = 3
   lining = [{ part = lining }]
   portal_form = flush

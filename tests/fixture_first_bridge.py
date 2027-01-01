@@ -19,6 +19,7 @@ from fixture_bridge import BRIDGE_FILES
 from fixture_capture import save_capture
 from fixture_parallel import on_private_site
 from fixture_runtime import ROOT
+from fixture_world import ASSEMBLY, assembly, assembly_file, assembly_text, mark, state, world_file
 from proof import terrain
 import shipped_kits
 
@@ -101,24 +102,38 @@ def practice_valley():
     return land
 
 
+def created():
+    """The assembly's file as the reference's `ae world create` writes it."""
+    found, = re.findall(
+        r"^ae world create river_crossing --assembly (\w+) --dimension (\S+) \\\n"
+        r"\s+--min (\S+) --max (\S+)$",
+        (ROOT / "docs/reference.md").read_text(), re.MULTILINE)
+    name, dimension, low, high = found
+    assert name == ASSEMBLY, found
+    low, high = ("[" + ", ".join(corner.split(",")) + "]" for corner in (low, high))
+    return assembly_text(f"{{ min = {low} max = {high} }}", dimension)
+
+
 def prepare(site, types, design):
-    """The reference's site with one of the designs, on a valley with a river along z. Gives the
+    """The reference's world with one of the designs, on a valley with a river along z. Gives the
     arguments that name its capture."""
-    for file in site.glob("*.ae"):
+    for file in assembly(site).glob("*.ae"):
         if file.is_file():
             file.unlink()
-    shutil.rmtree(site / "data/solved", ignore_errors=True)
-    (site / "site.ae").write_text(blocks("docs/reference.md", "site river_crossing {")[0])
-    (site / "types.ae").write_text(types)
-    (site / "bridge.ae").write_text(design)
-    (site / "data/kits").mkdir(parents=True, exist_ok=True)
-    shutil.copy(UNPLANNED / "data/kits/timber.aekit", site / "data/kits/timber.aekit")
+    shutil.rmtree(assembly(site) / "data/solved", ignore_errors=True)
+    world_file(site).write_text(blocks("docs/reference.md", "world river_crossing {")[0])
+    mark(site, "river_crossing")
+    assembly_file(site).write_text(created())
+    (assembly(site) / "types.ae").write_text(types)
+    (assembly(site) / "bridge.ae").write_text(design)
+    (assembly(site) / "data/kits").mkdir(parents=True, exist_ok=True)
+    shutil.copy(UNPLANNED / "data/kits/timber.aekit", assembly(site) / "data/kits/timber.aekit")
     snapshot = practice_valley().snapshot()
     registry = terrain.registry(snapshot)
     registry["blocks"] |= shipped_kits.registry()
     return (
-        "--registry", save_capture(site / ".ae/registry", registry),
-        "--snapshot", save_capture(site / ".ae/snapshots", snapshot))
+        "--registry", save_capture(state(site) / "registry", registry),
+        "--snapshot", save_capture(state(site) / "snapshots", snapshot))
 
 
 def plans(name, ae, site):
@@ -136,7 +151,7 @@ def plans(name, ae, site):
     kinds = {element: kind for kind, element in declared}
     if name == WARNS:
         said, = blocks("docs/your-own-type.md", '"summary":"')
-        saved = (site / ".ae/jobs" / results["river_bridge"]["job"] / "result.json").read_text()
+        saved = (state(site) / "jobs" / results["river_bridge"]["job"] / "result.json").read_text()
         assert said.removesuffix(" ...\n") in saved, saved
     if name == "fan":
         assert "stands at station" in results["river_bridge"]["report"]["summary"], results

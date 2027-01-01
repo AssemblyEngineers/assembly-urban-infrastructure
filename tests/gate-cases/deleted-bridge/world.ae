@@ -1,0 +1,5 @@
+world urban_infrastructure_deleted_bridge {
+  format = 2
+  language = 1
+  uses = ["urban_infrastructure", "roadfixture"]
+}

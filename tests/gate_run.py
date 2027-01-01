@@ -8,7 +8,6 @@ what it finds, and the case's expectation decides at the end which findings fail
 from contextlib import closing, contextmanager
 import json
 import os
-import shutil
 import signal
 import traceback
 
@@ -41,6 +40,7 @@ from gate_player import Player
 from gate_rules import LOOPBACK
 from gate_save import world_archive
 from gate_sandbox import IMAGE, Sandbox, remove_owned
+from fixture_world import add_design
 
 WORK = ROOT / "build/gate"
 RUNS = WORK / "runs"
@@ -344,7 +344,7 @@ def change(session, sandbox, case, design, world, name, result, interruptions):
     """Put a changed design in place of the case's and build it over the capture `world`, called
     `name`. Nothing but the plan may change, and one more plan writes nothing. Returns the capture
     from after it and its name."""
-    shutil.copyfile(design, session.site / design.name)
+    add_design(session.site, design)
     plan = session.plan(name)
     require_inside(case, plan)
     answer = apply(session, sandbox, plan, result, f"{design.stem}_apply", interruptions)
@@ -397,7 +397,7 @@ def move(session, sandbox, case, before, result, interruptions):
 
     What a fresh build comes to is the planner's answer, as the move is. So that plan has to hold
     every element, and `case.stands_after_move` says of some cells what no planner is asked for."""
-    shutil.copyfile(case.moves_to, session.site / case.moves_to.name)
+    add_design(session.site, case.moves_to)
     require_stale(session.unsolved_plan("after"), result)
     plan = session.plan("after")
     result["move"] = {"id": plan.id, "cells": plan.cells}
@@ -478,7 +478,7 @@ def take_out(session, sandbox, case, before, result, interruptions):
     """Put the design that takes the structures out in place of theirs, and solve, plan and apply
     with what the first plan built still standing. The world has to be as `before` saw it, and one
     more solve and plan may write nothing."""
-    shutil.copyfile(case.takes_out, session.site / case.takes_out.name)
+    add_design(session.site, case.takes_out)
     plan = session.plan("after")
     result["take_out"] = {"id": plan.id, "cells": plan.cells}
     answer = apply(session, sandbox, plan, result, "take_out_apply", interruptions)

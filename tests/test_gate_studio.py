@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from fixture_world import state
 from gate_capture import Capture, flat_capture, with_blocks
 from gate_engine import GateFailure
 import gate_studio
@@ -51,7 +52,7 @@ class GateStudio(unittest.TestCase):
         result = {"findings": []}
 
         with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / ".ae/plans/one").mkdir(parents=True)
+            (state(Path(folder)) / "plans/one").mkdir(parents=True)
             written = [{"kind": "write", "at": [0, 100, 1], "to": stone}]
             with mock.patch.object(gate_studio, "planned_cells", return_value=written):
                 gate_studio.judge_applied(
@@ -88,7 +89,7 @@ class GateStudio(unittest.TestCase):
         def judged(placed):
             result = {"findings": []}
             with tempfile.TemporaryDirectory() as folder:
-                (Path(folder) / ".ae/plans/one").mkdir(parents=True)
+                (state(Path(folder)) / "plans/one").mkdir(parents=True)
                 with mock.patch.object(gate_studio, "planned_cells", return_value=written):
                     gate_studio.judge_applied(
                         Path(folder),

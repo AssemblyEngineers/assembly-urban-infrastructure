@@ -30,6 +30,7 @@ gate_rules.NETWORK = gate_rules.PREFIX
 gate_rules.DOWN = "python3 -B demo/server.py down"
 
 from fixture_runtime import RuntimeRefused  # noqa: E402
+from fixture_world import assembly
 import gate_sandbox  # noqa: E402
 from gate import pinned_runtime  # noqa: E402
 from gate_engine import Session, build_fixture, prepare_site  # noqa: E402
@@ -117,7 +118,8 @@ def build(sandbox, online, engine_source):
     work.mkdir()
     designs = sorted((DEMO / "designs").glob("*.ae"))
     prepare_site(work / "site", [*designs, *everything.write(work / "moved")])
-    shutil.copyfile(DEMO / "designs/timber.aekit", work / "site/data/kits/timber.aekit")
+    kits = assembly(work / "site") / "data/kits"
+    shutil.copyfile(DEMO / "designs/timber.aekit", kits / "timber.aekit")
 
     gate_sandbox.compose_file = lambda directory, game, sync: compose_file(
         directory, game, sync, version, online

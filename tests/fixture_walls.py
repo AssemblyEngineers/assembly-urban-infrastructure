@@ -18,6 +18,7 @@ from fixture_publication import private_site
 from fixture_road import ROAD_FILES
 from fixture_tunnels import FILLED, ROADS, Ground, differences, earthwork
 from fixture_wall import cells_of_capture
+from fixture_world import assembly, create, state
 from proof import real
 from proof import terrain as t
 from proof.catalog import REAL_CUTS
@@ -50,16 +51,10 @@ GROWING = frozenset(
 )
 
 
-def design(box):
+def declare_site(site, box):
     low, high = (", ".join(map(str, corner)) for corner in box)
-    return (
-        "site wall_cases {\n"
-        "  language = 1\n"
-        '  uses = ["earthworks", "urban_infrastructure", "roadfixture"]\n'
-        '  dimension = "minecraft:overworld"\n'
-        f"  bounds = {{ min = [{low}] max = [{high}] }}\n"
-        "}\n"
-    )
+    uses = ["earthworks", "urban_infrastructure", "roadfixture"]
+    create(site, "wall_cases", uses, f"{{ min = [{low}] max = [{high}] }}")
 
 
 def wall(name, path, *members):
@@ -84,10 +79,10 @@ class Cased:
 
     def __init__(self, ae, site, capture, box):
         self.ae, self.site = ae, site
-        for file in site.glob("*.ae"):
+        for file in assembly(site).glob("*.ae"):
             if file.is_file():
                 file.unlink()
-        (site / "site.ae").write_text(design(box))
+        declare_site(site, box)
         listed = registry(capture, UNSEEN)
         listed["blocks"] |= shipped_kits.registry()
         for name, states in TREE_STATES.items():
@@ -96,16 +91,16 @@ class Cased:
                 entry["states"] = states
         self.inputs = (
             "--registry",
-            save_capture(site / ".ae/registry", listed),
+            save_capture(state(site) / "registry", listed),
             "--snapshot",
-            save_capture(site / ".ae/snapshots", capture),
+            save_capture(state(site) / "snapshots", capture),
         )
         self.start = cells_of_capture(site, self.inputs[3])
         self.designs = {}
 
     def write(self, file, text, elements, members=STRUCTURE_FILES):
         """Write a design file that declares `elements`."""
-        (self.site / file).write_text(text)
+        (assembly(self.site) / file).write_text(text)
         for name in elements:
             self.designs[name] = (file, members)
 
@@ -441,10 +436,10 @@ def walls_that_move_and_go(runtime, target):
             assert case.now() == first, (shape, differences(case.now(), first))
 
             # Taken out of the design with what its solve saved, it plans nothing and stays.
-            (site / "walls.ae").unlink()
-            for file in (site / "data").glob("*/dyke.*"):
+            (assembly(site) / "walls.ae").unlink()
+            for file in (assembly(site) / "data").glob("*/dyke.*"):
                 file.unlink()
-            for folder in (site / "data/stores").glob("*/dyke"):
+            for folder in (assembly(site) / "data/stores").glob("*/dyke"):
                 shutil.rmtree(folder)
             assert case.plan() == {}, shape
             assert case.now() == first, shape
@@ -475,8 +470,8 @@ def each_type_with_each_shipped_kit(runtime, target):
     types = ("std_retaining", "std_headwall", "std_barrier")
     for kit in shipped_kits.NAMES:
         with private_site(target) as site:
-            (site / "data/kits").mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(shipped_kits.KITS / (kit + ".aekit"), site / f"data/kits/{kit}.aekit")
+            (assembly(site) / "data/kits").mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(shipped_kits.KITS / (kit + ".aekit"), assembly(site) / f"data/kits/{kit}.aekit")
             case = Cased(runtime / "ae", site, capture, box)
             text, names = "", []
             for at, type_name in enumerate(types):
@@ -547,8 +542,8 @@ def a_footing_is_one_body_with_the_foot_of_its_wall(runtime, target):
     capture, box = shaped((3, 4), lambda _x, _z: 0)
     for kit in shipped_kits.NAMES:
         with private_site(target) as site:
-            (site / "data/kits").mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(shipped_kits.KITS / (kit + ".aekit"), site / f"data/kits/{kit}.aekit")
+            (assembly(site) / "data/kits").mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(shipped_kits.KITS / (kit + ".aekit"), assembly(site) / f"data/kits/{kit}.aekit")
             case = Cased(runtime / "ae", site, capture, box)
             text = WIDE_DAM
             for name, type_name, z in (("dam", "std_dam", 16), ("deep", "deep_dam", 44)):

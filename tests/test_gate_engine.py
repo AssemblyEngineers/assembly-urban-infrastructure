@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from fixture_runtime import sha
+from fixture_world import LOCK, assembly, assembly_text, bindings, receipts, state
 from gate_capture import flat_capture
 import gate_engine
 from gate_engine import (
@@ -36,6 +37,12 @@ def files_of(site):
     }
 
 
+def designs_of(site):
+    folder = assembly(site)
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
 class SiteTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -43,23 +50,29 @@ class SiteTest(unittest.TestCase):
         self.root = Path(folder.name).resolve()
 
     def test_lists_the_elements_of_the_designs_and_nothing_nested_in_them(self):
-        (self.root / "site.ae").write_text('site s {\n  bounds = { min = [0] }\n}\n')
-        (self.root / "settings.ae").write_text("settings fixture {\n  depth = 3\n}\n")
-        (self.root / "grade.ae").write_text(GRADE)
-        (self.root / "post.ae").write_text("fixture_post post {\n  height = 2\n}\n")
+        designs = designs_of(self.root)
+        header = assembly_text(((0, 0, 0), (1, 1, 1)))
+        (designs / "assembly.ae").write_text(header)
+        (designs / "settings.ae").write_text("settings fixture {\n  depth = 3\n}\n")
+        (designs / "grade.ae").write_text(GRADE)
+        (designs / "post.ae").write_text("fixture_post post {\n  height = 2\n}\n")
 
         self.assertEqual(
             [("earthwork", "grade"), ("fixture_post", "post")], declared_elements(self.root)
         )
 
     def test_deletes_a_design_with_the_solved_files_of_its_elements_alone_and_puts_them_back(self):
-        (self.root / "road.ae").write_text("road lower {\n}\nroad upper {\n}\n")
-        (self.root / "bridge.ae").write_text("bridge arch {\n}\n")
-        solved = self.root / "data/solved"
+        designs = designs_of(self.root)
+        (designs / "road.ae").write_text("road lower {\n}\nroad upper {\n}\n")
+        (designs / "bridge.ae").write_text("bridge arch {\n}\n")
+        table = bindings(self.root)
+        table.parent.mkdir(parents=True)
+        table.write_text("table")
+        solved = designs / "data/solved"
         solved.mkdir(parents=True)
         for name in ("lower.solved", "upper.solved", "arch.solved", "arch.formation"):
             (solved / name).write_text(name)
-        ground = self.root / "data/stores/upper/ground.aeground"
+        ground = designs / "data/stores/upper/ground.aeground"
         ground.parent.mkdir(parents=True)
         ground.write_text("ground")
 
@@ -74,7 +87,7 @@ class SiteTest(unittest.TestCase):
 
         with self.assertRaises(KeyError), deleted_design(self.root, "bridge.ae"):
             self.assertEqual(
-                ["road"], [design.stem for design in self.root.glob("*.ae") if design.is_file()]
+                ["road"], [design.stem for design in designs.glob("*.ae") if design.is_file()]
             )
             self.assertEqual(
                 ["lower.solved", "upper.solved"], sorted(path.name for path in solved.iterdir())
@@ -83,6 +96,7 @@ class SiteTest(unittest.TestCase):
             (solved / "upper.solved").write_text("solved again")
             (solved / "upper.formation").write_text("new")
             ground.write_text("built")
+            table.write_text("without the arch")
             raise KeyError("a step failed")
 
         self.assertEqual(before, files())
@@ -94,13 +108,13 @@ class SiteTest(unittest.TestCase):
         jar = self.root / "component.jar"
         jar.write_bytes(b"built now")
         lock = {"components": {"urban_infrastructure": "sha256:" + sha(b"built earlier")}}
-        (fixture / "ae.lock").write_text(json.dumps(lock))
+        (fixture / LOCK).write_text(json.dumps(lock))
 
         with self.assertRaisesRegex(GateFailure, "stale"):
             prepare_site(self.root / "stale", (), fixture, jar)
 
         lock["components"]["urban_infrastructure"] = "sha256:" + sha(b"built now")
-        (fixture / "ae.lock").write_text(json.dumps(lock))
+        (fixture / LOCK).write_text(json.dumps(lock))
         self.assertEqual(lock["components"], prepare_site(self.root / "site", (), fixture, jar))
 
     def test_a_fresh_plan_sees_the_named_designs_over_the_first_ground_and_nothing_built(self):
@@ -110,19 +124,20 @@ class SiteTest(unittest.TestCase):
         jar = self.root / "component.jar"
         jar.write_bytes(b"built now")
         lock = {"components": {"urban_infrastructure": "sha256:" + sha(b"built now")}}
-        (fixture / "ae.lock").write_text(json.dumps(lock))
+        (fixture / LOCK).write_text(json.dumps(lock))
         live, later = self.root / "run/site", self.root / "later"
-        for name in (".ae/registry", ".ae/snapshots", "data/solved", "receipts"):
-            (live / name).mkdir(parents=True)
-        later.mkdir()
-        (live / "bridge.ae").write_text("at the old place")
-        (live / "road.ae").write_text("a road")
+        registry, snapshots = state(live) / "registry", state(live) / "snapshots"
+        designs = assembly(live)
+        for folder in (registry, snapshots, designs / "data/solved", receipts(live), later):
+            folder.mkdir(parents=True)
+        (designs / "bridge.ae").write_text("at the old place")
+        (designs / "road.ae").write_text("a road")
         (later / "bridge.ae").write_text("at the new place")
-        (live / ".ae/registry/blocks.json").write_text("the registry")
-        (live / ".ae/snapshots/first.json").write_text("the first ground")
-        (live / ".ae/snapshots/built.json").write_text("the built world")
-        (live / "data/solved/arch.solved").write_text("solved")
-        (live / "receipts/r-1.json").write_text("built")
+        (registry / "blocks.json").write_text("the registry")
+        (snapshots / "first.json").write_text("the first ground")
+        (snapshots / "built.json").write_text("the built world")
+        (designs / "data/solved/arch.solved").write_text("solved")
+        (receipts(live) / "r-1.json").write_text("built")
         before = files_of(live)
         session = Session(self.root, live.parent, self.root / "servers.json", {})
         session.registry = "blocks"
@@ -137,7 +152,7 @@ class SiteTest(unittest.TestCase):
             return prepare_site(directory, designs, fixture, jar)
 
         with patch.object(gate_engine, "prepare_site", prepare), patch.object(Session, "plan", plan):
-            answer = session.fresh_plan("before", (later / "bridge.ae", live / "road.ae"))
+            answer = session.fresh_plan("before", (later / "bridge.ae", designs / "road.ae"))
 
         self.assertEqual("the plan", answer)
         ((site, snapshot, files),) = seen
@@ -145,12 +160,12 @@ class SiteTest(unittest.TestCase):
         self.assertNotEqual(live, site)
         self.assertEqual(
             {
-                "bridge.ae": "at the new place",
-                "road.ae": "a road",
-                ".ae/registry/blocks.json": "the registry",
-                ".ae/snapshots/first.json": "the first ground",
+                "bay/bridge.ae": "at the new place",
+                "bay/road.ae": "a road",
+                ".ae-world/registry/blocks.json": "the registry",
+                ".ae-world/snapshots/first.json": "the first ground",
             },
-            {name: text for name, text in files.items() if name not in (OWNERSHIP_MARKER, "ae.lock")},
+            {name: text for name, text in files.items() if name not in (OWNERSHIP_MARKER, LOCK)},
         )
         self.assertFalse(site.exists())
         self.assertEqual(live, session.site)
@@ -183,7 +198,8 @@ class PlanTest(unittest.TestCase):
         self.commands = []
         self.blocking = False
 
-        (self.site / "grade.ae").write_text(GRADE)
+        self.designs = designs_of(self.site)
+        (self.designs / "grade.ae").write_text(GRADE)
         plan = self.site / "plan"
         (plan / "cells").mkdir(parents=True)
         (plan / "cells/c.0.0.json").write_text("[]")
@@ -194,7 +210,7 @@ class PlanTest(unittest.TestCase):
 
     def run_ae(self, *arguments):
         self.commands.append(arguments[0])
-        manifest = {"blocking": self.blocking, "elements": ["other"]}
+        manifest = {"blocking": self.blocking, "elements": ["bay.other"]}
         (self.site / "plan/manifest.json").write_text(json.dumps(manifest))
         return {"event": "finished", "path": "plan", "plan_id": "p-1", "findings": []}
 
@@ -212,7 +228,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(["grade", "other"], plan.elements)
 
     def test_leaves_the_elements_of_a_locked_library_out_of_the_plan(self):
-        library = self.site / ".ae/libraries/0a1b"
+        library = state(self.site) / "libraries/0a1b"
         library.mkdir(parents=True)
         (library / "types.ae").write_text("post_type other {\n  height = 2\n}\n")
 
@@ -221,8 +237,8 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(["grade"], plan.elements)
 
     def test_leaves_an_element_that_has_a_solution(self):
-        (self.site / "data/solved").mkdir(parents=True)
-        (self.site / "data/solved/grade.solved").write_bytes(b"solved")
+        (self.designs / "data/solved").mkdir(parents=True)
+        (self.designs / "data/solved/grade.solved").write_bytes(b"solved")
 
         self.plan()
 
@@ -232,8 +248,8 @@ class PlanTest(unittest.TestCase):
         changes = [
             {
                 "kind": "solvedFile",
-                "newUri": (self.site / "data/solved" / name).as_uri(),
-                "designUri": (self.site / "shared.ae").as_uri(),
+                "newUri": (self.designs / "data/solved" / name).as_uri(),
+                "designUri": (self.designs / "shared.ae").as_uri(),
             }
             for name in ("grade.solved", "grade.formation")
         ]

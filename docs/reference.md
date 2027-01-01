@@ -30,37 +30,70 @@ your own to start.
 * **Maintainers** can run the [offline checks](#offline-checks) and the [live
   gates](#live-gates).
 
+## Convert a site first
+
+`ae` 0.6.0 works with worlds. In a site made for `ae` 0.5, which has a `site.ae` beside its
+designs, it refuses every other command. If you have no such site, go on to [Your first
+bridge](#your-first-bridge).
+
+Before you convert, use the `ae` and Studio that you used for the site to finish or recover any
+pending operation, and close both. Then back up the folder and run the preview from it. `bay` is
+the name of the assembly that the designs move into. You can choose another, and then use it
+wherever this reference says `bay`.
+
+```sh
+ae world convert --assembly bay --preview
+```
+
+The preview writes nothing. It lists what will move and ends with the command that confirms it,
+which has this form.
+
+```sh
+ae world convert --assembly bay --confirm "sha256:$fingerprint"
+```
+
+Conversion changes no block. The designs and `data/` move into `bay/`, `ae.lock` becomes
+`world.lock` and the receipts move to `.ae-world/history/entries/`. `ae world undo-conversion
+--preview` shows how to go back, which works until the world's files first change.
+
+The world keeps the components that the site locked. To take another version of this one, delete
+its line under `components` and its line under `libraries` in `world.lock`, then add the new jar
+with `ae component add --file`. Earthworks is replaced the same way, and has a line under
+`components` only. Where a line that you delete was the last of its list, delete the comma at the
+end of the line above it too.
+
 ## Your first bridge
 
 This section takes you from nothing to a stone arch over a small river, then changes
 it, takes it out and rolls that back. `ae` is the Engine's command line program. The sync mod is what
-lets `ae` read and change a running server. A site is a folder of design files that describe one
-part of a world.
+lets `ae` read and change a running server. A world is a folder of design files for one Minecraft
+world. It is divided into assemblies, each a folder with its own designs and its own box of the
+world.
 
 You need:
 
 * a Minecraft 1.20.1 server on your own computer, with Fabric Loader 0.16.10 or newer
 * a new flat world on it, which this section digs a practice valley in
-* [Assembly Studio](https://github.com/AssemblyEngineers/assembly-studio), 0.5.2, to accept what
+* [Assembly Studio](https://github.com/AssemblyEngineers/assembly-studio), 0.6.0, to accept what
   the solver proposes. It has an app for Macs with Apple silicon. On other computers you run it from
   its source
 
 ### Install ae and the sync mod
 
 Get `ae` and the sync mod from the Engine's release
-[`ae-0.5.2`](https://github.com/AssemblyEngineers/assembly-engine/releases/tag/ae-0.5.2). Its notes
+[`ae-0.6.0`](https://github.com/AssemblyEngineers/assembly-engine/releases/tag/ae-0.6.0). Its notes
 say how to install both. Then check `ae`.
 
 ```sh
 ae --version
 ```
 
-It prints `ae 0.5.2`. If your shell can't find `ae`, add the folder that the installer named to your
+It prints `ae 0.6.0`. If your shell can't find `ae`, add the folder that the installer named to your
 `PATH`.
 
-Make a folder for this tutorial with a folder `jars` in it. Download `earthworks-0.1.8.jar` from the
+Make a folder for this tutorial with a folder `jars` in it. Download `earthworks-0.1.9.jar` from the
 [Earthworks releases](https://github.com/AssemblyEngineers/assembly-earthworks/releases) and
-`urban-infrastructure-0.2.0.jar` from the [releases of this
+`urban-infrastructure-0.2.1.jar` from the [releases of this
 repository](https://github.com/AssemblyEngineers/assembly-urban-infrastructure/releases) into
 `jars`.
 
@@ -81,7 +114,7 @@ The mod listens on port 28741, unless the file has a line such as `port = 28742`
 programs on the same machine. For a server in a container, publishing the port is not enough: run
 `ae` inside the container, or a forwarder that passes the port on.
 
-### Make a site
+### Make a world
 
 The numbers of this section fit a practice valley in a flat world. Make a new world with
 `level-type=minecraft:flat` in `server.properties`, stand near X 32, Z 16 as an operator in creative
@@ -97,39 +130,46 @@ in a world of your own instead, read [A place of your own](#a-place-of-your-own)
 /fill 48 -40 0 63 -40 31 minecraft:grass_block
 ```
 
-Next to `jars`, make a folder for the site.
+Next to `jars`, make a folder for the world, and create the world in it with one assembly, `bay`.
 
 ```sh
 mkdir river_crossing
 cd river_crossing
+ae world create river_crossing --assembly bay --dimension minecraft:overworld \
+  --min 0,-64,0 --max 63,319,31
 ```
 
-Make the file `site.ae` in it.
+It writes `world.ae` and `bay/assembly.ae`. Change `world.ae` so that it has the line `uses`,
+which names the components whose kinds the designs use.
 
 ```text
-site river_crossing {
+world river_crossing {
+  format = 2
   language = 1
   uses = ["earthworks", "urban_infrastructure"]
-  dimension = "minecraft:overworld"
-  bounds = { min = [0, -64, 0] max = [63, 319, 31] }
 }
 ```
 
-`bounds` is the box that the site may change. Keep it on whole chunks: make each X and Z of `min` a
-multiple of 16, and each X and Z of `max` one less than a multiple of 16. Run every command from
-this folder.
+`bay/assembly.ae` holds the box that you gave as `bounds`, which is the box that the assembly may
+change. Keep it on whole chunks: make each X and Z of `min` a multiple of 16, and each X and Z of
+`max` one less than a multiple of 16. Run every command from the `river_crossing` folder.
+
+Paths in this reference that start with `data/` are in the assembly's folder, here `bay/data/`.
+`ae solve` and `ae plan` work on one assembly, named with `--assembly`, even when the world has only
+one. Where this reference writes `ae solve --stale` or `ae plan` for short, give them
+`--assembly bay` too.
 
 ### Add the components
 
 ```sh
 ae component add \
-  --file ~/.local/share/assembly-engine/ae-0.5.2-*/packs/vanilla-1.20.1/vanilla-1.20.1.jar \
-  --file ../jars/earthworks-0.1.8.jar \
-  --file ../jars/urban-infrastructure-0.2.0.jar
+  --file ~/.local/share/assembly-engine/ae-0.6.0-*/packs/vanilla-1.20.1/vanilla-1.20.1.jar \
+  --file ../jars/earthworks-0.1.9.jar \
+  --file ../jars/urban-infrastructure-0.2.1.jar
 ```
 
 It prints an `added:` line for `vanilla_1_20_1`, `earthworks` and `urban_infrastructure`, and writes
-`ae.lock`. The first of the three files came with `ae`.
+`world.lock`. The first of the three files came with `ae`.
 
 If it stops with `AE8006 unknown_requirement`, the message names the component that is missing, as
 in `it requires earthworks`. Add its jar to the command. If the `added:` line for
@@ -137,7 +177,7 @@ in `it requires earthworks`. Add its jar to the command. If the `added:` line fo
 
 ### Fetch the world
 
-Make the file `servers.json` in the site folder.
+Make the file `servers.json` in the `river_crossing` folder.
 
 ```json
 {
@@ -150,9 +190,9 @@ Make the file `servers.json` in the site folder.
 }
 ```
 
-Use the port and key of your server, and for `sites` what `pwd -P` prints. `"sandbox": true` says
-that this is a world for trying things, so `ae apply` does not first ask what you looked at. The
-file holds your key, so don't share it.
+Use the port and key of your server. `sites` lists the world folders that the server serves, so
+give it what `pwd -P` prints. `"sandbox": true` says that this is a world for trying things, so
+`ae apply` does not first ask what you looked at. The file holds your key, so don't share it.
 
 ```sh
 ae info --servers servers.json --server sandbox
@@ -163,8 +203,8 @@ ae fetch snapshot --servers servers.json --server sandbox --dimension minecraft:
 
 `info` prints the game, mod and protocol versions and the dimensions. Each `fetch` prints `stored:`
 and the name of a file. The registry is the list of the server's blocks. The snapshot is a copy of
-the ground. `--cx` and `--cz` are the chunk of the site's lowest corner, which is its X and Z divided
-by 16 and rounded down. `--count-x` and `--count-z` are how many chunks wide the site is.
+the ground. `--cx` and `--cz` are the chunk of the box's lowest corner, which is its X and Z divided
+by 16 and rounded down. `--count-x` and `--count-z` are how many chunks wide the box is.
 
 If it stops with `ConnectException`, the server is not running, the port is wrong, or the mod is the
 one of `ae` 0.5.0, which can listen on an address that `ae` doesn't call. If it stops with
@@ -180,7 +220,7 @@ REGISTRY=be2130
 
 ### Draw the bridge and solve it
 
-Make the file `bridge.ae`.
+Make the file `bay/bridge.ae`.
 
 ```text
 bridge river_bridge {
@@ -208,18 +248,19 @@ column, as the game's own hills do. Leave the two slopes out and Earthworks uses
 can't join uneven banks to the bridge.
 
 ```sh
-ae solve --stale --snapshot $SNAPSHOT --registry $REGISTRY
+ae solve --assembly bay --stale --snapshot $SNAPSHOT --registry $REGISTRY
 ```
 
 ```text
-solved: river_bridge, proposal in .ae/jobs/<job>/result.json
+solved: bay.river_bridge, proposal in .ae-world/jobs/<job>/result.json
   1 span of 32 stations. ...
-solved: banks, proposal in .ae/jobs/<job>/result.json
+solved: bay.banks, proposal in .ae-world/jobs/<job>/result.json
   Independent terrain checks passed for 476 columns; ...
 review set: accept or refuse these proposals together, in a client
 ```
 
-The indented lines sum up each result and are cut short here. Their numbers depend on the valley.
+`bay.river_bridge` is the element `river_bridge` of the assembly `bay`. The indented lines sum up
+each result and are cut short here. Their numbers depend on the valley.
 
 Give both `--snapshot` and `--registry`. Without them the command solves nothing and says that it
 `cannot tell what waits for a solve`.
@@ -227,34 +268,40 @@ Give both `--snapshot` and `--registry`. Without them the command solves nothing
 If a solve stops, `ae` says why. [When a solve stops](#when-a-solve-stops) says what to do.
 
 A proposal changes nothing until someone accepts it. Studio does this; `ae` has no
-command for it yet. Open the site folder in Studio. It asks you once to allow the module of this
-extension. Run `Solve everything out of date` from the command palette, press Solve, then press
-Accept in Review. Studio writes what the solver saved under `data/`.
+command for it yet. Open the `river_crossing` folder in Studio. It asks you once to allow the module
+of this extension. Run `Solve everything out of date` from the command palette, press Solve, then
+press Accept in Review. Studio writes what the solver saved under `bay/data/`.
 
 Without Studio, copy the files of both jobs by hand. Put the names from the two `solved:` lines in
 place of `<bridge-job>` and `<banks-job>`. When a later solve names only one of them, copy only that
 one's files. An earthwork has no `formation`.
 
 ```sh
-mkdir -p data/solved data/stores/urban_infrastructure data/stores/earthworks
-cp .ae/jobs/<bridge-job>/solution data/solved/river_bridge.solved
-cp .ae/jobs/<bridge-job>/solution.formation data/solved/river_bridge.formation
-cp -R .ae/jobs/<bridge-job>/store/river_bridge data/stores/urban_infrastructure/
-cp .ae/jobs/<banks-job>/solution data/solved/banks.solved
-cp -R .ae/jobs/<banks-job>/store/banks data/stores/earthworks/
+mkdir -p bay/data/solved bay/data/stores/urban_infrastructure bay/data/stores/earthworks
+mkdir -p .ae-world/bindings
+cp .ae-world/jobs/<bridge-job>/solution bay/data/solved/river_bridge.solved
+cp .ae-world/jobs/<bridge-job>/solution.formation bay/data/solved/river_bridge.formation
+cp -R .ae-world/jobs/<bridge-job>/store/river_bridge bay/data/stores/urban_infrastructure/
+cp .ae-world/jobs/<banks-job>/solution bay/data/solved/banks.solved
+cp -R .ae-world/jobs/<banks-job>/store/banks bay/data/stores/earthworks/
+cp .ae-world/jobs/<bridge-job>/bindings.json .ae-world/bindings/bay.json
 ```
+
+The last line records which element each solved file belongs to. Without it `ae` reports the files
+as stale. A job's `bindings.json` covers every file of its review set, so copy it once. After a
+later solve, copy the `bindings.json` of that solve.
 
 ### Plan it and look
 
 ```sh
-ae plan --snapshot $SNAPSHOT --registry $REGISTRY
+ae plan --assembly bay --snapshot $SNAPSHOT --registry $REGISTRY
 ```
 
-It prints `planned: .ae/plans/p-<id>`. Nothing in the world has changed yet. To see the plan in 3D,
-use Plan in Studio. For the counts of the bridge, read its report.
+It prints `planned: .ae-world/plans/p-<id>`. Nothing in the world has changed yet. To see the plan
+in 3D, use Plan in Studio. For the counts of the bridge, read its report.
 
 ```sh
-cat .ae/plans/p-<id>/reports/urban_infrastructure.bridge.json
+cat .ae-world/plans/p-<id>/reports/urban_infrastructure.bridge.json
 ```
 
 If it stops with `Planning is waiting for a solve`, the proposals were not accepted, or you changed
@@ -267,9 +314,9 @@ ae apply p-<id> --servers servers.json --server sandbox --dry-run
 ae apply p-<id> --servers servers.json --server sandbox
 ```
 
-The first command checks that the plan still fits the world and changes nothing. It prints
-`dry run passed`. The second builds the bridge and prints `applied: receipts/r-000000000001`. The
-receipt records what was changed. Go and look.
+The first command checks that the plan still fits the world and changes nothing. It prints `dry run
+passed`. The second builds the bridge and prints `applied:
+.ae-world/history/entries/r-000000000001`. The receipt records what was changed. Go and look.
 
 If it stops with `expectation_failed`, someone changed a block since the snapshot. Fetch the
 snapshot again, set `SNAPSHOT`, and solve, accept, plan and apply.
@@ -283,7 +330,7 @@ ae fetch snapshot --servers servers.json --server sandbox --dimension minecraft:
   --cx 0 --cz 0 --count-x 4 --count-z 2
 ```
 
-In `bridge.ae`, change `type = std_arch` to `type = std_truss`. Then solve, accept in Studio, plan
+In `bay/bridge.ae`, change `type = std_arch` to `type = std_truss`. Then solve, accept in Studio, plan
 and apply as before. The arch is replaced by a bridge between trusses. The plan may warn
 `AE5008 block_not_listed`: the earthwork left some blocks alone that it may not replace. The plan
 is still written.
@@ -295,10 +342,10 @@ which you will need to roll back.
 
 ```sh
 mkdir ../before
-cp -R data bridge.ae ../before/
+cp -R bay .ae-world/bindings/bay.json ../before/
 ```
 
-In `bridge.ae`, add `remove = yes` to the bridge.
+In `bay/bridge.ae`, add `remove = yes` to the bridge.
 
 ```text
   remove = yes
@@ -316,19 +363,20 @@ you go on to the next step.
 ### Roll it back
 
 A rollback undoes one apply. Roll back the one that took the bridge out, and the bridge stands
-again. Use the path that the apply which took it out printed.
+again. Use the number that the apply which took it out printed.
 
 ```sh
-ae rollback receipts/r-000000000003 --servers servers.json --server sandbox
+ae rollback r-000000000003 --servers servers.json --server sandbox
 ```
 
-It prints `rolled back: receipts/r-000000000004`.
+It prints `rolled back: .ae-world/history/entries/r-000000000004`.
 
 A rollback gives back blocks, not files. Put your copy back before you do anything else, so that the
 design says again what stands in the world.
 
 ```sh
-cp -R ../before/. .
+cp -R ../before/bay/. bay/
+cp ../before/bay.json .ae-world/bindings/
 ```
 
 Nothing reminds you of this. Without the copy, a solve can say that there is nothing to give back and
@@ -336,15 +384,13 @@ that the element can be deleted, while the bridge stands in the world. If you de
 `ae plan` reports `AE5009 blocks_stand` and `ae apply` refuses the plan. The copy puts that right too.
 
 With the copy in place, fetch, solve, accept and plan again: the plan says `AE5007 nothing_written`,
-so the files and the world agree. Instead of copies you can keep the site folder under version control, without
-`servers.json`.
+so the files and the world agree. Instead of copies you can keep `bay/` and `.ae-world/bindings/`
+under version control.
 
 A rollback only takes back blocks that are still as the apply wrote them. In a sandbox one changed
 block stops all of it. From `ae` 0.5.2 on, what the game does to soil by itself doesn't count. Where
 the apply wrote grass, mycelium or dirt and the game has since turned it into another of the three,
-or snow has changed it, the rollback still writes back what stood there before. After the first
-rollback with `ae` 0.5.2, an older `ae` refuses every solve, plan and rollback in that site with
-`AE6008`.
+or snow has changed it, the rollback still writes back what stood there before.
 
 ### A place of your own
 
@@ -360,7 +406,7 @@ In a world with hills and trees, look for this:
 
 These numbers change with the place:
 
-* `bounds` in `site.ae`, on whole chunks
+* `bounds` in `bay/assembly.ae`, on whole chunks
 * `--cx`, `--cz`, `--count-x` and `--count-z` of `ae fetch snapshot`
 * the two ends of `path`
 * both boxes of the earthwork. If the bridge runs along Z, turn them round too
@@ -388,7 +434,7 @@ What each kind can't do. Each group links the section that explains it.
 
 Lines, curves and grades, for [every structure along a line](#a-structures-line-and-stretch):
 
-* A path has 2 to 1,024 corners, all inside the site.
+* A path has 2 to 1,024 corners, all inside the assembly's box.
 * Corners are sharp unless you give them a `radius`.
 * A run climbs at most 1 block in 6, unless you raise `max_grade`.
 * Steeper than about 1 in 4, a deck can sit [several blocks off the even grade](#steps-of-a-climbing-line).
@@ -399,7 +445,8 @@ Lines, curves and grades, for [every structure along a line](#a-structures-line-
 * The ends hold the ground beside them as it is. On uneven banks an earthwork with the default slopes
   can stop, so give it steeper ones.
 * No shipped bridge type paints road markings.
-* A deck needs 6 clear blocks over water and 4 over a road, unless the site [sets other heights](#bridges).
+* A deck needs 6 clear blocks over water and 4 over a road, unless the assembly
+  [sets other heights](#bridges).
 * A road or tunnel under the bridge has to be named in `crosses`, and a bridge that
   [stands beside it](#bridges-beside-each-other) in `beside`. Anything else built between the ground
   and the deck stops it, except the blocks of another bridge where this one sets nothing.
@@ -452,7 +499,8 @@ Lines, curves and grades, for [every structure along a line](#a-structures-line-
 [Fixtures](#fixtures):
 
 * On a diagonal line, [parts face](#where-parts-stand) only one of two ways.
-* A part that would stand outside the site, or on too tight a bend, is left out without a stop.
+* A part that would stand outside the assembly's box, or on too tight a bend, is left out without a
+  stop.
 
 Kits and [Copy style](#copy-style):
 
@@ -467,8 +515,8 @@ Kits and [Copy style](#copy-style):
 
 The component's jar carries a library with the 19 [built-in types](types.md#the-built-in-types)
 and [two kits](#the-shipped-kits). `ae component add` installs it with the component and locks it in
-`ae.lock` under `urban_infrastructure`. With `"urban_infrastructure"` in `uses`, a design can name a
-type, such as `type = std_bents`.
+`world.lock` under `urban_infrastructure`. With `"urban_infrastructure"` in `uses`, a design can
+name a type, such as `type = std_bents`.
 
 A structure that names no type has the default of its kind.
 
@@ -481,56 +529,52 @@ A structure that names no type has the default of its kind.
 | Conduit | `std_sewer`, 3 wide and 3 high inside. `std_drain` is 1 wide and 2 high |
 
 A kind declares its default on its `type` member, so the
-solver [finds it without the site naming it](types.md#the-structure-and-its-type).
+solver [finds it without the design naming it](types.md#the-structure-and-its-type).
 
 A design can also hold types of its own, as elements: `bridge_type`, `wall_type`, `tunnel_type`,
 `lock_type`, `culvert_type` and `weir_type`. A conduit uses a `tunnel_type`.
 
-The elements of a library share one set of names with the site's own, which is why the types begin
-with `std_`. A site element with the name of one of them is `AE2005` `duplicate_name`, reported at
-both, and the site has to rename its own.
+The elements of a library share one set of names with your own, which is why the types begin
+with `std_`. An element of yours with the name of one of them is `AE2005` `duplicate_name`, reported
+at both, and you have to rename yours.
 
 ### Copy a type
 
-A locked library is not edited. To change a type, copy its element into a design file of the site,
+A locked library is not edited. To change a type, copy its element into a design file of the assembly,
 give the copy another name and change that. A copy is an ordinary element, and editing it leaves the
 structures that name the original current. Every kind that takes a type solves a copy as it solves a
-shipped one. From the site directory, with `DIGEST`
-set to what follows `sha256:` in the `libraries` entry of `ae.lock`, the types are in these files.
+shipped one. From the world's folder, with
+`DIGEST` set to what follows `sha256:` in the `libraries` entry of `world.lock`, the types are in
+these files.
 
 ```sh
-ls ".ae/libraries/$DIGEST"/*.ae
+ls ".ae-world/libraries/$DIGEST"/*.ae
 ```
 
 ### Versions
 
 The library has the component's version. It is inside the jar, so a release of the component is a
 release of its library. `component.json` states no version of its own: the distribution index lists
-each version with the digest of its jar, and `ae.lock` records that digest under `components` and
+each version with the digest of its jar, and `world.lock` records that digest under `components` and
 the digest of the library's files under `libraries`.
 
 A run never changes a locked library. To take another version, remove the component's entry from
-both `components` and `libraries` in `ae.lock` and add the component again.
+both `components` and `libraries` in `world.lock` and add the component again.
 
 A release that changes a built-in type makes the saved solution of each structure that uses the type
 stale, and the structure has to be solved again. The release notes name every type that the release
 changes.
 
-After the update to `ae` 0.5.2, an earthwork that leaves out a member it could take from a
-`settings` block is stale (`AE3005`) until you run `ae solve --stale`, accept the result and plan
-again. The structures of this library stay current. A solved file that `ae` 0.5.2 writes can't be
-read by an older `ae`, and an older `ae` also refuses the component jar of this version (`AE8006`).
-Keep a copy of `ae.lock` and `data/solved` from before the update, and restore both to go back. That
-may no longer work after the first [rollback](#roll-it-back) with `ae` 0.5.2. An older `ae` can then
-refuse every solve, plan and rollback in the site with `AE6008`. The site is fine and needs the
-newer `ae`. Don't delete the receipt it names or put back an older `receipts` folder, since the
-receipts say what the world holds.
+An earthwork that leaves out a member it could take from a `settings` block, and that was last
+solved with an `ae` before 0.5.2, is stale (`AE3005`) until you run
+`ae solve --assembly bay --stale`, accept the result and plan again. The structures of this library
+stay current.
 
 ## The shipped kits
 
 The two kits are the looks for structures and the reference for writing your own.
 
-| Kit | What a site writes | Blocks |
+| Kit | What a design writes | Blocks |
 | --- | --- | --- |
 | Plain stone | `"urban_infrastructure:kits/plain_stone.aekit"` | Stone bricks, polished andesite, smooth stone and cobblestone, with dark oak and spruce timber |
 | Modern concrete | `"urban_infrastructure:kits/modern_concrete.aekit"` | Light gray, white and gray concrete, with smooth stone, glass panes and near matches where concrete has no stairs or slabs |
@@ -571,12 +615,12 @@ deck, the bridge lays a double slab of the same block. This also holds on a leve
 kit that gives no step role. A bridge that carries a road leaves its deck to the road, and does this
 only to the slabs of its own [underside](#the-underside-of-a-deck).
 
-To change a kit, copy it into the site and name the copy, with `DIGEST` as
+To change a kit, copy it into the assembly and name the copy, with `DIGEST` as
 [above](#copy-a-type).
 
 ```sh
-mkdir -p data/kits
-cp ".ae/libraries/$DIGEST/data/kits/plain_stone.aekit" data/kits/my_stone.aekit
+mkdir -p bay/data/kits
+cp ".ae-world/libraries/$DIGEST/data/kits/plain_stone.aekit" bay/data/kits/my_stone.aekit
 ```
 
 Change the name after `kit` in the copy too, such as `kit my_stone {`, since the messages of a
@@ -591,7 +635,7 @@ Start with Git, a Java 25 JDK and Python 3.10 or newer as `python3`. The build u
 | --- | --- |
 | Assembly Engine | `extension-api:0.5.28`, `authoring-api:0.2.19` |
 | Assembly Studio | `studio-api:2.2.1`, `studio-testkit:2.2.1` (tests only) |
-| Earthworks | `earthworks-authoring:0.1.8`, `earthworks:0.1.8` (the component jar, for the offline site) |
+| Earthworks | `earthworks-authoring:0.1.9`, `earthworks:0.1.9` (the component jar, for the offline world) |
 
 The Earthworks version is written once, in
 [`gradle/engine-runtime.json`](../gradle/engine-runtime.json).
@@ -756,7 +800,7 @@ road that placed them another way would lie at other heights than its bridge.
 
 A component that uses this one names `urban_infrastructure` in its `requires`, and names nothing
 that this one requires. The Engine gives it the exports of this component and of Earthworks, and a
-site that lists it in `uses` can use it. Each part of it compiles against one published package:
+world that lists it in `uses` can use it. Each part of it compiles against one published package:
 
 | Part of the component | Compile dependency |
 | --- | --- |
@@ -765,7 +809,7 @@ site that lists it in `uses` can use it. Each part of it compiles against one pu
 
 A test runs the libraries, so it names each of them itself: `urban-infrastructure-authoring`,
 `urban-infrastructure`, `earthworks-authoring`, `authoring-api` and `extension-api`. The POM asks
-for the last four for compiling only, since a site supplies them when the component runs.
+for the last four for compiling only, since a world supplies them when the component runs.
 
 Both packages are on GitHub Packages, each with its sources and Javadoc. Reading from there needs
 `githubPackagesUsername` and `githubPackagesPassword`, set as in [Build and
@@ -773,12 +817,12 @@ check](#build-and-check). `./gradlew publishAllPublicationsToStagingRepository` 
 `build/api-repository` of a checkout instead.
 
 The build's version stands as `Implementation-Version` in `META-INF/MANIFEST.MF` of each jar, since
-`component.json` has no field for it. A site's `ae.lock` names the installed component's digest,
-which locates the jar.
+`component.json` has no field for it. A world's `world.lock` names the installed component's digest,
+which locates the jar. Run this from the world's folder.
 
 ```sh
-digest=$(python3 -c 'import json; print(json.load(open("ae.lock"))["components"]["urban_infrastructure"][7:])')
-unzip -p ".ae/components/$digest.jar" META-INF/MANIFEST.MF
+digest=$(python3 -c 'import json; print(json.load(open("world.lock"))["components"]["urban_infrastructure"][7:])')
+unzip -p ".ae-world/components/$digest.jar" META-INF/MANIFEST.MF
 ```
 
 A solver of any kind can call these libraries, so a road solver can use them on its own line:
@@ -892,8 +936,8 @@ lane also keeps in its store what it found at each station, as
 a station hang, and the lining it puts over the deck does not hide the hill.
 
 The question holds what the bridge's own solve reads of where the deck lies on the ground, and the
-clear heights that the site sets in `clear_over_road` and `clear_over_water`, so the lane works out
-neither.
+clear heights that the assembly sets in `clear_over_road` and `clear_over_water`, so the lane works
+out neither.
 
 This example tries a new bridge in open ground. Give the trial the names of bridges that matter
 when other structures are present. A block left by an unaccounted builder gives an unknown answer.
@@ -915,7 +959,7 @@ that is left out keeps the kind's default, and
 nothing is set that the caller did not give. It refuses, with an `IllegalArgumentException` that
 names the fault, a member that the kind does not have or that its solver writes, two values for one
 member, a kind's required member left out, a `path` of fewer than two corners, and both or neither
-of `path` and `carries`. It reads no value and nothing of the site.
+of `path` and `carries`. It reads no value and nothing of the assembly.
 
 Two edits of one solution that add an element of the same name fail the solve, since a solution edits
 a name once, so a caller that proposes several gives each its own.
@@ -926,7 +970,7 @@ proposes nothing, and a road can add a bridge but cannot change it later: a pers
 design. A road therefore gives the ends of a bridge as [places](#ends-given-as-positions),
 `from_at` and `to_at`, since stations move when the start of the road does. The new element is
 pending until `ae solve --stale` solves it. The solver's component has to require
-`urban_infrastructure`, and the site's `uses` has to list it.
+`urban_infrastructure`, and the world's `uses` has to list it.
 
 ### Slots
 
@@ -1056,7 +1100,7 @@ element of this component, so a road solver can ask it whether a stretch should 
 the caller lays the type with, and `question` gives the whole `Supports.Question` for the request's
 line and stretch: a row for each of the type's `supports`, its `max_span` and abutments, the deck in
 each column, the stations and columns at which the deck already lies on natural ground, and the
-site's `clear_over_road` and `clear_over_water`. The caller gives the solve, the world and what is
+assembly's `clear_over_road` and `clear_over_water`. The caller gives the solve, the world and what is
 below. The bridge is taken not to set `in_water`. The rows are those of the type as no support has
 moved, so a solve of a bridge whose guides move with its supports can answer otherwise.
 `Supports.place` is also stricter than the bridge about what is built under the deck. The bridge
@@ -1072,7 +1116,7 @@ supplies those joints in the `List<TypeRequest.Joint> joints` argument of the fu
 
 Give `bridges` as a set of the bridge names that matter. For a new bridge give `Optional.empty()`
 as `candidate`. For a repeated trial give the existing bridge's name. The trial treats that
-bridge's blocks as its own. Where the site has an entry for a cell, the trial sees its first
+bridge's blocks as its own. Where the world has an entry for a cell, the trial sees its first
 block there. Without an entry the candidate's block cannot bear.
 
 The trial knows blocks of the caller, the candidate, the given bridges and elements in `below`.
@@ -1162,9 +1206,10 @@ with `holding`.
 A support stands on rock with two more under it. `SupportWorld.bearingBlocks` says which blocks
 those are: the rock and ore that Earthworks knows, and bedrock. Soil does not bear, and neither
 does anything built. A row with `Bearing.GROUND` stands on one block of rock or of soil that does not
-fall, and one with `Bearing.NONE` ends `down` blocks under its top. Earthworks takes a block that a site lists only in `extra_natural` as rock, so a site that
-lists a paving block there makes its paving bear. A solver gives the same method to the
-[check](#check), with `SupportWorld.naturalBlocks`, so that the two agree.
+fall, and one with `Bearing.NONE` ends `down` blocks under its top. Earthworks takes a block that an
+assembly lists only in `extra_natural` as rock, so an assembly that lists a paving block there makes
+its paving bear. A solver gives the same method to the [check](#check), with
+`SupportWorld.naturalBlocks`, so that the two agree.
 
 ### Checking a proposed tunnel
 
@@ -1262,7 +1307,7 @@ The caller builds one `CheckRequest`:
 | `removed` | The cells of the solved file that have no part, which clear a block |
 | `declared` | The box the solver says it stays inside |
 | `world` | A `CheckWorld`: `problem.world()`, which blocks are natural and which bear, and the bottom of the world. `SupportWorld.naturalBlocks` and `SupportWorld.bearingBlocks` give the two tables from Earthworks' `NaturalGround`. The API gives a solver no way to ask for the bottom, so the caller has to know its dimension: -64 in the overworld |
-| `roads`, `water` | A `CheckClearance` for each roadway and water below: its blocks and the clear height over them, from the site's `clear_over_road` and `clear_over_water` |
+| `roads`, `water` | A `CheckClearance` for each roadway and water below: its blocks and the clear height over them, from the assembly's `clear_over_road` and `clear_over_water` |
 | `deckColumns` | The columns the deck has to cover: one for each station of the structure's stretch |
 | `carried` | The blocks of the whole deck of the element the structure carries, or none. The structure may take none of them, and its columns, its caps and the search for floating cells go through them |
 | `carriedStretch` | Those of `carried` along the structure's stretch, or none, which are all of the carried deck that `deck_is_continuous` reads. A block here that is not in `carried` is a wrong request and throws |
@@ -1286,7 +1331,7 @@ runs these, in this order. The third column says which checks run the row.
 | `nothing_floats` | Every cell shares a face with another on a path to a column of a support that stands on the ground or of an abutment, or is in a piece that lies directly on natural ground, rock or soil, and holds a cell of a deck. The path may run through the carried deck, as the Engine counts it, and through the blocks that an end leaves to a bridge beside. A block of the carried deck along the stretch has to be on such a path too, unless its piece goes on past the stretch, has a block of the world beside it that the plan leaves there, or holds a block that its element stands on the ground. A cell that hangs with such a piece passes with it. Ground that takes a column of a support counts as that column. A support with `bearing = none` counts only where its lowest block stands on firm ground. Any other loose part that lies on the ground floats here, though the Engine would let it be. A type with `floating = yes` is not held to this row | Bridge |
 | `guides_are_continuous` | Each run of a built guide, such as a rib, a cable or a chord, is in one piece and reaches what holds it up, or the rock in a column of that, and the guide it carries on from. It also reaches a support that a guide next to it along the line touches, where the two guides touch | Bridge |
 | `braces_reach_both_ends` | Each line of a brace, such as a hanger, a post or a diagonal, is whole and reaches what each end is on, by a face or, on the same level, by a corner, as a line on a slant does. An end on a guide that is not built reaches some other block, and a line with two such ends, as a beam under a deck has, touches one anywhere along it | Bridge |
-| `roadway_is_clear` | No block of a guide or a support beside the deck stands over it within the type's `clear_over_deck`, 4 unless the type says, the deck's outermost blocks apart, since on a bend the column beside the deck and the one at its edge are at places the same block. A guide that [moves across](types.md#points) is beside the deck only at the stations where it stands beside it. A brace whose two ends are on such things on one side, and its joints, may pass over the deck only above that, or above the `clear_over_deck` of its own record where it writes one. A site's `clear_over_road` does not change it | Bridge |
+| `roadway_is_clear` | No block of a guide or a support beside the deck stands over it within the type's `clear_over_deck`, 4 unless the type says, the deck's outermost blocks apart, since on a bend the column beside the deck and the one at its edge are at places the same block. A guide that [moves across](types.md#points) is beside the deck only at the stations where it stands beside it. A brace whose two ends are on such things on one side, and its joints, may pass over the deck only above that, or above the `clear_over_deck` of its own record where it writes one. An assembly's `clear_over_road` does not change it | Bridge |
 | `fixed_supports_are_apart` | The columns of two supports of different parts at fixed places with a station of the line between them share no block. Two of one part merge, and so may two at neighboring stations, as on the inner side of a bend | Bridge |
 | `deck_is_continuous` | The deck covers every column of a station that is not in a gap and none of one that is, is in one piece where it has no gap, and has no hole and no step larger than `max_step` between columns that share a side. A hole is an area of at most 64 columns that the deck closes around. A structure with no deck of its own or carried fails | Bridge |
 | `clearance_below` | Nothing of the structure stands in the clear height over a roadway or a water, but that the columns of supports and abutments may stand in water. Their caps may not | Every structure |
@@ -1401,10 +1446,10 @@ its reason.
 
 | Stop of a bridge's solver | Reason | What changes it |
 | --- | --- | --- |
-| A name, a section, a brace or a role that the kit or the site lacks, or a block that the Engine cannot turn | Can't be built | The kit |
+| A name, a section, a brace or a role that the kit or the assembly lacks, or a block that the Engine cannot turn | Can't be built | The kit |
 | A value outside its range, two members or fields that contradict each other, a gap outside the line or over every station, a setting outside 0 to 64 | Can't be built | The value |
-| A line of fewer than 2 stations, a support longer than the structure, a deck too wide for a bend, a line that leaves the site or that the format cannot hold | Can't be built | |
-| Ground that a support or an abutment has to bear on and the snapshot does not hold | Can't be built | The site |
+| A line of fewer than 2 stations, a support longer than the structure, a deck too wide for a bend, a line that leaves the assembly or that the format cannot hold | Can't be built | |
+| Ground that a support or an abutment has to bear on and the snapshot does not hold | Can't be built | The assembly |
 | A brace with nothing to be placed from, or a slot that the Engine cannot place | Can't be built | The type |
 | A step of the deck larger than `max_step`, a run steeper than `max_grade` | Design | `max_step`, `max_grade` |
 | A span over `max_span`, or no layout that keeps `least` | Design | `max_span`, `least`, `span` |
@@ -1418,7 +1463,7 @@ its reason.
 | A carried deck over blocks of the bridge's own | Damage | Roll the bridge back |
 | A block that somebody changed in a cell of the built bridge | Damage | Put the block back, or roll back the plan that built the bridge |
 | A solved file without its store, or a store without its solved file | Damage: what the last plan took could not be given back | Put both back as they were |
-| A change of the site's height since the last solve | Can't be built: the store holds what the bridge took against the site's height | Put the height back |
+| A change of the assembly's height since the last solve | Can't be built: the store holds what the bridge took against the assembly's height | Put the height back |
 
 | Stop of a wall's solver, beside those a bridge has too | Reason | What changes it |
 | --- | --- | --- |
@@ -1576,8 +1621,8 @@ cannot be laid or that folds back on itself, a width that cannot be laid around 
 a stretch from one corner that the line passes through to the next, such as arcs in a row, that
 passes over itself two blocks or more higher or lower. Where two such stretches cross, the line is
 read, and its deck has both heights there. It also refuses a corner outside the
-site and a width wider than the site. It does not apply a host's own limits, such as a steepest
-grade. A structure that carries the host applies its own, as
+assembly and a width wider than the assembly. It does not apply a host's own limits, such as a
+steepest grade. A structure that carries the host applies its own, as
 [below](#a-structures-line-and-stretch).
 
 ### What a carried kind declares
@@ -1680,7 +1725,7 @@ claims, which `Host.claimed` gives.
 
 No road component exists yet, so the tests use their own, [`tests/road`](../tests/road/), with the
 component id `roadfixture` and one kind, `road`. It is installed only in the offline
-fixture site and is never published. It requires `urban_infrastructure` for `SteppedHeights`.
+fixture world and is never published. It requires `urban_infrastructure` for `SteppedHeights`.
 
 It keeps `line`, `radius`, `width`, `fill`, `kit` and two solved members that one solve gives. The
 `formation` is in Earthworks' format, which an earthwork reads when it lists the road in `fits`.
@@ -1705,8 +1750,9 @@ structure that carries it builds only underneath. The deck is one walked sweep, 
 that climbs or falls beside a corner that it rounds. There each column is laid as a cell of its
 own at the height of its nearest station, since a sweep can give a column that of another. The
 paint `deck` is the surface and every other paint an edge. The section has to be one block thick
-under the whole width, and its blocks are not turned with the line. The fixture site's
-[road kit](../fixture/data/kits/road.aekit) draws gray concrete with a smooth stone edge on each side.
+under the whole width, and its blocks are not turned with the line. The fixture world's
+[road kit](../fixture/bay/data/kits/road.aekit) draws gray concrete with a smooth stone edge on each
+side.
 
 A station stands on the ground when the highest rock or soil block under the center of the deck
 has at most 2 cells between it and the deck, or as many as `fill` says, and is at most 8 blocks above
@@ -1722,7 +1768,7 @@ from those in `solved`, so `ae plan` reports the road as needing a solve and `ae
 gives one. It refuses with the same word for members or a kit that no deck can be laid from, since
 the Engine runs no solver while the lowerer refuses in other words, and the solve then gives the
 reason. A deck that lowers but that the Engine finds fault with, such as one with cells outside the
-site, also stops the solve, with the Engine's finding instead of the road's reason. Blocks of the
+assembly, also stops the solve, with the Engine's finding instead of the road's reason. Blocks of the
 road's own that are left floating are only the warning `AE4091`, which does not stop it.
 
 The road does not tie its formation to its solved file as a structure does, so a formation put back
@@ -1730,18 +1776,18 @@ from another solve goes unnoticed, and a real host has to tie the two.
 
 The road claims every cell of its deck in its formation. It keeps what those cells held in
 `data/stores/roadfixture/<name>/ground.aeground`, which is bound to `solved`, so it reads the
-site's protections, and a change of the site's height stops it. It gives no ground back, so it
+protections, and a change of the assembly's height stops it. It gives no ground back, so it
 stops a solve that would have to.
 
 The road's solve stops, with the reason and the member at fault, when:
 
-* the line has fewer than two or more than 1,024 corners, a corner lies outside the site, or two
+* the line has fewer than two or more than 1,024 corners, a corner lies outside the assembly, or two
   corners in a row share a column
 * there is not one radius for each inner corner, or a radius is below 0 or above 33554432
 * the line is more than 65,536 blocks long, counted along x and z
-* the width is even, below 3, above 65 or wider than the site
+* the width is even, below 3, above 65 or wider than the assembly
 * the line or a deck of that width cannot be laid, the line folds back on itself, or the deck
-  leaves the site
+  leaves the assembly
 * a run is steeper than 1 in 6
 * a climbing run is on a slant instead of along x or z
 * a climb comes within half the deck width of a sharp turn
@@ -1775,9 +1821,9 @@ of it from a first to a last station. `StructureLine` and `KeepOut` in
 * Exactly one of `path` and `carries` is given. `from`, `to`, `from_at` or `to_at` beside `path` is
   refused, since a structure on its own path covers all of it, and so is `radius` beside `carries`,
   since a carried line has the radii of its host.
-* A `path` has from 2 to 1,024 corners, all inside the site, and no two in a row in one column. Its
-  stations and heights follow [the rules for a host](#members-of-a-host), and the structure covers
-  all of them.
+* A `path` has from 2 to 1,024 corners, all inside the assembly, and no two in a row in one column.
+  Its stations and heights follow [the rules for a host](#members-of-a-host), and the structure
+  covers all of them.
 * A line, the structure's own or its host's, is at most 1,048,575 blocks long, each leg measured
   along x and along z, which is what a [solved file](formats.md#limits) holds.
 * A carried line is the whole line of the host, however short the stretch. The first station is
@@ -1810,7 +1856,7 @@ of it from a first to a last station. `StructureLine` and `KeepOut` in
   Engine can give a column the height of another station than the nearest one, so this can stop a
   deck that the first check passed. The stop names the two cells and the station nearest the
   first.
-* A structure may not touch a box of its `keep` or one that the site protects. The stop is for the
+* A structure may not touch a box of its `keep` or one that a protection covers. The stop is for the
   first it meets, those of `keep` first in written order. Each kind asks this of its own cells.
 
 ### Ends given as positions
@@ -1979,9 +2025,9 @@ included. The lowerer refuses with `missing_solution` when nothing is saved and 
 `stale_solution` when one of these has changed, and `ae plan` then reports the structure as needing
 a solve. [How staleness flows](#how-staleness-flows) says which edits do that.
 
-A default kit comes from the library of a component, which `ae component add` locks in `ae.lock`
+A default kit comes from the library of a component, which `ae component add` locks in `world.lock`
 along with it. When the default cannot be used, `ae plan` reports `AE2344` at the name of each
-element that leaves `kit` out. Its cause is `unlocked_library` when `ae.lock` locks no library of
+element that leaves `kit` out. Its cause is `unlocked_library` when `world.lock` locks no library of
 that id, `missing` when the library has no such file and `unreadable_kit` when the kit has findings
 of its own. The remedy is a component whose library has the kit, or `kit` written on the element.
 A default `type` that no locked library has is `AE2344` too, with the cause `unknown_element`.
@@ -1993,33 +2039,33 @@ names one of the [shipped kits](#the-shipped-kits) as its default, apart from th
 
 The tests of what every kind shares use a kind of their own, [`tests/structure`](../tests/structure/),
 with the component id `structurefixture` and one kind, `test_structure`. It is installed only in the
-offline fixture site and is never published. It has the members above, `width`, an odd number
+offline fixture world and is never published. It has the members above, `width`, an odd number
 from 1 to 9, and a second solved member, `formation`, in Earthworks' format. Its component
 carries a library whose `kits/plain.aekit` is the default of `kit` and whose `test_beam` is the
 default of `type`.
 
 Its solver, `deck`, lays the structure's `bridge_type` with the library, on a level bed at the
-bottom of the site, and runs the [check](#check) on what it lays, with tables of its own for the few
-blocks of the test worlds. It keeps no record of what it built, so it gives the check as its own the
-cells where the snapshot already shows the block it would set. That is for the test structure alone:
-a real kind has to pass its own record. On a path of its own the deck is
-drawn from the kit's section that `section` names, or `deck_` and the width, with its surface at the
-height of the line. A carried structure has the host's deck and draws none. The solver checks the
-line for steps before it lays anything, then the deck's cells as the Engine gives them, and all the
-cells against `keep` and the protections. It also stops on an even width or one outside 1 to 9, on a
-kit with no role `deck` for a deck of its own and on a structure the Engine cannot plan.
+bottom of the assembly, and runs the [check](#check) on what it lays, with tables of its own for the
+few blocks of the test worlds. It keeps no record of what it built, so it gives the check as its own
+the cells where the snapshot already shows the block it would set. That is for the test structure
+alone: a real kind has to pass its own record. On a path of its own the deck is drawn from the kit's
+section that `section` names, or `deck_` and the width, with its surface at the height of the line.
+A carried structure has the host's deck and draws none. The solver checks the line for steps before
+it lays anything, then the deck's cells as the Engine gives them, and all the cells against `keep`
+and the protections. It also stops on an even width or one outside 1 to 9, on a kit with no role
+`deck` for a deck of its own and on a structure the Engine cannot plan.
 
 One solve gives the `solved` file and the `formation`, so the component declares authoring API
 0.2.19, and it requires `earthworks` for the format. The formation pins the block under the line at
 the structure's first and last station, which gives an earthwork that lists the structure in
 `fits` ground to meet.
 
-[`fixture/structure.ae`](../fixture/structure.ae) declares four of them. `arc` turns a rounded corner
-on its own path and `ramp` climbs on one. `over` carries the whole stand-in road and `span` a
-stretch of it, and the two overlap. Both are in one design file, so the later one takes the cells
-they share, and the plan warns of that on each (`AE3006`). `arc` and `over` leave `kit` out, and the
-other two name `data/kits/brick.aekit`. `span` names a type that the file declares and the others
-leave `type` out.
+[`fixture/bay/structure.ae`](../fixture/bay/structure.ae) declares four of them. `arc` turns a
+rounded corner on its own path and `ramp` climbs on one. `over` carries the whole stand-in road and
+`span` a stretch of it, and the two overlap. Both are in one design file, so the later one takes the
+cells they share, and the plan warns of that on each (`AE3006`). `arc` and `over` leave `kit` out,
+and the other two name `data/kits/brick.aekit`. `span` names a type that the file declares and the
+others leave `type` out.
 
 `planTest` also lowers the Engine's own `arch` fixture, written as a `bridge_type`, and compares it
 cell by cell, and a type with three guides, braces and two slots on a straight line, a curve and a
@@ -2028,16 +2074,16 @@ climb on slants.
 ### The test wall and tunnel
 
 [`tests/wall_tunnel`](../tests/wall_tunnel/) takes the other two kinds of type. Its component is
-`walltunnelfixture`, installed only in the fixture site, with the kinds `test_wall` and
+`walltunnelfixture`, installed only in the fixture world, with the kinds `test_wall` and
 `test_tunnel`. Both have the members above, default to the plain stone kit and to the default type of
 their kind, and place nothing of their own choosing. They lay the type along the whole line.
 
 The wall is [solved the shared way](#solving-a-kind-of-structure), so it runs the
 [check](#check), keeps what it built over and has a second solved member, `formation`. Its ground is
-a stand-in: a bed at the bottom of the site, with a surface level at the member `ground`, or at the
-bed without one, that falls away behind both ends. With `terrain = real` it stands on the ground of
-the world: it bears on the highest rock of a column and follows the highest rock or soil. A wall also
-has `top`, which replaces that of its type.
+a stand-in: a bed at the bottom of the assembly, with a surface level at the member `ground`, or at
+the bed without one, that falls away behind both ends. With `terrain = real` it stands on the ground
+of the world: it bears on the highest rock of a column and follows the highest rock or soil. A wall
+also has `top`, which replaces that of its type.
 
 The test tunnel's solver takes its clear width from the type or from what the structure carries. The
 built-in tunnel types give no `clear_width`, so with one of them it needs `carries`. It does not run
@@ -2067,7 +2113,7 @@ first. Take a built structure out in this order:
 
 A plan that leaves out an element whose blocks still stand is blocked with `AE5009`, which says to
 set `remove = yes`. To delete the element and leave its blocks on purpose, write
-`downgrade <name> { code = "AE5009" reason = "..." }`. While a receipt of the site is not merged
+`downgrade <name> { code = "AE5009" reason = "..." }`. While a receipt of the world is not merged
 into the ownership index, and where a block equals the one that a take-out puts back, the Engine
 cannot tell that a block is gone and may still give the finding after a take-out.
 
@@ -2178,9 +2224,9 @@ carries. It takes [the members of a structure](#the-members-of-a-structure) and 
 | `max_step` | Integer | The most blocks the deck may step between two columns that share a side, 1 to 384, 1 by default |
 | `formation` | Data file | What the solver saved for earthworks, in Earthworks' format. The solver writes it |
 
-`type` is any bridge type, `std_piers` by default: one of the seven that ship, or one the site has,
-such as [a copy](#copy-a-type) of one. A wall or tunnel type stops the solve. No shipped type has
-markings, so no part of a bridge takes the `overlay` role. `kit` left out is the shipped plain
+`type` is any bridge type, `std_piers` by default: one of the seven that ship, or one the assembly
+has, such as [a copy](#copy-a-type) of one. A wall or tunnel type stops the solve. No shipped type
+has markings, so no part of a bridge takes the `overlay` role. `kit` left out is the shipped plain
 stone.
 
 A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
@@ -2227,7 +2273,7 @@ reaches nothing and stops the solve at `braces_reach_both_ends`.
 
 A bridge declares a box: the columns of its line or stretch, widened by how far its deck, guides,
 braces, supports and footings reach, and inside a sharp bend as far as those lie from the stretch,
-from the bottom of the world to 8 blocks over the highest of these, within the site. The solver
+from the bottom of the world to 8 blocks over the highest of these, within the assembly. The solver
 reads no block outside it but where it follows a tree that reaches past it, looks at where water
 under it would run to, or looks up what it recorded in a column, which it reads from the bottom of
 the world to the top. The check refuses a cell outside it that the bridge sets, and allows one that
@@ -2256,7 +2302,8 @@ gives back where the bridge stood before. Besides what the check holds it to, a 
 
 A deck is often one block thick, so from below it shows its surface, with any markings. A type with
 `underside` covers it from below with a role of the kit, `underside_deep` blocks deep, 1 by default.
-Copy a type into a design file of the site and add the two fields, then name the copy in the bridge:
+Copy a type into a design file of the assembly and add the two fields, then name the copy in the
+bridge:
 
 ```text
 bridge_type lined_piers {
@@ -2545,7 +2592,7 @@ other bridge then stops at its next solve. Let that one bear on rock, or keep th
 it. A bridge that had moved a support for this reason before moves it back at its next solve. A
 block that a person placed stops the solve as before, and so does a block of another element that is
 not a bridge, with one exception below. A bridge that found another bridge's built block where it
-builds is solved again when another bridge of the site is added, changed or taken away.
+builds is solved again when another bridge of the assembly is added, changed or taken away.
 
 The road that another bridge carries is built by the road and not by that bridge, so `beside` does
 not read it, but the link still counts. Where one of the two bridges names the other there, either
@@ -2634,7 +2681,7 @@ in the world, solving a built bridge again changes nothing.
 Every cell that the plan clears or gives back names the block that the solve saw there, so a plan
 takes nothing else. A block that somebody changed in a cell of the bridge stops the next solve,
 which names the block and the cell. Keep the store with the solved file: a solve that finds only one
-of the two stops. So does a solve after a change of the site's height.
+of the two stops. So does a solve after a change of the assembly's height.
 
 Ground that a solve gives back, under a bridge, a wall, a tunnel or fixtures, is let go once the
 world shows that the plan was applied, and a channel dug there or a block put there then stays. A
@@ -2765,7 +2812,8 @@ and add the wall after that. In one plan the footing stands level with the groun
 and the earthwork stops.
 
 A wall declares a box: the columns of its stretch, widened by how far its thickness, batter,
-footing, coping, returns and added shape reach, from the bottom of the world to the top of the site.
+footing, coping, returns and added shape reach, from the bottom of the world to the top of the
+assembly.
 
 One tool, `wall`, draws the path of a wall along the front of its top, or picks a road for it to
 carry and takes its stations, as [the bridge's tool](#bridges) does. It writes nothing beside them,
@@ -2966,7 +3014,7 @@ and that a part which fills one has to be in the lock's file, below the lock. A 
 become stale when a part is added. An open one does, since its warning asks what is bound.
 
 Once a bound part's blocks have been applied to the world, the lock solves over them, in its gates
-and in its chamber. It knows them from the receipts of the plans that `ae` applied to the site, so it
+and in its chamber. It knows them from the receipts of the plans that `ae` applied to the world, so it
 needs those receipts and the part still in the design. Any other block that is placed or broken in a
 gate opening or in the chamber stops the next solve, even one of the same kind as the part's. That
 holds up to the walls' top, or up to the ground that the lock took there if that was higher. In a
@@ -3121,10 +3169,11 @@ counted from the start of the tunnel. Cover is the first run of at least `min_co
 each other over the lining, natural or built, or the longest run where none is that long. Air, logs,
 leaves, plants and what grows in a dry cave, such as vines, pointed dripstone and cobwebs, are
 passed over, and the count starts anew above them. Water, lava, any other block that does not fill
-its cell, such as a torch or a rail, and the top of the site end the count. The surface of a road in
-`crosses` counts whether it is built yet or not, and is the last block that does. A covered station
-is given the cover it has once its earthwork has run: the solid blocks that lie on each other from
-the roof up. Nothing is passed over there, since the ground over a gap would hang over the open cut.
+its cell, such as a torch or a rail, and the top of the assembly end the count. The surface of a
+road in `crosses` counts whether it is built yet or not, and is the last block that does. A covered
+station is given the cover it has once its earthwork has run: the solid blocks that lie on each
+other from the roof up. Nothing is passed over there, since the ground over a gap would hang over
+the open cut.
 
 A solve stops for these, and names the block or the stations:
 
@@ -3133,8 +3182,8 @@ A solve stops for these, and names the block or the stations:
   short. A covered station stops only where no earthwork can make the cover up: where natural ground
   lies over a gap above its roof, or where a road in `crosses` passes too close over it
 * a block that somebody built where the lining or the clear space would be. Where such a block is
-  ground on this site, list it in `extra_natural` of `settings earthworks`, which also makes it bear
-  for supports across the site
+  ground in this assembly, list it in `extra_natural` of `settings earthworks`, which also makes it
+  bear for supports across the assembly
 * a road in `crosses` at the tunnel's own level or under it. `crosses` lets a tunnel pass under an
   element, not through it
 * a log that [no grown leaf touches](#trees-plants-and-the-ground-under-a-bridge) in the way
@@ -3150,7 +3199,7 @@ A solve stops for these, and names the block or the stations:
 * a falling block that would be left with nothing under it. One that rests on the lining stays
 * a line that passes over itself with no block between the two clear spaces. Passes at one level
   join into one wider room
-* a covered column that needs ground above the top of the site
+* a covered column that needs ground above the top of the assembly
 
 The solver records what it cuts in
 `data/stores/urban_infrastructure/<name>/ground.aeground`, as for a
@@ -3162,14 +3211,14 @@ The tunnel keeps the cells of its clear space. A part that a [fixtures](#fixture
 inside the bore belongs there when the element names the tunnel in `carries`: one more solve of the
 tunnel settles it, and the parts move with it. A part of an element that does not name the tunnel is a
 change to those cells. The tunnel is stale as soon as the part is built, and the parts have to be
-rolled back before anything on the site can be planned again.
+rolled back before anything in the assembly can be planned again.
 
 An earthwork that fits a tunnel is not told to keep the ground over it. A pad or a cut that goes over
 the tunnel can leave less than `min_cover`, and the tunnel's next solve then stops at that station.
 
 ### The protection around a bore
 
-A `protection` is a box of the site that keeps out of the plan every element that it does not list in
+A `protection` is a box that keeps out of the plan every element that it does not list in
 `allows`. One around a tunnel keeps other work out of the bore, whether or not the tunnel is built
 yet. A tunnel asks for one with `guard = bore`.
 
@@ -3193,9 +3242,9 @@ protection adit_guard {
 ```
 
 The box goes around the clear space, the lining and the ribs from portal to portal and is cut to the
-site's bounds. It has no margin, so nothing is kept free outside the lining. Portals and approaches
-are no part of what it is drawn around, though the box of a slanted or curved line can take some of
-them in.
+assembly's bounds. It has no margin, so nothing is kept free outside the lining. Portals and
+approaches are no part of what it is drawn around, though the box of a slanted or curved line can
+take some of them in.
 
 The solve lists the tunnel, the elements that it names or that name it (`carries`, `crosses`, an
 earthwork's `fits`, fixtures and whatever stands `on` it) and every element with a built block in the
@@ -3222,9 +3271,10 @@ first to its `allows` too and solve again.
 
 `guard = none` offers to remove `adit_guard`. `ae solve --stale` can end at an element that the
 protection stops before it comes to the tunnel, so then solve the tunnel by its name:
-`ae solve adit --component urban_infrastructure --solver tunnel`. The offer is refused when the
-protection's `allows` no longer names the tunnel. Delete the block by hand then. Leaving `guard` out
-of the tunnel removes nothing: the protection stays as it is, and no solve brings it up to date.
+`ae solve adit --assembly bay --component urban_infrastructure --solver tunnel`. The offer is
+refused when the protection's `allows` no longer names the tunnel. Delete the block by hand then.
+Leaving `guard` out of the tunnel removes nothing: the protection stays as it is, and no solve
+brings it up to date.
 
 A tunnel with `guard` that is [taken out](#taking-a-structure-out) with `remove = yes` offers to
 remove its protection with that solve. Deleting the element alone does not: the protection is a part
@@ -3234,9 +3284,9 @@ then stops with `AE2490`. Delete the protection too, or take the name out of
 do that. Where a tunnel is renamed, rename its protection to match, or the next solve sets a second
 one beside it.
 
-A new or changed box leaves stale every other solve on the site that does not stand in its `allows`
-and asks for the protections, as structures, fixtures and earthworks do. Solve them again. Those
-whose work is outside the box come out as before.
+A new or changed box leaves stale every other solve in the assembly that does not stand in its
+`allows` and asks for the protections, as structures, fixtures and earthworks do. Solve them again.
+Those whose work is outside the box come out as before.
 
 One straight box around a long slanted or curved line is large and takes in much ground that has
 nothing to do with the tunnel. Work there stops until it is listed, a block placed by hand anywhere
@@ -3252,8 +3302,8 @@ nothing for `flush`. [Types](types.md#portals) says where a portal stands and wh
 of. The review names the station of the line at each portal and how many stations are left to the
 approach. A bored line may run well past the hill at both ends: what it leaves out there is the cut.
 A headwall or a collar reaches `portal_out` further to each side than the lining, so a line near the
-edge of the site needs that room. The front row of the floor across the opening is a sill of the same
-block as the headwall or collar. A road keeps its own floor.
+edge of the assembly needs that room. The front row of the floor across the opening is a sill of the
+same block as the headwall or collar. A road keeps its own floor.
 
 Where the line leaves a mouth at a slant to x and z, a headwall or collar takes one of two shapes.
 The slant is measured against the nearer of the two axes: at 1 in 8, the line moves one block aside
@@ -3268,7 +3318,7 @@ for every eight along.
 Each mouth is decided by itself. A square face needs more room than a frame. Where it would reach
 into a bridge or tunnel that goes on from that end, into a structure that the tunnel crosses, into a
 keep box or a protected box, into a block that somebody built or another element's block, which the
-tunnel may not replace, or past the edge of the site, the mouth gets the frame of even width. So
+tunnel may not replace, or past the edge of the assembly, the mouth gets the frame of even width. So
 does one whose face would open beside water or lava. The room is judged down to where a headwall is
 founded, and straight out of the opening as far as the way in goes, except for built blocks: the
 next element of a joint builds there. Where the frame has no room either, the mouth keeps the front
@@ -3309,7 +3359,7 @@ earthwork hill {
 Use one Area over the whole hill. The ground along the edge of an Area keeps its height, so where two
 Areas meet inside a hill, the rows beside the boundary often cannot be met and the earthwork stops.
 
-The default slopes of 1/3 ask two things of the site:
+The default slopes of 1/3 ask two things of the place:
 
 * The hill rises no more steeply than that. On a steeper one the earthwork stops with "The terrain
   exceeds the Fill slope", and `cut_slope` and `fill_slope` have to be at least as steep as the hill.
@@ -3351,14 +3401,13 @@ holds. Another earthwork that fills the approach moves it out.
 
 A tunnel over a part of a road has a portal at each end that the road runs on from, however deep in
 the hill that end is, so the first solve gives what the cutting of the road will need. Such a tunnel
-is solved again when another tunnel of the site is added, changed or taken away, since one that takes
-the road on from the next station leaves no portal between the two. That goes by the design of the
-other tunnel, and one that is [taken out](#taking-a-structure-out) counts until it is deleted. Where
-that one is bored and leaves its first stations to its approach, its summary says from
-where it is built. With that station as its `from` or `to` the two no longer meet by the design, and
-each end goes by itself. The end of a `path`, and one at
-the end of its road, goes by the ground before it. Where it faces rock that something else cuts away
-later, the next solve gives it a portal.
+is solved again when another tunnel of the assembly is added, changed or taken away, since one that
+takes the road on from the next station leaves no portal between the two. That goes by the design of
+the other tunnel, and one that is [taken out](#taking-a-structure-out) counts until it is deleted.
+Where that one is bored and leaves its first stations to its approach, its summary says from where
+it is built. With that station as its `from` or `to` the two no longer meet by the design, and each
+end goes by itself. The end of a `path`, and one at the end of its road, goes by the ground before
+it. Where it faces rock that something else cuts away later, the next solve gives it a portal.
 
 What the Areas have to hold:
 
@@ -3380,7 +3429,7 @@ a type with other lamps or ribs can all stop this way. To go on:
 2. Move it to where it should be, solve and build.
 
 Another kit does not stop it, and nor does solving a road again, or raising the line of a bored tunnel
-that is no wider than before. The stop goes by who wrote the ground, which a site knows once
+that is no wider than before. The stop goes by who wrote the ground, which the world knows once
 `ae apply` has built it.
 
 Some changes go through with no message and keep part of the old cutting: its slopes stay cut, and
@@ -3543,7 +3592,7 @@ warns with `AE6021`. Where turned soil keeps the rollback from accepting the wat
 
 An open lock or a weir that was solved before it had a waterway is not stale for that reason, so
 `ae solve --stale` leaves it as it is. Solve it by name and plan, for a weir `spill` with
-`ae solve spill --component urban_infrastructure --solver weir`, and for a lock with
+`ae solve spill --assembly bay --component urban_infrastructure --solver weir`, and for a lock with
 `--solver lock`.
 
 ## Weirs
@@ -3712,11 +3761,11 @@ stood over the opening stays where it was, so a part on it would hang in the air
 The authoring part offers one survey, `copy_style`. It reads a box around something built and
 proposes a kit and a bridge, wall or tunnel type that draw it again along another line. It never changes the box or
 the world. Nothing is written until the proposal is accepted: then the kit is at
-`data/kits/<name>.aekit` and the type is an element `<name>`, both the site's own to edit. It takes
-two settings.
+`data/kits/<name>.aekit` and the type is an element `<name>`, both the assembly's own to edit. It
+takes two settings.
 
-- `name`, required: the name of the kit and of the type. A name that an element or a kit of the site
-  already has stops the survey.
+- `name`, required: the name of the kit and of the type. A name that an element or a kit of the
+  assembly already has stops the survey.
 - `kind`: `bridge`, `wall` or `tunnel`, where the guess is wrong. The survey copies all three.
   Where a box holds two kinds, the survey
   takes the one with more blocks and names the other. Studio asks only for the name and the area,
@@ -3731,7 +3780,7 @@ blocks of the box as it was drawn. What already stands in the ground at the floo
 under it or around it, is not followed, so a box that reaches the ground is read as drawn. A shaft,
 a tunnel or a well that a support touches under a floor above the ground is followed like a part of
 the support. The summary, and every stop, says how much deeper a box was read. The survey never
-reads a box wider or higher. It stops short where the site's bounds or the snapshot end, or where
+reads a box wider or higher. It stops short where the assembly's bounds or the snapshot end, or where
 the boxes would hold more than the 8 million blocks that are read. Where it then sees that what is
 built goes on below, it says that the floor of the box cuts it.
 
@@ -3768,7 +3817,7 @@ matches fewer than 85 blocks in 100, the survey stops with the counts. The stop 
 The survey reads the blocks of a bridge in a fixed order.
 
 1. The natural ground and what grows on it are removed, by Earthworks' natural tables and the
-   site's `extra_natural`, with water and bedrock.
+   assembly's `extra_natural`, with water and bedrock.
 2. The deck is the widest long layer that can be walked. Copy style follows its heights along the
    middle and finds the fewest points whose steps give those heights. A level deck or an even climb
    takes two points. Where the grade changes, the summary gives the path to write. The proposed
@@ -3840,18 +3889,18 @@ copied. Where a support holds several blocks, is hollow or has an opening, the s
 drawn in its place. A box that cuts what is built, at its floor too, says so. Natural blocks that
 lie on the bridge, such as a road of gravel or a hedge, are taken for ground, counted and not
 copied. A box with nothing built in it, or with nothing that reads as a deck, stops with a reason. A
-block that the site's registry does not list stops at once with its position. So does a block of the
-kit that no kit of the site can hold, which is one that joins its neighbors, as a fence or a stair
+block that the world's registry does not list stops at once with its position. So does a block of the
+kit that no kit of the assembly can hold, which is one that joins its neighbors, as a fence or a stair
 does, with no block pack to say how. Each such block has a stop of its own, with its name and the
 place of the first.
 
 The summary then says what a new bridge on the found line meets that the type cannot answer. The
 bridge that was read has to go first. Paving under it stays, so it has to go too or be named in
-`crosses`. Where the lowest block stands nearer the water, or a named road, than the site keeps
+`crosses`. Where the lowest block stands nearer the water, or a named road, than the assembly keeps
 clear, the summary names the value of `clear_over_water` or `clear_over_road` to write in
-`settings urban_infrastructure`, which holds for the whole site. A block that is of no leg, footing
-or abutment cannot displace water, so where the copy draws such a block under the water line, the
-summary counts them and says that the type cannot be solved there.
+`settings urban_infrastructure`, which holds for the whole assembly. A block that is of no leg,
+footing or abutment cannot displace water, so where the copy draws such a block under the water
+line, the summary counts them and says that the type cannot be solved there.
 
 For a bridge that this component drew, solved and planned again with its own copy on the line that
 the summary names, level and along x or along z, the deck, the parapet and the supports under the
@@ -3972,7 +4021,7 @@ another conduit, its floor there is not below the other's. No water is placed.
 * Deleting a built conduit that is joined to another, or was and has since parted from it, stops
   the other at blocks that the deleted one built. Roll back the plans that built it, or take the
   blocks away.
-* A change to any tunnel type of the site makes every conduit stale, since each reads the types of
+* A change to any tunnel type of the assembly makes every conduit stale, since each reads the types of
   the others. A new solve gives the same blocks.
 * A type with `guides`, `points`, `sections`, `braces` or `slots` stops a conduit.
 
@@ -4025,7 +4074,7 @@ line and `offset` blocks to the side. Its forward is the way the line runs there
 along its `right` reaches across the line. So without `faces = road` the arm of a `lamp_single`
 reaches to the right of the line on both sides of it: toward the line from the left side and away
 from it on the right. On a diagonal the line is walked one side at a time, so
-the parts there face one of two ways. A place beside the line that lies outside the site
+the parts there face one of two ways. A place beside the line that lies outside the assembly
 is skipped like any other that cannot be used. So is a place on a bend too tight for the offset,
 where no line can be laid past it, and the places away from the bend stand.
 
@@ -4039,7 +4088,7 @@ At a slot of a host with a roadway, this is the default. Where neither side has 
 the named part stands facing the way the slot faces. A slot on a wall with no roadway also keeps
 that facing. Write `faces = line` to keep the slot's facing throughout.
 
-This change takes effect when the fixtures are solved again. A site with saved lamps keeps the
+This change takes effect when the fixtures are solved again. An assembly with saved lamps keeps the
 blocks it had until then. A new solve can turn the arms and give back their old cells in one plan.
 
 A solve sees what is built and the structure in `carries`, built or not. Of a road that saved no
@@ -4180,7 +4229,7 @@ protections and roadway as the part is.
 | Reason | Why the place is skipped |
 | --- | --- |
 | `tight_bend` | The line cannot be laid at the offset there, past a bend that is too tight for it |
-| `outside_site` | A block of the part would lie outside the site |
+| `outside_site` | A block of the part would lie outside the assembly |
 | `keep_box` | It would lie in a `keep` box |
 | `protected` | It would lie in a protection |
 | `in_roadway` | It would lie on the roadway, or in the clear height over it |
@@ -4359,7 +4408,7 @@ The Studio module adds one toolbar group, and each item is also an action in the
 | Conduit | Draws the path of a [conduit](#conduits), or picks a road for it to follow and the stations it covers |
 | Fixtures | Draws a line for [fixtures](#fixtures), or picks a bridge or a road to put them on, and the stations they span |
 | Kit | Opens the kit of the selected structure or fixtures. With none selected, it runs Studio's New kit |
-| Copy style | Surveys a built bridge, wall or tunnel into a kit and a type of the site, as [Copy style](#copy-style) says |
+| Copy style | Surveys a built bridge, wall or tunnel into a kit and a type of the assembly, as [Copy style](#copy-style) says |
 | Section | Adds a section to the kit of the selected structure or fixtures. With none selected, to the open kit |
 | Solve | Solves the selected structure or fixtures |
 | Solve stale | Runs Studio's solve of everything out of date |
@@ -4376,11 +4425,11 @@ is drawn unless you say otherwise while a selected structure has no solved file.
 survey, with its progress and Cancel, and opens the proposal for review: the kit opens read-only in
 the kit editor, the type shows as text and the survey's notes are under Details. The survey guesses
 the kind of structure and reads bridges and walls. The type goes into the design file of the
-selected element, or else the site's first design file, or `styles.ae` on a site with none. Copy
-style can be chosen again once the proposal is accepted or rejected. Once it is accepted, a bridge
-that was the one bridge selected when Copy style began is offered the new type and kit, as a change
-to review. A copied kit draws the deck of the width it was copied from, and the offer says so where
-the bridge needs another. A survey that stops says why beside Show, which shows the place.
+selected element, or else the assembly's first design file, or `styles.ae` in an assembly with none.
+Copy style can be chosen again once the proposal is accepted or rejected. Once it is accepted, a
+bridge that was the one bridge selected when Copy style began is offered the new type and kit, as a
+change to review. A copied kit draws the deck of the width it was copied from, and the offer says so
+where the bridge needs another. A survey that stops says why beside Show, which shows the place.
 
 Studio's run widget offers the same Solve for the selected structure or fixtures, and says how its
 solve stands: Needs solve, Solving, Solve stopped, Solve failed or Solved. With nothing selected it
@@ -4598,12 +4647,12 @@ first. A new picture is a case in a class whose name ends in `ScreenshotTest`. I
 `HostWindow` in each theme and writes through `Screenshots`.
 
 Run the discovery test after a change to [`component.json`](../component.json), to what goes into the
-component jar, to the module's entry class, to what the fixture site installs or to a Studio pin. It
+component jar, to the module's entry class, to what the fixture world installs or to a Studio pin. It
 builds the jar and checks that Studio finds the module in it and loads it after Earthworks.
 
-The fixture site under `build/fixture` is the one Studio's own tests load. Studio's helper finds it
+The fixture world under `build/fixture` is the one Studio's own tests load. Studio's helper finds it
 in a checkout named `assembly-urban-infrastructure` beside its own, or in the directory that
-`AE_URBAN_INFRASTRUCTURE_FIXTURE` names. The runs here set that variable to this checkout's site,
+`AE_URBAN_INFRASTRUCTURE_FIXTURE` names. The runs here set that variable to this checkout's world,
 and the discovery test copies it with the same helper.
 
 `studioHostTest` runs every host test. Besides the two above, those place bridges and fixtures from
@@ -4611,7 +4660,7 @@ the toolbar and from the keyboard, open them again, solve a bridge of each form,
 its own, a tunnel on a drawn path, lamps on a bridge and lamps on a short stretch of a road, draw a
 solved bridge beside an earthwork and read what the Inspector says of it. They also solve each kind
 from Studio's run widget. Copy style
-surveys the built bents and a deck with a modded parapet, on two more sites that
+surveys the built bents and a deck with a modded parapet, on two more worlds that
 [`tests/studio_host_site.py`](../tests/studio_host_site.py) writes beside the first. It needs a
 Studio that lets a tool with a pick be finished without its drawing, as the pinned one does.
 
@@ -4644,9 +4693,9 @@ structure are solved again after it.
 | The water body at the upper end of a lock or a weir: its members and the bytes of its files | `upper` | `Read.OfDigest` | The structure and the earthworks that fit it |
 | The water body at its lower end | `lower` | `Read.OfDigest` | The structure and the earthworks that fit it |
 | The bytes of the structure's kit | `kit` | none | The structure and the earthworks that fit it |
-| The site's settings | | none | Every element |
-| The site's bounds | | none | Every element. After a change of height the earthwork, the road and a bridge stop, since each keeps the old one with its saved ground |
-| The site's protections | | none | Each element whose solver reads them: here the road, the structure and the earthwork |
+| The assembly's settings | | none | Every element |
+| The assembly's bounds | | none | Every element. After a change of height the earthwork, the road and a bridge stop, since each keeps the old one with its saved ground |
+| The protections | | none | Each element whose solver reads them: here the road, the structure and the earthwork |
 
 A declared read orders the solves and lets the solver take a digest. The kit needs none, since the
 file is the structure's own. The Engine records the settings, the bounds and the protections that a
@@ -4678,7 +4727,7 @@ nothing while nothing else changes. Building is another matter. The Engine holds
 the cells its solver read, so a solver that read cells the applied plan then changed is stale, and
 the next `ae solve --stale` runs it again.
 
-In the test site, building the plan makes all three stale, the structure too, since the check of its
+In the test world, building the plan makes all three stale, the structure too, since the check of its
 finished cells reads the blocks where they go. All three can be solved again over what stands. The
 earthwork reads what stood there before under
 [blocks that the design built](https://github.com/AssemblyEngineers/assembly-earthworks/blob/main/docs/reference.md#build-on-an-earthworks-ground),
@@ -4687,9 +4736,9 @@ applied plan.
 
 Without that receipt the earthwork stops at them, saying that the survey found a built or unknown
 block, and `ae solve --stale` proposes nothing. The road and the structure can still be solved and
-accepted by name, as in `ae solve road --component roadfixture --solver formation`, but `ae plan`
-stays refused while the earthwork is stale. Going back to the blocks from before the build makes
-the first answers current again.
+accepted by name, as in `ae solve road --assembly bay --component roadfixture --solver formation`,
+but `ae plan` stays refused while the earthwork is stale. Going back to the blocks from before the
+build makes the first answers current again.
 
 A road, a bridge and fixtures claim the cells they fill, so an earthwork that lists each of them
 that stands in its areas in `fits` is solved again over them as built, and nothing needs rolling
@@ -4733,7 +4782,7 @@ structures are the [gate case `types`](../tests/gate-cases/types/), whose `walk.
 one stands.
 
 `planTest` checks that the case's design and the files are current, and that every plan has no
-finding. It plans one case twice, in two new sites, and compares the whole plans byte for byte. It
+finding. It plans one case twice, in two new worlds, and compares the whole plans byte for byte. It
 then edits one member of a bridge, a wall and a tunnel type and one cell of a kit, and checks that
 exactly the structures that read what was edited need a new solve. After a change that is meant to
 show, write the files again and read the differences.
@@ -4758,16 +4807,16 @@ python3 -E -B tests/type_mutations.py
 | Task | What it does | Needs the runtime |
 | --- | --- | --- |
 | `validateRuntimePin` | Checks that the pin is well formed and that the build compiles against the Earthworks it names | No |
-| `fixtureTests` | Python tests for the runtime pin, site publication, solve acceptance, the gate harness, the proof terrain and the shipped kits | No |
-| `:authoring:engineTest` | Lays types out over the lowering of the Engine runtime: closed linings, brace ends beside a carried deck, bends, the edge of the site and every built-in type with each shipped kit, and checks that the pictures of [the types](#the-pictures-of-the-types) and [the kits](#the-pictures-of-the-kits) are current | Yes |
-| `fixtureSite` | Installs the components into a site under `build/fixture` with `ae component add --file` | Yes |
+| `fixtureTests` | Python tests for the runtime pin, world publication, solve acceptance, the gate harness, the proof terrain and the shipped kits | No |
+| `:authoring:engineTest` | Lays types out over the lowering of the Engine runtime: closed linings, brace ends beside a carried deck, bends, the edge of the assembly and every built-in type with each shipped kit, and checks that the pictures of [the types](#the-pictures-of-the-types) and [the kits](#the-pictures-of-the-kits) are current | Yes |
+| `fixtureSite` | Installs the components into a world under `build/fixture` with `ae component add --file` | Yes |
 | `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, takes the test structures through their stale solves and stops, plans the shipped kits and solves every built-in bridge type with each, checks the library's types in new sites and as copies, holds [the golden results](#the-golden-results-of-the-built-in-types), and checks that the loader refuses a forbidden class | Yes |
 | `proofTest` | Plans an empty design over the [ground of each proof case](../tests/proof/README.md), and over the real cuts that are there | Yes |
 
 The loader holds every component to the extension API's bytecode allow-list as it is added, so
 a forbidden class in this component's Engine part fails `fixtureSite` with the Engine's finding.
 
-For what no published kind does, the site also holds six fixture
+For what no published kind does, the world also holds six fixture
 components: a [small one](../tests/post/) that requires it, the
 [stand-in road](#the-stand-in-road), the [test structure](#the-test-structure), the
 [test wall and tunnel](#the-test-wall-and-tunnel), and the two that use this component as
@@ -4786,19 +4835,19 @@ and measures what they build, in [`tests/fixture_viaduct.py`](../tests/fixture_v
 proof cases](../tests/proof/README.md#solved-cases) say.
 
 `planTest` puts a road, a bridge, a tunnel, a wall, lamps, a sewer and an earthwork on [one
-site](../tests/proof/README.md#everything-on-one-site), solves them in one run and builds the plan. In
-the built blocks it checks that the road is unbroken and clear, through the bore too, that the space
-a formation asks to have cleared holds only its element's blocks and the road's, that every lamp
-stands, that the earthwork's bank is behind the wall and that the sewer can be walked from one shaft
-to the other under the road, in
+world](../tests/proof/README.md#everything-on-one-site), solves them in one run and builds the plan.
+In the built blocks it checks that the road is unbroken and clear, through the bore too, that the
+space a formation asks to have cleared holds only its element's blocks and the road's, that every
+lamp stands, that the earthwork's bank is behind the wall and that the sewer can be walked from one
+shaft to the other under the road, in
 [`tests/fixture_everything.py`](../tests/fixture_everything.py).
 
 `planTest` builds the designs of the [gate of the walls](#live-gates) in the simulated world, in
-[`tests/fixture_wall_gate.py`](../tests/fixture_wall_gate.py). It solves each in two sites to the same
-bytes, holds the water of the whole capture to the cells the case names, and solves each element
-again with the walls standing, which gives the same answer. Only an earthwork solved after its wall
-holds another digest of the wall. The record of the world that the Engine saves before an answer is
-not the same as before the build, and neither is the ground the walls keep in their store.
+[`tests/fixture_wall_gate.py`](../tests/fixture_wall_gate.py). It solves each in two worlds to the
+same bytes, holds the water of the whole capture to the cells the case names, and solves each
+element again with the walls standing, which gives the same answer. Only an earthwork solved after
+its wall holds another digest of the wall. The record of the world that the Engine saves before an
+answer is not the same as before the build, and neither is the ground the walls keep in their store.
 
 `planTest` bores [tunnels](#tunnels) through ground of their own, in
 [`tests/fixture_tunnels.py`](../tests/fixture_tunnels.py): straight, on a slant, curved, climbing and
@@ -4845,17 +4894,18 @@ cable-stayed fan, a floating bridge and a broken one. It solves them on the grou
 it is. It also solves a rampart and a broken bridge 9 wide and covered bridges at 45 degrees and at 3 to 1.
 `fixtureTests` holds the types and the bridge that the page quotes to those files.
 
-The site also has the library's types and [three more](../fixture/types.ae), which together use every
-form that the contract names, and planning reports nothing about them. In a copy, `planTest` misspells the name of a guide and that of a
-support, and gives one name to two guides. It expects the Engine's findings for each. A role that no
-kit has gets none, since only a structure's solver reads the kit.
+The world also has the library's types and [three more](../fixture/bay/types.ae), which together use
+every form that the contract names, and planning reports nothing about them. In a copy, `planTest`
+misspells the name of a guide and that of a support, and gives one name to two guides. It expects
+the Engine's findings for each. A role that no kit has gets none, since only a structure's solver
+reads the kit.
 
 In a copy of its own, one `ae solve --stale` solves the post, the road and the test structures,
 the road before the two that carry it, and the plan has no findings. `planTest` checks the
 structures' cells, then moves the road's line and solves what that made stale, edits a kit that
 two of them name, edits a file that none names and installs a test component whose default kit
 differs in one cell. Each time it checks which elements need a solve. It also removes the default kit's library
-from `ae.lock`, stops the test structure's solver from edited designs and plans a climb on a slant,
+from `world.lock`, stops the test structure's solver from edited designs and plans a climb on a slant,
 which puts two cells in some columns. It takes a role that the type needs out of a kit, writes a
 block that the registry lacks into one, then one whose sides no block pack describes, and gives a
 structure a wider `section`.
@@ -4880,12 +4930,12 @@ plain stone on the slanted line, and expects no finding. The wall and tunnel typ
 the kits by `:authoring:engineTest`, and planned for
 [the golden results](#the-golden-results-of-the-built-in-types).
 
-`planTest` also adds the component to a site with no design of its own. The locked library has the
+`planTest` also adds the component to a world with no design of its own. The locked library has the
 bytes of [`library/`](../library/), planning it reports nothing, `ae fmt` leaves its files as they are,
-and an element of the site with the name of a type is `AE2005`. A new bridge that names `std_bents`
-solves. A copy of `std_arch` gives the cells of the original, and changing the copy's rise leaves
-the structures that use `std_arch` current. `ae check` verifies only the receipt of an apply, so
-planning is what checks the library.
+and an element of the assembly with the name of a type is `AE2005`. A new bridge that names
+`std_bents` solves. A copy of `std_arch` gives the cells of the original, and changing the copy's
+rise leaves the structures that use `std_arch` current. `ae check` verifies only the receipt of an
+apply, so planning is what checks the library.
 
 [`tests/fixture_ends.py`](../tests/fixture_ends.py) builds a bridge
 [given by positions](#ends-given-as-positions) under a road, with fixtures at its slot, then adds 20
@@ -4903,7 +4953,7 @@ Another copy holds the road, one structure that carries it and an earthwork that
 structure. `planTest` takes them through [how staleness flows](#how-staleness-flows) and a design
 with a cycle.
 
-In another copy of the site it adds an earthwork that lists the road in `fits`, and checks that
+In another copy of the world it adds an earthwork that lists the road in `fits`, and checks that
 `ae solve --stale` solves the road first and then the earthwork. It does not accept or plan the
 earthwork. It also installs a second build of the fixture component that reads a clock, and
 expects the refusal. The offline checks do not run `ae check`, which verifies the receipt of an
@@ -4921,7 +4971,7 @@ kit along a straight line over level ground. The ground, the water, the passage 
 and the ground over the two tunnels are drawn around them and come from no solve. The Studio module
 does not load these.
 
-Where a bridge's `type` is picked, Studio shows each bridge type of the site and of its locked
+Where a bridge's `type` is picked, Studio shows each bridge type of the assembly and of the locked
 libraries as a tile. The module draws the tile when the design changes, for a type of your own as
 for a built-in one: its side over level ground, from the type's supports, guides, sections and
 braces. It is a sketch and not a solve. Supports too far apart for the picture to hold one are
@@ -4977,7 +5027,7 @@ Gates are run by hand. They are not part of `check` or `build`, and CI does not 
 
 A gate needs Docker on this machine, Git, the [pinned Engine runtime](#provision-the-engine-runtime)
 and an Engine repository that holds the pinned revision. Name a case. The run first builds the
-fixture site from the checkout with `./gradlew fixtureSite`, so it needs what that task needs.
+fixture world from the checkout with `./gradlew fixtureSite`, so it needs what that task needs.
 
 ```sh
 python3 -E -B tests/gate.py run post
@@ -4997,7 +5047,7 @@ python3 -E -B tests/gate.py run post
 | `open-lock` | The same lock with `gates = none` and nothing bound, so the upper water runs into the chamber | Passes when water runs, none of it changes outside the lock between its walls and the rollback gives back every planned cell |
 | `portal-bents` | Applies a viaduct on portal bents over the road and river of a valley, and rolls it back | Passes with an empty water diff |
 | `road-below` | Applies a viaduct that leaves out the bent that would stand in a wide road, and rolls it back | Passes with an empty water diff |
-| `low-soffit`, `low-soffit-setting` | Applies a low viaduct over a road that the line one block higher, or a site that asks for 3 clear blocks, lets through, and rolls it back | Passes with an empty water diff |
+| `low-soffit`, `low-soffit-setting` | Applies a low viaduct over a road that the line one block higher, or an assembly that asks for 3 clear blocks, lets through, and rolls it back | Passes with an empty water diff |
 | `deleted-bridge` | Applies a road on a bridge, takes the bridge out of the design, plans and tries to apply, and rolls back | Passes when the plan without the bridge is blocked with `AE5009` for the bridge's standing blocks and the one error for the road's uncarried span, `ae apply` refuses it, no cell changes and the water diff is empty |
 | `through-arch` | Applies an arch of the type `std_arch` from bank to bank of a strait 108 blocks wide, and rolls it back | Passes with an empty water diff |
 | `truss` | Applies a bridge of the type `std_truss` over a channel 60 wide, and rolls it back | Passes with an empty water diff |
@@ -5010,7 +5060,7 @@ python3 -E -B tests/gate.py run post
 | `ridge-tunnel` | Applies a tunnel bored through a ridge past its cave, with a portal and an earthwork at each face and a protection around it, and one covered over beyond the ridge. Rolls them back | Passes with an empty water diff |
 | `lamps-taken-out` | Applies the bridge and lamps of `climbing-curve`, takes the bridge out with `remove = yes`, applies that too, and rolls both back | Passes when every cell is as at the start after the take-out and one more plan writes nothing |
 | `piers-taken-out` | Does the same with a bridge whose footings take the place of a pool's water | Passes as above, with the pool's water back |
-| `aged-city` | Applies a road, a bridge, lamps, a wall, a tunnel, a conduit, a culvert, a closed lock and their earthwork on one site between trees, saplings and snow. The game changes it for as many random ticks as in six hours and forty minutes. Then the lamps move, the bridge, the tunnel, the culvert and the conduit are taken out, and everything is rolled back | Passes when grass under something built has turned to dirt, nothing built has changed, the next two plans write nothing, each change settles, the world is then as a plan of the changed designs over the overgrown ground makes it, and the rollback gives back that ground |
+| `aged-city` | Applies a road, a bridge, lamps, a wall, a tunnel, a conduit, a culvert, a closed lock and their earthwork in one world between trees, saplings and snow. The game changes it for as many random ticks as in six hours and forty minutes. Then the lamps move, the bridge, the tunnel, the culvert and the conduit are taken out, and everything is rolled back | Passes when grass under something built has turned to dirt, nothing built has changed, the next two plans write nothing, each change settles, the world is then as a plan of the changed designs over the overgrown ground makes it, and the rollback gives back that ground |
 | `hollow-wall` | Applies a wall along the front of a cut, over a pocket of soil that does not bear it, with returns that close the hollow behind it, and rolls it back | Passes with an empty water diff |
 | `wall-and-earthwork` | Applies a wall in front of a steep cut and the earthwork that brings the ground behind it up to its top, and rolls them back | Passes with an empty water diff |
 | `wall-and-fill` | Applies a wall on flat ground and the earthwork that makes the ground behind it, held at its top and sloping down to the field, and rolls them back | Passes with an empty water diff |
@@ -5038,12 +5088,12 @@ python3 -E -B tests/gate.py studio --studio-checkout ../assembly-studio
 ```
 
 The sandbox starts on the ground of `everything-together` with its road alone. `WholeSiteApplyTest`
-places, solves and plans the whole site there, applies it and rolls it back, and the harness
+places, solves and plans the whole assembly there, applies it and rolls it back, and the harness
 compares the world from outside: after the apply it holds the planned cells and no other change,
 and after the rollback it is as at the start. As in the cases, a block beside a planned cell that
 only changed how it connects isn't counted, and the result lists it as `connection_updates`.
 
-The site has a weir with its upper and lower channel, so water runs on after the apply. Over the
+The assembly has a weir with its upper and lower channel, so water runs on after the apply. Over the
 weir's crest and along the lower channel a cell that is to be air may hold running water. Planned
 water has to stand as planned. The result lists the cells with running water as `running_water`, and
 the run fails if there are none. Studio's log is `studio.log` in the run's directory.
@@ -5065,7 +5115,7 @@ configuration, under a host alias.
 
 Each run goes through these steps:
 
-1. Build the fixture site, and start a new server whose world is written from the case's capture.
+1. Build the fixture world, and start a new server whose world is written from the case's capture.
    Check that the server loaded exactly those cells.
 2. Turn off random ticks, mob griefing, weather, fire and spawning, and forceload the capture's
    chunks. Fluid ticks stay on.
@@ -5074,19 +5124,19 @@ Each run goes through these steps:
    no planned cell and that the case doesn't name in `writes_nothing`.
 5. Apply, wait the case's time in game ticks and capture again.
 6. For a case with a `deletes`, take that design file and the solved files of its elements out of
-   the site, solve and plan again, try to apply the plan and capture. The plan has to be blocked
+   the assembly, solve and plan again, try to apply the plan and capture. The plan has to be blocked
    with the findings the case names, the apply refused and every cell as after step 5. A finding
    that only says that an element has nothing to write does not count. The design and every
    solution file are then as they were.
 7. For a case with a `moves_to`, put that design in place of the first and plan, which has to be
    refused as stale. Then solve, plan, apply, wait and capture again. The same designs are planned
-   once more in an empty site over the ground from before the first apply. That plan has to hold
+   once more in an empty world over the ground from before the first apply. That plan has to hold
    every element as in step 4, and the world has to be as it says. Cells that the case names in
    `stands_after_move` are compared with what the case says.
 8. For a case with an `ages`, log a stand-in player in, turn random ticks up and wait, since the
    game ticks blocks at random only near a player who is not a spectator. Turn them off, check the
    receipt again and plan twice. Then solve, plan and apply each of the case's later designs, and
-   compare the world with a plan of them in an empty site over the first ground and what grew on
+   compare the world with a plan of them in an empty world over the first ground and what grew on
    it.
 9. Roll back, let water settle, capture again and compare with the start, and with what grew
    since for a case with an `ages`.
@@ -5111,7 +5161,7 @@ checkout.
 
 ### Evidence and walking the result
 
-Each run writes `build/gate/runs/<time>-<case>-<id>/result.json` beside its captures, its site
+Each run writes `build/gate/runs/<time>-<case>-<id>/result.json` beside its captures, its world
 with the plan and receipts, and the server's log. No run replaces another's directory. `build` is
 not under version control, so copy what an issue links to before it is cleaned.
 
@@ -5166,10 +5216,11 @@ whose blocks may change without the plan, each with a reason. After the rollback
 cell the plan does not write and that holds and held no water or lava. A case can also name
 `writes_nothing`, the elements that are meant to hold no planned cell, `deletes`, a design that
 the run takes out after the apply with the findings the next plan has to give, `ages`, which leaves
-the finished site to the game before later designs change it, and `expect=LEAK` for a control. `water_displaced` lists the cells that must lose their water and `water_filled` those that
-must come to hold it, and then no other cell may lose or gain any. `captured(path)` starts from a snapshot that
-`ae fetch snapshot` stored. The box must lie at least one chunk inside the capture. The save writer
-places blocks and biomes of the overworld, and refuses a capture that holds a block entity. A
+the finished work to the game before later designs change it, and `expect=LEAK` for a control.
+`water_displaced` lists the cells that must lose their water and `water_filled` those that must come
+to hold it, and then no other cell may lose or gain any. `captured(path)` starts from a snapshot
+that `ae fetch snapshot` stored. The box must lie at least one chunk inside the capture. The save
+writer places blocks and biomes of the overworld, and refuses a capture that holds a block entity. A
 capture holds no pending fluid ticks, so water caught while it was flowing stays still until
 something beside it changes.
 
@@ -5194,7 +5245,7 @@ seen, asks a question about it and takes the answer. The bar at the top names th
 in, with its kit, its issue and the commit the world was built from, so a screenshot says what it
 shows. A stop that nobody has answered for yet is marked as new.
 
-Stops 14 to 19 are the parts of one site with every kind of structure, `tests/proof/everything`, on
+Stops 14 to 19 are the parts of one world with every kind of structure, `tests/proof/everything`, on
 the ground of the proof case `everything-together`. `demo/everything.py` reads both when the world is
 built and moves them past the other plots, so the demo follows a change to either. A key that it does
 not know stops the build, because it may hold a coordinate. Opening a view of the night stop sets the
@@ -5225,25 +5276,26 @@ go last.
 | `AE_REAL_TERRAIN_CACHE` | `planTest`, `proofTest` | Folder of the [real cuts](../tests/proof/README.md#real-cuts), as `-PrealTerrainCache` gives it |
 | `AE_REAL_TERRAIN` | `planTest`, `proofTest` | `absent` skips the real cuts, as `-PrealTerrain=absent` does |
 | `AE_STUDIO_RUNTIMES` | The Studio installer, when provisioning | Directory to install runtimes in, as `-PengineRuntimes` gives it. When it is set, set `AE_RUNTIME` too |
-| `AE_URBAN_INFRASTRUCTURE_FIXTURE` | Studio's tests, and the [host tests here](#testing-the-studio-module) | Directory of a built fixture site of this repository. The host tests here set it to `build/fixture` |
+| `AE_URBAN_INFRASTRUCTURE_FIXTURE` | Studio's tests, and the [host tests here](#testing-the-studio-module) | Directory of a built fixture world of this repository. The host tests here set it to `build/fixture` |
 | `ORG_GRADLE_PROJECT_githubPackagesUsername` | Gradle | GitHub username for the package repositories, instead of the user property |
 | `ORG_GRADLE_PROJECT_githubPackagesPassword` | Gradle | Token with read access to the packages, instead of the user property |
 
-## Install into a site
+## Install into a world
 
 Urban Infrastructure requires Earthworks, which requires the `vanilla_1_20_1` physics pack.
 The command below uses shell variables that the build does not read. Set `ENGINE` to an Engine
 installation that accepts extension API 0.5.28 and authoring API 0.2.19, `AE_VANILLA_PACK` to the
 pack's jar (the pinned runtime has it at `packs/vanilla-1.20.1/vanilla-1.20.1.jar`), and
 `EARTHWORKS_JAR` and `URBAN_INFRASTRUCTURE_JAR` to the absolute paths of the two component jars.
-Run this from the site directory.
+Run this from the world's folder.
 
 ```sh
 "$ENGINE/ae" component add --file "$AE_VANILLA_PACK" --file "$EARTHWORKS_JAR" \
   --file "$URBAN_INFRASTRUCTURE_JAR"
 ```
 
-Add `"urban_infrastructure"` to `uses` in `site.ae`. The next `ae plan` loads the component.
+Add `"urban_infrastructure"` to `uses` in `world.ae`. The next `ae plan --assembly <name>` loads the
+component.
 
 ## Open with the sibling repositories
 

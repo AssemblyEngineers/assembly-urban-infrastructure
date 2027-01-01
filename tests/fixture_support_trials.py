@@ -13,6 +13,7 @@ from fixture_dependents import use
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
+from fixture_world import assembly, assembly_file
 from shipped_kits import KITS
 
 
@@ -57,9 +58,9 @@ def floor(x, y, z):
 def prepare(site, design, boxes="", standing=None):
     """Six chunks along the lane. The ground is rock, with room for the deck above it."""
     use(site, "lanefixture", design)
-    settings = site / "site.ae"
+    settings = assembly_file(site)
     settings.write_text(settings.read_text().replace("[31, 8, 31]", "[95, 8, 47]"))
-    (site / "boxes.ae").write_text(boxes)
+    (assembly(site) / "boxes.ae").write_text(boxes)
     return selectors(site, standing, floor, chunks_x=6, chunks_z=3)
 
 
@@ -68,7 +69,8 @@ def trial(ae, site, inputs):
     result = run(ae, site, "solve", *SOLVE, *inputs)[-1]["result"]
     assert result["outcome"] == "done", result
     changes = result["edit"]["documentChanges"]
-    assert [change["kind"] for change in changes] == ["solvedFile", "solveGuard"]
+    kinds = [change["kind"] for change in changes]
+    assert kinds == ["solvedFile", "solutionBindings", "solveGuard"], kinds
     return result
 
 
@@ -98,7 +100,7 @@ def accept_trial(ae, site, inputs, result):
 
 def solve_bridge(ae, site, inputs, design=CARRIED, expect=0, name="arch"):
     """A full bridge solve, over the same lane that just made the trial."""
-    (site / "bridge.ae").write_text(design)
+    (assembly(site) / "bridge.ae").write_text(design)
     result = run(ae, site, "solve", name, *BRIDGE[1:], *inputs, expect=expect)[-1]["result"]
     if result["outcome"] == "done":
         accept_solution(site, result, name, BRIDGE_FILES, "bridge.ae")
@@ -219,7 +221,7 @@ BLOCKED = """protection pier {
 
 def lower_road(ae, site, inputs, design):
     """Solve the road before trying its bridge, so the road's saved files cannot stale the trial."""
-    (site / "road.ae").write_text(design)
+    (assembly(site) / "road.ae").write_text(design)
     lower = run(ae, site, "solve", "arch", "--component", "roadfixture",
                 "--solver", "formation", *inputs)[-1]["result"]
     accept_solution(site, lower, "arch", ROAD_FILES, "road.ae")
@@ -240,8 +242,8 @@ def changed_inputs(runtime, target):
         with private_site(target) as site:
             boxes = END + (BLOCKED if blocked else "")
             inputs = prepare(site, CANDIDATE, boxes)
-            (site / "types.ae").write_text(TYPE)
-            kit = site / "data/kits/trial.aekit"
+            (assembly(site) / "types.ae").write_text(TYPE)
+            kit = assembly(site) / "data/kits/trial.aekit"
             kit.write_text((KITS / "plain_stone.aekit").read_text().replace("kit plain_stone", "kit trial"))
             lower_road(ae, site, inputs, CROSSING)
             result = trial(ae, site, inputs)
@@ -260,7 +262,7 @@ def changed_inputs(runtime, target):
                 ("design.ae", "width = 3", "width = 5"),
                 ("road.ae", "width = 3", "width = 5"),
             ):
-                file = site / path
+                file = assembly(site) / path
                 original = file.read_text()
                 assert before in original, path
                 file.write_text(original.replace(before, after))
@@ -317,7 +319,7 @@ def slant_over_a_lower_road(runtime, target):
     for high in (False, True):
         with private_site(target) as site:
             inputs = prepare(site, SLANT + CUSTOM)
-            (site / "data/kits/headed.aekit").write_text(headed_kit())
+            (assembly(site) / "data/kits/headed.aekit").write_text(headed_kit())
             road = CROSSING.replace("[36,", "[29,")
             lower_road(ae, site, inputs, road.replace("-57", "-42") if high else road)
             result = trial(ae, site, inputs)
@@ -391,11 +393,11 @@ def built_obstructions(runtime, target):
         with private_site(target) as site:
             inputs = prepare(site, "")
             if builder == "low":
-                (site / "low.ae").write_text(LOW)
+                (assembly(site) / "low.ae").write_text(LOW)
                 result = run(ae, site, "solve", "low", *BRIDGE[1:], *inputs)[-1]["result"]
                 accept_solution(site, result, "low", BRIDGE_FILES, "low.ae")
             else:
-                (site / "post.ae").write_text(
+                (assembly(site) / "post.ae").write_text(
                     "fixture_post post { feet = [[44, -57, 21]] height = 1 }\n")
                 result = solve_stale(ae, site, inputs)["post"]
                 accept_solution(site, result, "post", "column", "post.ae")
@@ -404,7 +406,7 @@ def built_obstructions(runtime, target):
             design = DESIGN
             if known:
                 design = design.replace("over = swung", "over = swung\n  bridges = [low]")
-            (site / "design.ae").write_text(design + HELD)
+            (assembly(site) / "design.ae").write_text(design + HELD)
             summary = ask(ae, site, inputs)
             if known:
                 assert summary.startswith("Refused "), summary
@@ -445,20 +447,20 @@ def repeat_built(runtime, target):
             design = DESIGN.replace("over = swung", "over = swung\n  candidate = arch")
             inputs = prepare(site, design + TYPE)
             bridge = CARRIED
-            (site / "bridge.ae").write_text(bridge)
+            (assembly(site) / "bridge.ae").write_text(bridge)
             if beside:
-                (site / "neighbor.ae").write_text(NEIGHBOR)
+                (assembly(site) / "neighbor.ae").write_text(NEIGHBOR)
                 neighbor = solve_neighbor(ae, site, inputs)
                 design = design.replace("candidate = arch", "candidate = arch\n  beside = neighbor")
-                (site / "design.ae").write_text(design + TYPE)
+                (assembly(site) / "design.ae").write_text(design + TYPE)
                 refused = trial(ae, site, inputs)["report"]["summary"]
                 assert refused.startswith("Refused The caller did not include neighbor "), refused
                 assert " over neighbor " in refused, refused
                 design = design.replace("beside = neighbor", "beside = neighbor\n  bridges = [neighbor]")
-                (site / "design.ae").write_text(design + TYPE)
+                (assembly(site) / "design.ae").write_text(design + TYPE)
                 bridge = CARRIED.replace("type = swung", "type = swung\n  beside = [neighbor]")
 
-            (site / "bridge.ae").write_text(bridge)
+            (assembly(site) / "bridge.ae").write_text(bridge)
             first = ask(ae, site, inputs)
             assert first.splitlines()[0] == "Placed 0@20 (0), 1@40 (0), 2@60 (0). Longest span 19.", first
             full = solve_bridge(ae, site, inputs, bridge)
@@ -499,7 +501,7 @@ def peer_crossings(runtime, target):
                  else DESIGN + TYPE.replace("at = 1/2 within = 0", "at = 1/2 within = 4"))
         with private_site(target) as site:
             inputs = prepare(site, upper + (lower.replace("[44,", "[29,") if slant else lower))
-            (site / "data/kits/headed.aekit").write_text(headed_kit())
+            (assembly(site) / "data/kits/headed.aekit").write_text(headed_kit())
             solved = run(ae, site, "solve", "lower", "--component", "lanefixture",
                          "--solver", "crossing", *inputs)[-1]["result"]
             assert solved["outcome"] == "done", solved

@@ -26,6 +26,7 @@ from fixture_parallel import on_private_site
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
 from fixture_runtime import ROOT
+from fixture_world import assembly, create, state
 from gate_capture import STONE, flat_capture
 import type_cases
 import type_goldens
@@ -130,22 +131,22 @@ def cases():
 
 def prepare(site, found):
     """Put the types and their cases in an installed site and give the plan's inputs."""
-    for design in site.glob("*.ae"):
+    for design in assembly(site).glob("*.ae"):
         if design.is_file():
             design.unlink()
     last_x, last_z = type_cases.extent(found)
-    text = type_cases.site(found).replace(
+    bounds = type_cases.bounds(found).replace(
         f"max = [{last_x}, {type_cases.TOP}, {last_z}]", f"max = [{last_x}, {TOP}, {last_z}]"
     )
-    (site / "site.ae").write_text(text)
-    (site / "types.ae").write_text(TYPES + "\n".join(map(type_cases.design, found)))
+    create(site, type_cases.WORLD, list(type_cases.COMPONENTS), bounds)
+    (assembly(site) / "types.ae").write_text(TYPES + "\n".join(map(type_cases.design, found)))
 
     wide, deep = last_x // 16 + 3, last_z // 16 + 3
     bed = type_cases.BED
     rock = ((-16, bed - 2, -16), ((wide - 1) * 16 - 1, bed, (deep - 1) * 16 - 1))
-    registry = save_capture(site / ".ae/registry", type_cases.registry())
+    registry = save_capture(state(site) / "registry", type_cases.registry())
     ground = flat_capture(-1, -1, wide, deep, [(rock, STONE)])
-    snapshot = save_capture(site / ".ae/snapshots", ground)
+    snapshot = save_capture(state(site) / "snapshots", ground)
     return ("--registry", registry, "--snapshot", snapshot)
 
 

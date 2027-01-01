@@ -8,6 +8,7 @@ from fixture_ae import run
 from fixture_fixtures import fixtures
 from fixture_publication import private_site
 from fixture_tunnels import ROADS, Ground, rock, tunnel
+from fixture_world import assembly
 
 # A line 56 blocks long and one 8 blocks to its side, deep in the rock.
 PATH = ((4, -56, 24), (59, -56, 24))
@@ -22,7 +23,7 @@ GUARD = "guard = bore"
 
 def protections(ground, file="tunnel.ae"):
     """Each protection of a design file by name, as its box and the names it allows."""
-    text = (ground.site / file).read_text()
+    text = (assembly(ground.site) / file).read_text()
     found = re.findall(
         r"protection (\w+) \{\s*box = \{ min = \[([^\]]*)\] max = \[([^\]]*)\] \}\s*"
         r"allows = \[([^\]]*)\]\s*\}", text)
@@ -60,20 +61,20 @@ def a_protected_bore(runtime, target):
         assert cells and outside == [], outside[:8]
         assert solved_again(ground) == []
 
-        text = (site / "tunnel.ae").read_text()
+        text = (assembly(site) / "tunnel.ae").read_text()
         ground.write(text.replace(tunnel(PATH, GUARD), tunnel(MOVED, GUARD)))
         ground.accept()
         moved = ((4, -57, 27), (59, -47, 33))
         assert protections(ground) == {"tube_guard": (moved, ["tube"])}, protections(ground)
 
         # Left out, the member leaves the protection as it is.
-        text = (site / "tunnel.ae").read_text()
+        text = (assembly(site) / "tunnel.ae").read_text()
         ground.write(text.replace(tunnel(MOVED, GUARD), tunnel(MOVED)))
         ground.accept()
         assert protections(ground) == {"tube_guard": (moved, ["tube"])}, protections(ground)
         assert solved_again(ground) == []
 
-        text = (site / "tunnel.ae").read_text()
+        text = (assembly(site) / "tunnel.ae").read_text()
         ground.write(text.replace(tunnel(MOVED), tunnel(MOVED, "guard = none")))
         ground.accept()
         assert protections(ground) == {}, protections(ground)

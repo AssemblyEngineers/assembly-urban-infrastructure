@@ -16,6 +16,7 @@ from fixture_capture import AIR, HEIGHT, planned_cells, save_capture
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_walls import SHAPES, Cased, assert_stands, built_cells, differences, shaped, wall
+from fixture_world import assembly, add_design, state
 from gate_cases import CASES
 from gate_engine import Plan, planned_elements
 from gate_run import check_plan
@@ -41,7 +42,7 @@ class Wet(Cased):
             for chunk in capture["chunks"]
         ]
         super().__init__(ae, site, capture | {"chunks": chunks}, box)
-        folder = site / ".ae/registry"
+        folder = state(site) / "registry"
         listed = json.loads((folder / (self.inputs[1] + ".json")).read_bytes())
         listed["biomes"] = {"minecraft:plains": PLAINS}
         # The clay that a water body lines its bed and banks with, which no capture here holds.
@@ -135,9 +136,9 @@ def quay_and_lake(runtime, target, outline, type_name="std_quay"):
     and solved again to the same answer. Gives the summaries, the built world and the plan."""
     capture, box = shaped((3, 3), lambda _x, _z: 0)
     with private_site(target) as site:
-        (site / "data/kits").mkdir(parents=True, exist_ok=True)
+        (assembly(site) / "data/kits").mkdir(parents=True, exist_ok=True)
         shutil.copyfile(
-            shipped_kits.KITS / "modern_concrete.aekit", site / "data/kits/modern_concrete.aekit"
+            shipped_kits.KITS / "modern_concrete.aekit", assembly(site) / "data/kits/modern_concrete.aekit"
         )
         case = Wet(runtime / "ae", site, capture, box)
         case.write("types.ae", FOOTED_QUAY, ())
@@ -290,9 +291,9 @@ def a_lake_drawn_over_a_quay_and_past_its_ends(runtime, target):
     neither end counts as open, since an element that follows the quay wrote what is there."""
     capture, box = shaped((3, 3), lambda _x, _z: 0)
     with private_site(target) as site:
-        (site / "data/kits").mkdir(parents=True, exist_ok=True)
+        (assembly(site) / "data/kits").mkdir(parents=True, exist_ok=True)
         shutil.copyfile(
-            shipped_kits.KITS / "modern_concrete.aekit", site / "data/kits/modern_concrete.aekit"
+            shipped_kits.KITS / "modern_concrete.aekit", assembly(site) / "data/kits/modern_concrete.aekit"
         )
         case = Wet(runtime / "ae", site, capture, box)
         quay = wall("quay", [(8, 0, 16), (28, 0, 16)], "type = std_quay", CONCRETE)
@@ -370,10 +371,10 @@ def quays_that_move_and_go(runtime, target):
             case.build()
             assert case.now() == first, (shape, differences(case.now(), first))
 
-            (site / "walls.ae").unlink()
-            for file in (site / "data").glob("*/quay.*"):
+            (assembly(site) / "walls.ae").unlink()
+            for file in (assembly(site) / "data").glob("*/quay.*"):
                 file.unlink()
-            for folder in (site / "data/stores").glob("*/quay"):
+            for folder in (assembly(site) / "data/stores").glob("*/quay"):
                 shutil.rmtree(folder)
             assert case.plan() == {}, shape
             assert case.now() == first, shape
@@ -384,11 +385,11 @@ def a_kit_that_leaks(runtime, target):
     block."""
     capture, box = shaped((3, 3), lambda _x, _z: 0)
     with private_site(target) as site:
-        (site / "data/kits").mkdir(parents=True, exist_ok=True)
+        (assembly(site) / "data/kits").mkdir(parents=True, exist_ok=True)
         kit = (shipped_kits.KITS / "plain_stone.aekit").read_text()
         full = 'wall = "minecraft:stone_bricks"'
         assert full in kit
-        (site / "data/kits/plain_stone.aekit").write_text(
+        (assembly(site) / "data/kits/plain_stone.aekit").write_text(
             kit.replace(full, 'wall = "minecraft:stone_brick_wall"')
         )
         case = Wet(runtime / "ae", site, capture, box)
@@ -446,7 +447,7 @@ def the_gate_case_of_a_dammed_valley(runtime, target):
     with private_site(target) as site:
         case = Wet(runtime / "ae", site, gate.world(), ((0, -64, 0), (63, 31, 47)))
         for design in gate.designs:
-            shutil.copyfile(design, site / design.name)
+            add_design(site, design)
         case.designs = {"dam": ("dam.ae", STRUCTURE_FILES), "grade": ("pond.ae", "solved")}
         case.solve()
         before = water_of(case.now())

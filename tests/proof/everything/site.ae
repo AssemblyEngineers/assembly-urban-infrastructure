@@ -1,8 +1,0 @@
-# The site of the proof case `everything-together`, over the ground of the terrain `city`. Each
-# other .ae file here holds the elements of one kind. ../README.md says how the next kind is added.
-site proof_everything_together {
-  language = 1
-  uses = ["earthworks", "urban_infrastructure", "roadfixture"]
-  dimension = "minecraft:overworld"
-  bounds = { min = [0, -64, 0] max = [207, 47, 63] }
-}

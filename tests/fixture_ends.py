@@ -26,6 +26,7 @@ from fixture_kits import inputs_with_the_kit_blocks
 from fixture_parallel import on_private_site
 from fixture_road import ROAD_FILES
 from fixture_structure import edit
+from fixture_world import assembly, assembly_file, state, world_file
 import shipped_kits
 
 # The first column of the gorge along x and the first one past it.
@@ -105,12 +106,12 @@ def gorge(x, y, z, ground=TOP):
 
 def long_site(site, ground=TOP):
     """Widen the site to the gorge's length and give the inputs of its world."""
-    edit(site / "site.ae", "max = [31, 8, 31]", "max = [63, 8, 31]")
+    edit(assembly_file(site), "max = [31, 8, 31]", "max = [63, 8, 31]")
     registry, snapshot = world(site)
-    registries = site / ".ae/registry"
+    registries = state(site) / "registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
     listed["blocks"] |= shipped_kits.registry()
-    captured = json.loads((site / ".ae/snapshots" / (snapshot + ".json")).read_bytes())
+    captured = json.loads((state(site) / "snapshots" / (snapshot + ".json")).read_bytes())
     captured["box"] = {"cx": 0, "cz": 0, "count_x": CHUNKS[0], "count_z": CHUNKS[1]}
     captured["chunks"] = [
         chunk(x, z, {}, block_at=functools.partial(gorge, ground=ground))
@@ -120,7 +121,7 @@ def long_site(site, ground=TOP):
         "--registry",
         save_capture(registries, listed),
         "--snapshot",
-        save_capture(site / ".ae/snapshots", captured),
+        save_capture(state(site) / "snapshots", captured),
     )
 
 
@@ -164,7 +165,7 @@ def a_road_that_changes_before_a_bridge(ae, site):
 
     # On the bent road the straight part starts at x 26, past the arc and the leg up to it.
     for changed, first in ((LONGER, 30), (SHORTER, 4), (BENT, None)):
-        (site / "road.ae").write_text(changed)
+        (assembly(site) / "road.ae").write_text(changed)
         summaries = solve_all(ae, site, inputs)
         found = summaries["arch"]
         if first is None:
@@ -175,7 +176,7 @@ def a_road_that_changes_before_a_bridge(ae, site):
         assert planned_of(ae, site, inputs, "arch") == bridge, changed
         assert planned_of(ae, site, inputs, "lamps") == lamps, changed
 
-    (site / "road.ae").write_text(AWAY)
+    (assembly(site) / "road.ae").write_text(AWAY)
     result = run(ae, site, "solve", "--stale", *inputs, expect=1)[-1]["result"]
     assert result["outcome"] == "stopped", result
     reason = (
@@ -210,7 +211,7 @@ def what_the_tools_write_over_a_road_that_changes(ae, site):
     columns = {x for x, _, _ in bridge}
     assert (min(columns), max(columns)) == (36, 50), sorted(columns)
     for changed, first, lamps_first in ((LONGER, 30, 44), (SHORTER, 4, 18), (BENT, None, None)):
-        (site / "road.ae").write_text(changed)
+        (assembly(site) / "road.ae").write_text(changed)
         assert planned(first, lamps_first) == bridge, changed
 
 
@@ -220,7 +221,7 @@ def a_road_that_grows_before_a_built_bridge(ae, site):
     declare(site, road=ROAD, bridge=BRIDGE)
     built = settle_and_build(ae, site, long_site(site), DESIGNS)
 
-    (site / "road.ae").write_text(LONGER)
+    (assembly(site) / "road.ae").write_text(LONGER)
     summaries = solve_all(ae, site, built)
     told(summaries["arch"], 30, 44)
     event = run(ae, site, "plan", *built)[-1]
@@ -236,8 +237,8 @@ def a_tunnel_over_a_shorter_road(ae, site):
     """Positions hold the stretch of another kind of structure as they hold a bridge's."""
     ends = ("from_at = [22, -57, 16]", "to_at = [28, -57, 16]")
     declare(site, carrier=structure("viaduct", "type = std_bored", *ends, kind="test_tunnel"))
-    (site / "road.ae").write_text(STRAIGHT_ROAD)
-    edit(site / "site.ae", '"structurefixture"]', '"structurefixture", "walltunnelfixture"]')
+    (assembly(site) / "road.ae").write_text(STRAIGHT_ROAD)
+    edit(world_file(site), '"structurefixture"]', '"structurefixture", "walltunnelfixture"]')
     inputs = inputs_with_the_kit_blocks(site)
 
     def tunnel():
@@ -251,7 +252,7 @@ def a_tunnel_over_a_shorter_road(ae, site):
 
     before = tunnel()
     assert {x for x, _, _ in before} == set(range(22, 29)), sorted({x for x, _, _ in before})
-    edit(site / "road.ae", "[[11, -57, 16]", "[[17, -57, 16]")
+    edit(assembly(site) / "road.ae", "[[11, -57, 16]", "[[17, -57, 16]")
     assert tunnel() == before
 
 
@@ -276,7 +277,7 @@ def a_wall_over_a_shorter_road(ae, site):
 
     before = walled(11)
     assert {x for x, _, _ in before} == set(range(22, 29)), sorted({x for x, _, _ in before})
-    edit(site / "road.ae", "[[11, -57, 16]", "[[17, -57, 16]")
+    edit(assembly(site) / "road.ae", "[[11, -57, 16]", "[[17, -57, 16]")
     assert walled(5) == before
 
 

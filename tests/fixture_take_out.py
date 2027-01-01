@@ -28,6 +28,7 @@ from fixture_road import ROAD_FILES, formation_rows
 from fixture_tunnels import ROADS, Ground, block, earthwork, tunnel
 from fixture_wall_water import WATER, Wet, water_of
 from fixture_walls import Cased, shaped, wall
+from fixture_world import assembly, bindings
 
 KIT = 'kit = "urban_infrastructure:kits/modern_concrete.aekit"'
 REMOVE = "remove = yes"
@@ -188,7 +189,7 @@ class Standing:
         fits = [name for name in self.fits if name in elements]
         # The slopes stand a cliff, since the ground of a kind falls straight down.
         ground = earthwork(self.grade, *self.area, fits=fits, cut=32, fill=32) if fits else ""
-        (self.site / "ground.ae").write_text(ground)
+        (assembly(self.site) / "ground.ae").write_text(ground)
         self.case.designs[self.grade] = ("ground.ae", "solved")
 
     def now(self):
@@ -244,8 +245,10 @@ class Standing:
         self.put({at: changed[at][1] for at in sorted(changed)[::2]})
 
     def saved(self):
-        files = [*self.site.glob("*.ae"), *(self.site / "data/solved").glob("*")]
-        files += (self.site / "data/stores").rglob("*")
+        files = [*assembly(self.site).glob("*.ae"), *(assembly(self.site) / "data/solved").glob("*")]
+        files += (assembly(self.site) / "data/stores").rglob("*")
+        # A solved file put back without the table of that time would count as stale.
+        files.append(bindings(self.site))
         return {file: file.read_bytes() for file in files if file.is_file()}
 
     def restore(self, saved):
@@ -258,9 +261,9 @@ class Standing:
         as it was."""
         saved, text, elements = self.saved(), self.text, self.elements
         for name in elements:
-            for file in (self.site / "data/solved").glob(f"{name}.*"):
+            for file in (assembly(self.site) / "data/solved").glob(f"{name}.*"):
                 file.unlink()
-            for folder in (self.site / "data/stores").glob(f"*/{name}"):
+            for folder in (assembly(self.site) / "data/stores").glob(f"*/{name}"):
                 shutil.rmtree(folder)
             del self.case.designs[name]
         kept = text
@@ -268,10 +271,10 @@ class Standing:
             kept = without(kept, name)
         self.declare(kept, ())
         self.case.designs.pop(self.grade)
-        (self.site / "ground.ae").write_text("")
-        for file in (self.site / "data/solved").glob(f"{self.grade}.*"):
+        (assembly(self.site) / "ground.ae").write_text("")
+        for file in (assembly(self.site) / "data/solved").glob(f"{self.grade}.*"):
             file.unlink()
-        for folder in (self.site / "data/stores").glob(f"*/{self.grade}"):
+        for folder in (assembly(self.site) / "data/stores").glob(f"*/{self.grade}"):
             shutil.rmtree(folder)
         event, codes, changed = self.compile()
         assert not changed, sorted(changed.items())[:8]
@@ -509,7 +512,7 @@ def stopped_take_outs(name, runtime, target):
         saved = built.saved()
         stores = sorted(
             file
-            for file in (built.site / "data/stores").glob(f"*/{spec.element}/**/*")
+            for file in (assembly(built.site) / "data/stores").glob(f"*/{spec.element}/**/*")
             if file.is_file()
         )
         assert stores, "no store"
@@ -608,7 +611,7 @@ WATERS = ("head_water", "tail_water")
 
 def dig(built, fits):
     """Declare the earthwork that digs the canal, fitted to what `fits` names."""
-    (built.site / "ground.ae").write_text(earthwork("grade", *built.area, fits=fits))
+    (assembly(built.site) / "ground.ae").write_text(earthwork("grade", *built.area, fits=fits))
     built.case.designs["grade"] = ("ground.ae", "solved")
 
 
@@ -707,7 +710,7 @@ def what_holds_up_a_lock(runtime, target):
 
         saved = built.saved()
         stores = sorted(
-            file for file in (built.site / "data/stores").glob("*/step/**/*") if file.is_file()
+            file for file in (assembly(built.site) / "data/stores").glob("*/step/**/*") if file.is_file()
         )
         assert stores, "no store"
         others = {}
@@ -770,17 +773,17 @@ def beside_a_lock(runtime, target):
     with private_site(target) as site:
         canal, built = dug_canal(runtime, site)
         start = built.now()
-        for file in (built.site / "data/solved").glob("grade.*"):
+        for file in (assembly(built.site) / "data/solved").glob("grade.*"):
             file.unlink()
-        for folder in (built.site / "data/stores").glob("*/grade"):
+        for folder in (assembly(built.site) / "data/stores").glob("*/grade"):
             shutil.rmtree(folder)
         del built.case.designs["grade"]
-        (built.site / "ground.ae").write_text("")
+        (assembly(built.site) / "ground.ae").write_text("")
 
         def declare(remove=False):
             declare_lock(built, locked(canal), remove=remove)
             del built.case.designs["grade"]
-            (built.site / "ground.ae").write_text("")
+            (assembly(built.site) / "ground.ae").write_text("")
 
         declare()
         built.settle()
@@ -816,12 +819,12 @@ def bored(runtime, site):
 def forgotten(built, name, rest, elements):
     """Delete `name` from the design with its solved files and store, leave `rest`, and give what
     those files held."""
-    files = [*(built.site / "data/solved").glob(f"{name}.*")]
-    files += (built.site / "data/stores").glob(f"*/{name}/**/*")
+    files = [*(assembly(built.site) / "data/solved").glob(f"{name}.*")]
+    files += (assembly(built.site) / "data/stores").glob(f"*/{name}/**/*")
     saved = {file: file.read_bytes() for file in files if file.is_file()}
     for file in saved:
         file.unlink()
-    for folder in (built.site / "data/stores").glob(f"*/{name}"):
+    for folder in (assembly(built.site) / "data/stores").glob(f"*/{name}"):
         shutil.rmtree(folder)
     del built.case.designs[name]
     built.declare(rest, elements)
@@ -906,7 +909,7 @@ def lamps_deleted_while_they_stand(host, runtime, target):
         else:
             raise AssertionError("a plan with AE5009 was applied")
 
-        release = built.site / "release.ae"
+        release = assembly(built.site) / "release.ae"
         release.write_text('downgrade lamps { code = "AE5009" reason = "Broken by hand." }\n')
         event, codes, changed = built.compile()
         assert "AE5009" in codes and not changed, (event["findings"], changed)
@@ -981,8 +984,8 @@ def a_carrier_taken_out_from_under_its_road(name, runtime, target):
 
     def site_for(site):
         built = Ground(runtime, site, lambda land: land.ground(surface), uses=ROADS)
-        (site / "data/kits").mkdir(parents=True, exist_ok=True)
-        (site / "data/kits/wide_road.aekit").write_text(WIDE_ROAD)
+        (assembly(site) / "data/kits").mkdir(parents=True, exist_ok=True)
+        (assembly(site) / "data/kits/wide_road.aekit").write_text(WIDE_ROAD)
         built.write(earthwork(fits=("road", name), cut=32, fill=32), "grade.ae")
         return built
 
@@ -1081,7 +1084,7 @@ def a_culvert_under_a_road(runtime, target):
         def declare(text, elements):
             built.declare(text, elements)
             fitted = fixture_culverts.banked(fixture_culverts.GRADED, ("street", *elements), 8)
-            (built.site / "ground.ae").write_text(fitted)
+            (assembly(built.site) / "ground.ae").write_text(fitted)
 
         declare("", ())
         built.settle()
@@ -1183,7 +1186,7 @@ def an_underside_over_rock_banks(carried, runtime, target):
     with private_site(target) as site:
         capture, box = shaped(spec.chunks, spec.surface, bare_rock)
         case = Cased(runtime / "ae", site, capture, box)
-        (site / "types.ae").write_text(LINED)
+        (assembly(site) / "types.ae").write_text(LINED)
         built = Standing(case, spec.grade, spec.area, ("span",))
 
         def declare(text):
@@ -1236,7 +1239,7 @@ def an_underside_over_slanted_banks(runtime, target):
     with private_site(target) as site:
         capture, box = shaped(spec.chunks, wide_gorge, soil_on_rock)
         case = Cased(runtime / "ae", site, capture, box)
-        (site / "types.ae").write_text(lined_arch())
+        (assembly(site) / "types.ae").write_text(lined_arch())
         built = Standing(case, spec.grade, spec.area, ("span",))
         built.declare(span, ("span",))
         built.settle()
@@ -1304,7 +1307,7 @@ class Banked(Standing):
         self.case.write("design.ae", text, elements, STRUCTURE_FILES)
         self.case.designs["road"] = ("design.ae", ROAD_FILES)
         fits = [name for name in self.fits if name in elements]
-        (self.site / "ground.ae").write_text(banks_earthwork(BANK_AREAS, fits))
+        (assembly(self.site) / "ground.ae").write_text(banks_earthwork(BANK_AREAS, fits))
         self.case.designs[self.grade] = ("ground.ae", "solved")
 
     def compile(self, expect=0):
@@ -1360,7 +1363,7 @@ def a_road_over_covered_ends(shape, bank, width, runtime, target):
     @contextlib.contextmanager
     def scene():
         with private_site(target) as site:
-            kit = site / "data/kits/road.aekit"
+            kit = assembly(site) / "data/kits/road.aekit"
             for wide in (7, 9):
                 row = "c" + "d" * (wide - 2) + "c"
                 section = f'bay = 1\n  at = [{wide // 2}, 0]\n  rows = ["{row}"]'

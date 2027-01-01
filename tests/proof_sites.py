@@ -13,6 +13,7 @@ from fixture import run
 from fixture_capture import planned_cells, save_capture
 from fixture_publication import private_site
 from fixture_runtime import RuntimeRefused, validate_runtime
+from fixture_world import assembly, create, state
 from proof import real
 from proof.catalog import CASES, REAL_CUTS
 from proof.terrain import TERRAINS, registry
@@ -20,28 +21,22 @@ from proof.terrain import TERRAINS, registry
 PLANS_AT_ONCE = 4
 
 
-def design(box):
+def declare_site(site, box):
     """A site that uses the extension and declares no element."""
     low, high = (", ".join(map(str, corner)) for corner in box)
-    return (
-        "site proof_terrain {\n"
-        "  language = 1\n"
-        '  uses = ["earthworks", "urban_infrastructure"]\n'
-        '  dimension = "minecraft:overworld"\n'
-        f"  bounds = {{ min = [{low}] max = [{high}] }}\n"
-        "}\n"
-    )
+    uses = ["earthworks", "urban_infrastructure"]
+    create(site, "proof_terrain", uses, f"{{ min = [{low}] max = [{high}] }}")
 
 
 def plan_nothing(ae, fixture, capture, box, extra_blocks=()):
     """Plan an empty design over the capture, which must give no finding and no cell."""
     with private_site(fixture) as site:
-        for file in site.glob("*.ae"):
+        for file in assembly(site).glob("*.ae"):
             if file.is_file():
                 file.unlink()
-        (site / "site.ae").write_text(design(box))
-        blocks = save_capture(site / ".ae/registry", registry(capture, extra_blocks))
-        snapshot = save_capture(site / ".ae/snapshots", capture)
+        declare_site(site, box)
+        blocks = save_capture(state(site) / "registry", registry(capture, extra_blocks))
+        snapshot = save_capture(state(site) / "snapshots", capture)
 
         event = run(ae, site, "plan", "--registry", blocks, "--snapshot", snapshot)[-1]
         assert event["event"] == "finished" and event["findings"] == [], event

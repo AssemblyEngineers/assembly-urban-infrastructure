@@ -7,7 +7,6 @@ kinds have to leave each other is read from the built blocks, not from the solve
 
 import json
 import re
-import shutil
 
 from fixture_acceptance import solved_payload
 from fixture_ae import run, solve_stale
@@ -17,6 +16,7 @@ from fixture_road import formation_rows
 from fixture_runtime import ROOT
 from fixture_viaduct import ROAD_BLOCKS, Finished, build, plan, saved, selectors, solve
 from fixture_wall_water import PLAINS
+from fixture_world import assembly, add_design, state
 from gate_engine import declared_elements
 from proof.catalog import CASES
 
@@ -58,18 +58,18 @@ CANAL_Z, GATES_X, SILL_X = range(47, 50), (38, 47), 56
 
 def prepare(site):
     """Put the designs of the site in place of those of the fixture, and give the plan's inputs."""
-    for design in site.glob("*.ae"):
+    for design in assembly(site).glob("*.ae"):
         if design.is_file():
             design.unlink()
     for design in DESIGNS.glob("*.ae"):
-        shutil.copyfile(design, site / design.name)
+        add_design(site, design)
     return in_plains(site, selectors(site, PROOF))
 
 
 def in_plains(site, inputs):
     """The inputs with a capture that says it lies in plains, where water stays liquid, as
     Earthworks asks before it digs a water body."""
-    registries, snapshots = site / ".ae/registry", site / ".ae/snapshots"
+    registries, snapshots = state(site) / "registry", state(site) / "snapshots"
     listed = json.loads((registries / (inputs[1] + ".json")).read_bytes())
     capture = json.loads((snapshots / (inputs[3] + ".json")).read_bytes())
     listed["biomes"] = {"minecraft:plains": PLAINS}

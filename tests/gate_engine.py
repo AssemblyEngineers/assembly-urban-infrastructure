@@ -17,9 +17,11 @@ import time
 from urllib.parse import unquote, urlsplit
 
 from fixture_acceptance import accept_solution
+from fixture_ae import named
 from fixture_capture import planned_cells, save_capture
 from fixture_publication import private_site
 from fixture_runtime import ROOT, sha
+from fixture_world import LOCK, assembly, bindings, command, add_design, local, receipts, state
 from gate_capture import DIMENSION, Capture, with_blocks
 
 SERVER_NAME = "gate"
@@ -32,7 +34,7 @@ NOTHING_WRITTEN = "AE5007"
 # The folders that hold what solving saves: the solved files and the solvers' stores.
 SOLUTIONS = ("data/solved", "data/stores")
 # The blocks of a design file that declare no element.
-NO_ELEMENTS = frozenset({"site", "settings"})
+NO_ELEMENTS = frozenset({"world", "assembly", "settings"})
 # A string or a comment, whose braces mean nothing, and then what opens or closes a block.
 UNREAD = re.compile(r'"(?:\\.|[^"\\])*"|#[^\n]*')
 BLOCKS = re.compile(r"\b([a-z_][a-z0-9_]*)\s+([a-z_][a-z0-9_]*)\s*\{|([{}])")
@@ -81,8 +83,13 @@ def build_fixture(log, root=ROOT):
 
 def declared_elements(site):
     """The `(kind, name)` of each element the site's design files declare."""
+    return declared_in(assembly(site))
+
+
+def declared_in(folder):
+    """The `(kind, name)` of each element the design files of one folder declare."""
     found = []
-    for design in sorted(site.glob("*.ae")):
+    for design in sorted(folder.glob("*.ae")):
         if not design.is_file():
             continue
         depth = 0
@@ -98,15 +105,16 @@ def declared_elements(site):
 
 def library_elements(site):
     """The names the locked libraries declare. A plan lists them, and no case asked for them."""
-    libraries = sorted((site / ".ae/libraries").glob("*"))
-    return {name for library in libraries for _, name in declared_elements(library)}
+    libraries = sorted((state(site) / "libraries").glob("*"))
+    return {name for library in libraries for _, name in declared_in(library)}
 
 
 def planned_elements(site, manifest):
     """The elements that a plan has to account for: those the designs declare and those its
     manifest lists, but for a library's."""
     declared = {name for _, name in declared_elements(site)}
-    return sorted(declared | set(manifest["elements"]) - library_elements(site))
+    listed = {local(name) for name in manifest["elements"]}
+    return sorted(declared | listed - library_elements(site))
 
 
 def prepare_site(
@@ -121,15 +129,15 @@ def prepare_site(
     with private_site(fixture) as source:
         shutil.copytree(source, directory)
 
-    for design in directory.glob("*.ae"):
+    for design in assembly(directory).glob("*.ae"):
         if design.is_file():
             design.unlink()
-    for state in ("registry", "snapshots", "plans"):
-        shutil.rmtree(directory / ".ae" / state, ignore_errors=True)
+    for kind in ("registry", "snapshots", "plans"):
+        shutil.rmtree(state(directory) / kind, ignore_errors=True)
     for design in designs:
-        shutil.copyfile(design, directory / design.name)
+        add_design(directory, design)
 
-    components = json.loads((directory / "ae.lock").read_text())["components"]
+    components = json.loads((directory / LOCK).read_text())["components"]
     if components["urban_infrastructure"] != "sha256:" + sha(jar.read_bytes()):
         raise GateFailure("The fixture site is stale. Run `./gradlew fixtureSite` again.")
     return components
@@ -172,23 +180,29 @@ def deleted_design(site, design):
     declares, which the Engine refuses for no element. The design comes back, and every solution
     file is as it was: what is solved meanwhile is dropped."""
     declared = {name for _, name in declared_elements(site)}
+    designs, table = assembly(site), bindings(site)
+    bound = table.read_bytes() if table.exists() else None
     with tempfile.TemporaryDirectory(dir=site.parent) as folder:
         aside = Path(folder)
         for one in SOLUTIONS:
-            if (site / one).is_dir():
-                shutil.copytree(site / one, aside / one)
-        (site / design).rename(aside / design)
+            if (designs / one).is_dir():
+                shutil.copytree(designs / one, aside / one)
+        (designs / design).rename(aside / design)
         try:
             for name in declared - {name for _, name in declared_elements(site)}:
-                for solved in (site / "data/solved").glob(name + ".*"):
+                for solved in (designs / "data/solved").glob(name + ".*"):
                     solved.unlink()
             yield
         finally:
-            (aside / design).rename(site / design)
+            (aside / design).rename(designs / design)
             for one in SOLUTIONS:
-                shutil.rmtree(site / one, ignore_errors=True)
+                shutil.rmtree(designs / one, ignore_errors=True)
                 if (aside / one).is_dir():
-                    (aside / one).rename(site / one)
+                    (aside / one).rename(designs / one)
+            if bound is None:
+                table.unlink(missing_ok=True)
+            else:
+                table.write_bytes(bound)
 
 
 class Session:
@@ -207,7 +221,7 @@ class Session:
     def run(self, *arguments):
         """The exit status and the event that ends the command's stream, whatever they are."""
         result = subprocess.run(
-            [str(self.ae), "--json", *arguments],
+            [str(self.ae), "--json", *command(arguments)],
             cwd=self.site,
             env={"AE_PLAN_MAX_HEAP": "2g", **os.environ},
             capture_output=True,
@@ -218,7 +232,7 @@ class Session:
         )
         if not result.stdout.strip():
             raise GateFailure(f"ae {arguments[0]} gave no events: {result.stderr}")
-        event = json.loads(result.stdout.splitlines()[-1])
+        event = named(json.loads(result.stdout.splitlines()[-1]))
         return {"exit": result.returncode, **event}
 
     def finished(self, *arguments):
@@ -302,9 +316,9 @@ class Session:
             other = copy(self)
             other.site = (directory / "site").resolve()
             for kind, name in (("registry", self.registry), ("snapshots", self.snapshots[snapshot])):
-                kept = other.site / ".ae" / kind
+                kept = state(other.site) / kind
                 kept.mkdir(parents=True)
-                shutil.copyfile(self.site / ".ae" / kind / f"{name}.json", kept / f"{name}.json")
+                shutil.copyfile(state(self.site) / kind / f"{name}.json", kept / f"{name}.json")
             return other.plan(snapshot)
         finally:
             with undisturbed():
@@ -325,7 +339,7 @@ class Session:
 
     def placed(self, name, snapshot, contents):
         """Name a copy of a capture that holds these contents at their positions, and return it."""
-        directory = self.site / ".ae/snapshots"
+        directory = state(self.site) / "snapshots"
         read = json.loads((directory / (self.snapshots[snapshot] + ".json")).read_bytes())
         changed = with_blocks(read, contents)
         self.snapshots[name] = save_capture(directory, changed)
@@ -357,7 +371,7 @@ class Session:
     def outstanding(self):
         """The apply receipts that may still have blocks in the world, newest first."""
         found = []
-        for path in (self.site / "receipts").glob("*/receipt.json"):
+        for path in (receipts(self.site)).glob("*/receipt.json"):
             receipt = json.loads(path.read_bytes())
             if receipt["kind"] == "apply" and receipt["state"] in ("prepared", "done"):
                 found.append(receipt["receipt_id"])

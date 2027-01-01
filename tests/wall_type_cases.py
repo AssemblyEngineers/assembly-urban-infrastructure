@@ -21,6 +21,7 @@ import math
 
 from fixture_runtime import ROOT
 from proof.terrain import ROAD, SOIL_DEPTH, Land
+from fixture_world import assembly_text, world_text
 
 DESIGNS = ROOT / "tests/gate-cases/wall-types"
 TYPES = ("std_retaining", "std_headwall", "std_quay", "std_dam", "std_barrier")
@@ -338,16 +339,11 @@ def files():
     """The design files of the gate case, by name."""
     header = "# Written by `python3 -B tests/wall_type_cases.py`.\n"
     low, high = (", ".join(map(str, corner)) for corner in box())
-    site = (
-        "site urban_infrastructure_wall_types {\n"
-        "  language = 1\n"
-        '  uses = ["earthworks", "urban_infrastructure"]\n'
-        '  dimension = "minecraft:overworld"\n'
-        f"  bounds = {{ min = [{low}] max = [{high}] }}\n"
-        "}\n"
-    )
+    uses = ["earthworks", "urban_infrastructure"]
+    bounds = f"{{ min = [{low}] max = [{high}] }}"
     return {
-        "site.ae": header + site,
+        "world.ae": header + world_text("urban_infrastructure_wall_types", uses),
+        "assembly.ae": header + assembly_text(bounds),
         "walls.ae": header + "\n".join(design(bay) for bay in bays()),
         "grade.ae": header + "\n".join(fill(name, bay) for name, bay in fills().items()),
     }

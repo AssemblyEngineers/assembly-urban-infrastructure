@@ -12,6 +12,7 @@ DEMO = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(DEMO.parent / "tests"))
 
+from fixture_world import ASSEMBLY_FILE, WORLD_FILE
 from proof.catalog import CASES  # noqa: E402
 from proof.terrain import HEIGHT, MIN_Y, PLANE, RUN, TERRAINS  # noqa: E402
 
@@ -40,7 +41,8 @@ PLAIN = {
     "kit": "string",
 }
 PLAIN_LISTS = {"shafts": "number", "crosses": "name", "beside": "name", "fits": "name"}
-SITE_KEYS = {"language", "uses", "dimension", "bounds"}
+SITE_KEYS = {"format", "language", "uses", "dimension", "bounds"}
+DEFINITIONS = (WORLD_FILE, ASSEMBLY_FILE)
 # A declaration starts its line. The demo's types hold expressions, which `declarations` cannot read.
 DECLARED = re.compile(r"^[A-Za-z_]\w*[ \t]+([A-Za-z_]\w*)[ \t]*\{", re.MULTILINE)
 
@@ -160,35 +162,40 @@ def moved(text, source="a design"):
 
 
 def names(designs):
-    """The names that the designs declare, without the site's own definition."""
+    """The names that the designs declare, without what defines the world and its assembly."""
     return {
         name
         for design in designs
-        if design.name != "site.ae"
+        if design.name not in DEFINITIONS
         for name in DECLARED.findall(design.read_text(encoding="utf-8"))
     }
 
 
-def site_definition(path):
-    ((_kind, _name, block),) = declarations(path.read_text(encoding="utf-8"), str(path))
-    return block
+def site_definition(directory):
+    """What the world and its assembly say together."""
+    said = {}
+    for name in DEFINITIONS:
+        path = directory / name
+        ((_kind, _name, block),) = declarations(path.read_text(encoding="utf-8"), str(path))
+        said.update(block)
+    return said
 
 
 def check_site():
-    """Refuse a proof site whose definition the demo's `site.ae` does not cover once it is moved."""
-    proof, demo = site_definition(DESIGNS / "site.ae"), site_definition(DEMO / "designs/site.ae")
+    """Refuse a proof site whose definition the demo's world does not cover once it is moved."""
+    proof, demo = site_definition(DESIGNS), site_definition(DEMO / "designs")
     if set(proof) != SITE_KEYS:
-        raise ValueError(f"the proof's site.ae writes {sorted(proof)}, not {sorted(SITE_KEYS)}")
-    for key in ("language", "dimension"):
+        raise ValueError(f"the proof's world writes {sorted(proof)}, not {sorted(SITE_KEYS)}")
+    for key, name in (("language", WORLD_FILE), ("dimension", ASSEMBLY_FILE)):
         if proof[key][0] != demo[key][0]:
-            raise ValueError(f"demo/designs/site.ae needs `{key} = {proof[key][0]}`")
+            raise ValueError(f"demo/designs/{name} needs `{key} = {proof[key][0]}`")
     missing = {each[0] for each in proof["uses"]} - {each[0] for each in demo["uses"]}
     if missing:
-        raise ValueError(f"demo/designs/site.ae does not use {sorted(missing)}")
+        raise ValueError(f"demo/designs/{WORLD_FILE} does not use {sorted(missing)}")
     for axis, by in enumerate(MOVE):
         low, high = (int(proof["bounds"][end][axis][0]) + by for end in ("min", "max"))
         if low < int(demo["bounds"]["min"][axis][0]) or high > int(demo["bounds"]["max"][axis][0]):
-            raise ValueError("the moved site does not fit the bounds of demo/designs/site.ae")
+            raise ValueError(f"the moved site does not fit the bounds of demo/designs/{ASSEMBLY_FILE}")
 
 
 def write(directory):
@@ -199,7 +206,7 @@ def write(directory):
     directory.mkdir(parents=True, exist_ok=True)
     written = []
     for design in sorted(DESIGNS.glob("*.ae")):
-        if design.name == "site.ae":
+        if design.name in DEFINITIONS:
             continue
         path = directory / f"every_{design.name}"
         path.write_text(moved(design.read_text(encoding="utf-8"), design.name), encoding="utf-8")

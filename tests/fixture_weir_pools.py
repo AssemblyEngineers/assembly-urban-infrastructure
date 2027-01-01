@@ -19,6 +19,7 @@ from fixture_wall_gate import solve_by_name
 from fixture_wall_water import CUTS, Wet, applied, grade, water_body
 from fixture_walls import differences, shaped
 from fixture_weirs import flooded, outside
+from fixture_world import assembly, full
 
 AREA = ((9, -19, 3), (55, 26, 43))
 LAKE = water_body("lake", [(20, 7), (44, 7), (44, 28), (20, 28)], 4, 4)
@@ -320,7 +321,8 @@ def a_pool_with_no_bearing_under_it_is_dug_first(runtime, target):
             declare(case, design, earth(pool(0)))
             reason = reasons(case)
             print(f"{label}: {reason}")
-            assert "for spill cannot finish" in reason and expected in reason, (label, reason)
+            stopped = f"for {full('spill')} cannot finish"
+            assert stopped in reason and expected in reason, (label, reason)
 
 
 def a_change_to_a_planned_pool_under_a_spillway(runtime, target):
@@ -361,9 +363,9 @@ def a_change_to_a_planned_pool_under_a_spillway(runtime, target):
         declare(case, removed(DESIGN, "spill"), earth(pool(0)))
         settle(case)
         declare(case, DESIGN.split("weir spill")[0], earth(pool(0), ("dam", "lake", "pool")))
-        for saved in (site / "data/solved").glob("spill.*"):
+        for saved in (assembly(site) / "data/solved").glob("spill.*"):
             saved.unlink()
-        shutil.rmtree(site / "data/stores/urban_infrastructure/spill")
+        shutil.rmtree(assembly(site) / "data/stores/urban_infrastructure/spill")
         _, wrote = settle(case)
         print(f"the weir's declaration deleted once it is gone: {wrote} cells written")
         assert not wrote, wrote
@@ -373,7 +375,7 @@ def a_change_to_a_planned_pool_under_a_spillway(runtime, target):
         declare(case, DESIGN, no_pool)
         reason = reasons(case)
         print("the pool gone and still named:", reason)
-        assert "solved data for dam is stale" in reason and "named pool" in reason, reason
+        assert f"solved data for {full('dam')} is stale" in reason and "named pool" in reason, reason
 
 
 def drained(cells, bare_ground):

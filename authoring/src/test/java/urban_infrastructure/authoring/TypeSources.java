@@ -12,7 +12,7 @@ final class TypeSources {
   private static final Path LIBRARY = Path.of("library");
 
   /// The three types that nobody planned for, which only the fixture site has.
-  private static final Path FIXTURE = Path.of("fixture/types.ae");
+  private static final Path FIXTURE = Path.of("fixture/bay/types.ae");
 
   private TypeSources() {}
 

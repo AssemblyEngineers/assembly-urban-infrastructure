@@ -19,6 +19,7 @@ from fixture_road import ROAD_FILES
 from fixture_wall_gate import answers, solve_by_name
 from fixture_wall_water import CUTS, WATER, Wet, applied, assert_holds, grade, water_of
 from fixture_walls import shaped
+from fixture_world import assembly, add_design
 from gate_capture import DIRT
 from gate_cases import CASES
 from gate_engine import Plan, planned_elements
@@ -386,7 +387,7 @@ def cave(land):
 
 
 def shipped(case, kit):
-    folder = case.site / "data/kits"
+    folder = assembly(case.site) / "data/kits"
     folder.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(shipped_kits.KITS / f"{kit}.aekit", folder / f"{kit}.aekit")
     return f'kit = "kits/{kit}.aekit"'
@@ -563,7 +564,7 @@ def the_gate_case_of_a_culvert(runtime, target):
     with private_site(target) as site:
         case = Wet(runtime / "ae", site, gate.world(), ((0, -64, 0), (95, 31, 79)))
         for design in gate.designs:
-            shutil.copyfile(design, site / design.name)
+            add_design(site, design)
         case.designs = {
             "street": ("road.ae", ROAD_FILES),
             "pipe": ("pipe.ae", STRUCTURE_FILES),

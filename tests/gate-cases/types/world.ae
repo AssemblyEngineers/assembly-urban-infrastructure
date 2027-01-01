@@ -1,0 +1,6 @@
+# Written by `./gradlew writeTypeGoldens` from tests/type_cases.py.
+world urban_infrastructure_types {
+  format = 2
+  language = 1
+  uses = ["earthworks", "urban_infrastructure", "roadfixture", "structurefixture", "walltunnelfixture"]
+}

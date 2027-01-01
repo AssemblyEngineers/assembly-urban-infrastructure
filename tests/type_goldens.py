@@ -23,6 +23,7 @@ from fixture_capture import planned_cells, save_capture
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
 from fixture_runtime import ROOT, validate_runtime
+from fixture_world import LOCK, assembly, place, state
 import shipped_kits
 import type_cases
 
@@ -53,16 +54,16 @@ REPEATED = "std_suspension_curved_plain_stone"
 
 def prepare(site, found, extra=""):
     """Put the cases in an installed site, with `extra` design text, and give the plan's inputs."""
-    for design in site.glob("*.ae"):
+    for design in assembly(site).glob("*.ae"):
         if design.is_file():
             design.unlink()
-    shutil.rmtree(site / "data/solved", ignore_errors=True)
+    shutil.rmtree(assembly(site) / "data/solved", ignore_errors=True)
     files = type_cases.files(found)
     files["types.ae"] += extra
     for name, text in files.items():
-        (site / name).write_text(text)
-    registry = save_capture(site / ".ae/registry", type_cases.registry())
-    snapshot = save_capture(site / ".ae/snapshots", type_cases.world())
+        place(site, name, text)
+    registry = save_capture(state(site) / "registry", type_cases.registry())
+    snapshot = save_capture(state(site) / "snapshots", type_cases.world())
     return ("--registry", registry, "--snapshot", snapshot)
 
 
@@ -314,11 +315,11 @@ def assert_repeats(ae, target):
 def change_library(ae, site, path, old, new):
     """Add a build of this component whose library differs in one place, as a new release would,
     since a locked library cannot be edited where it is."""
-    lock = json.loads((site / "ae.lock").read_text())
+    lock = json.loads((site / LOCK).read_text())
     installed = lock["components"].pop("urban_infrastructure").removeprefix("sha256:")
     del lock["libraries"]["urban_infrastructure"]
     changed = site.parent / "changed.jar"
-    with zipfile.ZipFile(site / ".ae/components" / (installed + ".jar")) as jar:
+    with zipfile.ZipFile(state(site) / "components" / (installed + ".jar")) as jar:
         with zipfile.ZipFile(changed, "w") as copy:
             for entry in jar.infolist():
                 data = jar.read(entry)
@@ -326,7 +327,7 @@ def change_library(ae, site, path, old, new):
                     assert data.count(old.encode()) >= 1, (path, old)
                     data = data.replace(old.encode(), new.encode(), 1)
                 copy.writestr(entry, data)
-    (site / "ae.lock").write_text(json.dumps(lock))
+    (site / LOCK).write_text(json.dumps(lock))
     run(ae, site, "component", "add", "--file", str(changed))
 
 

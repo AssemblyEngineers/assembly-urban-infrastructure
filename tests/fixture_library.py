@@ -5,7 +5,6 @@ of a built-in type.
 
 import json
 import re
-import shutil
 import tempfile
 from pathlib import Path
 
@@ -16,6 +15,16 @@ from fixture_kits import inputs_with_the_kit_blocks
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
 from fixture_runtime import ROOT, validate_runtime
+from fixture_world import (
+    LOCK,
+    WORLD_FILE,
+    assembly,
+    assembly_file,
+    add_design,
+    place,
+    state,
+    world_file,
+)
 import shipped_kits
 
 LIBRARY = ROOT / "library"
@@ -56,8 +65,8 @@ def arch(name, type_name, z):
 
 def locked_library(site):
     """The directory of the library that the lock names under the component's id."""
-    locked = json.loads((site / "ae.lock").read_text())["libraries"]["urban_infrastructure"]
-    return site / ".ae/libraries" / locked.removeprefix("sha256:")
+    locked = json.loads((site / LOCK).read_text())["libraries"]["urban_infrastructure"]
+    return state(site) / "libraries" / locked.removeprefix("sha256:")
 
 
 def files_under(directory):
@@ -104,9 +113,10 @@ def check_the_library_alone(runtime, component, earthworks):
     ae = runtime / "ae"
     with tempfile.TemporaryDirectory() as folder:
         site = Path(folder).resolve()
-        written = (ROOT / "fixture/site.ae").read_text()
+        written = world_file(ROOT / "fixture").read_text()
         alone = re.sub(r"uses = \[.*\]", "uses = []", written)
-        (site / "site.ae").write_text(alone)
+        place(site, WORLD_FILE, alone)
+        add_design(site, assembly_file(ROOT / "fixture"))
         jars = (validate_runtime(runtime), earthworks, component)
         files = [argument for jar in jars for argument in ("--file", str(jar))]
         run(ae, site, "component", "add", *files)
@@ -117,12 +127,12 @@ def check_the_library_alone(runtime, component, earthworks):
         assert plan(ae, site, inputs) == {}
 
         for name in DESIGNS:
-            shutil.copyfile(LIBRARY / name, site / name)
-            run(ae, site, "fmt", "--check", name)
-            (site / name).unlink()
+            add_design(site, LIBRARY / name)
+            run(ae, site, "fmt", "--check", (assembly(site) / name).relative_to(site).as_posix())
+            (assembly(site) / name).unlink()
 
-        (site / "site.ae").write_text(alone.replace("uses = []", 'uses = ["urban_infrastructure"]'))
-        (site / "mine.ae").write_text("bridge_type std_piers {\n  abutment = anchorage\n}\n")
+        place(site, WORLD_FILE, alone.replace("uses = []", 'uses = ["urban_infrastructure"]'))
+        (assembly(site) / "mine.ae").write_text("bridge_type std_piers {\n  abutment = anchorage\n}\n")
         event = run(ae, site, "plan", *inputs, expect=1)[-1]
         found = sorted(
             (one["code"], one["cause"], one["name"], Path(one["path"]).name)
@@ -138,9 +148,9 @@ def check_a_new_bridge(runtime, target):
     ae = runtime / "ae"
     with private_site(target) as site:
         for name in ("post.ae", "structure.ae", "types.ae"):
-            (site / name).unlink()
-        (site / "road.ae").write_text(HIGH_ROAD)
-        (site / "bridge.ae").write_text(BENT_BRIDGE)
+            (assembly(site) / name).unlink()
+        (assembly(site) / "road.ae").write_text(HIGH_ROAD)
+        (assembly(site) / "bridge.ae").write_text(BENT_BRIDGE)
         inputs = inputs_with_the_kit_blocks(site)
         solve_and_accept(
             ae, site, inputs, {"road": ("road.ae", ROAD_FILES), "b": ("bridge.ae", STRUCTURE_FILES)}
@@ -183,8 +193,8 @@ def check_a_copied_type(runtime, target):
     ae = runtime / "ae"
     with private_site(target) as site:
         for name in ("post.ae", "road.ae", "structure.ae", "types.ae"):
-            (site / name).unlink()
-        design = site / "arches.ae"
+            (assembly(site) / name).unlink()
+        design = assembly(site) / "arches.ae"
         structures = arch("near", "std_arch", 7) + arch("far", "std_arch", 23)
         design.write_text(structures)
         inputs = inputs_with_the_kit_blocks(site)

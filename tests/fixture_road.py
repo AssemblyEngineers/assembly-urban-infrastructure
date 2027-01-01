@@ -1,4 +1,4 @@
-"""What the stand-in road in fixture/road.ae must plan and publish, worked out by hand.
+"""What the stand-in road in fixture/bay/road.ae must plan and publish, worked out by hand.
 
 The road runs north along x = 3 from z = 13 at y -60, rounds the corner at (3, 3) with radius 4,
 and runs east along z = 3. It climbs 3 blocks in the 18 cells from x = 8 to x = 26 and runs level

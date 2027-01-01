@@ -18,6 +18,7 @@ from fixture_capture import AIR, planned_cells
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_tunnels import ROADS, Ground, block, differences, earthwork, flat
+from fixture_world import assembly, add_design
 from gate_cases import CASES, sewer_ground
 from gate_engine import Plan, planned_elements
 from gate_run import check_plan
@@ -46,10 +47,10 @@ def site(runtime, directory, shape=terrain.sewers):
 
 def drop(ground, name):
     """Takes a conduit out of the design, with what was saved for it."""
-    (ground.site / (name + ".ae")).unlink()
-    for saved in (ground.site / "data/solved").glob(name + ".*"):
+    (assembly(ground.site) / (name + ".ae")).unlink()
+    for saved in (assembly(ground.site) / "data/solved").glob(name + ".*"):
         saved.unlink()
-    shutil.rmtree(ground.site / "data/stores/urban_infrastructure" / name)
+    shutil.rmtree(assembly(ground.site) / "data/stores/urban_infrastructure" / name)
 
 
 def write(ground, **designs):
@@ -205,7 +206,7 @@ def stops_of_a_design(ae_runtime, target):
         ground.stops(
             conduit("second", SECOND, "shafts = [0]"), "a ladder there would not reach",
             "is station 2", name="second.ae")
-        (ground.site / "second.ae").unlink()
+        (assembly(ground.site) / "second.ae").unlink()
 
         low = tuple((x, FLOOR - 3, z) for x, _, z in THIRD)
         write(ground, first=conduit("first", FIRST))
@@ -392,14 +393,14 @@ def stops_of_members(ae_runtime, target):
             conduit("first", FIRST), "has to know where the conduit second runs",
             "takes 1 to 65", name="first.ae")
 
-        (ground.site / "second.ae").unlink()
+        (assembly(ground.site) / "second.ae").unlink()
         # One that leaves the site stops itself alone.
         edge = ((8, FLOOR, 0), (56, FLOOR, 0))
         ground.stops(conduit("second", edge), "which leaves the site", name="second.ae")
         ran = run(ground.ae, ground.site, "solve", "--stale", *ground.inputs, expect=1)
         assert [event["element"] for event in ran if event["event"] == "job"][-1] == "second", ran
 
-        (ground.site / "second.ae").unlink()
+        (assembly(ground.site) / "second.ae").unlink()
         low = tuple((x, UNDER, z) for x, _, z in THIRD)
         write(ground, first=conduit("first", FIRST))
         ground.stops(
@@ -668,7 +669,7 @@ def one_laid_where_another_moved_away(gone, new, ae_runtime, target):
             if path == old:
                 change(ground, **{gone: away, new: old})
                 ground.stops(conduit(new, old), "runs through a void", name=new + ".ae")
-                (ground.site / (new + ".ae")).unlink()
+                (assembly(ground.site) / (new + ".ae")).unlink()
                 change(ground, **{gone: away})
                 ground.settle()
             change(ground, **{gone: away, new: path})
@@ -843,8 +844,8 @@ def lay(ground, fits, **paths):
     write(ground, **{name: conduit(name, path) for name, path in paths.items()})
     if fits:
         names = sorted(
-            file.stem for file in ground.site.glob("*.ae")
-            if file.is_file() and file.stem not in ("site", "grade", "tunnel"))
+            file.stem for file in assembly(ground.site).glob("*.ae")
+            if file.is_file() and file.stem not in ("assembly", "grade", "tunnel"))
         write(ground, grade=earthwork(low=(0, -40, 0), high=(63, 30, 63), fits=tuple(names)))
 
 
@@ -971,7 +972,7 @@ def the_gate_case_of_a_sewer_network(ae_runtime, target):
         ground = Applied(
             ae_runtime, directory, sewer_ground, chunks=(6, 6), top=31, uses=USES)
         for design in gate.designs:
-            shutil.copyfile(design, ground.site / design.name)
+            add_design(ground.site, design)
         assert sorted(ground.accept()) == ["branch", "drain", "main", "under"]
         event = run(ground.ae, ground.site, "plan", *ground.inputs)[-1]
         assert event["event"] == "finished", event

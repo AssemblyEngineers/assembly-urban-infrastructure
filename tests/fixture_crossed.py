@@ -11,6 +11,7 @@ from fixture_bridge import own
 from fixture_capture import AIR, planned_cells
 from fixture_fixtures import STREET_KIT, STREET_Y, flat
 from fixture_publication import private_site
+from fixture_world import assembly
 
 # The road runs across the bridge far enough from its ends for a pier on each side of the road.
 COLUMN = 19
@@ -38,7 +39,7 @@ SIDES = "".join(over(name, z, "crosses = [road]", "beside = [arch]") for name, z
 
 def site_of(runtime, site, ground=flat):
     built = Built(runtime, site, chunks=(3, 2), ground=ground)
-    (site / "data/kits/street.aekit").write_text(STREET_KIT)
+    (assembly(site) / "data/kits/street.aekit").write_text(STREET_KIT)
     return built
 
 
@@ -115,7 +116,7 @@ def a_pier_beside_a_wall_off_a_roads_width(block, runtime, target):
     ground has too is the road's as much as any other."""
     with private_site(target) as site:
         built = site_of(runtime, site)
-        (site / "data/kits/street.aekit").write_text(
+        (assembly(site) / "data/kits/street.aekit").write_text(
             STREET_KIT.replace("minecraft:smooth_stone", block)
         )
         built.write("road.ae", road("walled"))
@@ -137,7 +138,7 @@ def a_pier_does_not_stand_on_a_stone_wall_over_rock(runtime, target):
 
     with private_site(target) as site:
         built = site_of(runtime, site, rock)
-        (site / "data/kits/street.aekit").write_text(
+        (assembly(site) / "data/kits/street.aekit").write_text(
             STREET_KIT.replace("minecraft:smooth_stone", "minecraft:stone")
         )
         built.write("road.ae", road("walled"))
@@ -241,7 +242,7 @@ def a_crossed_road_that_is_taken_out(runtime, target):
 
         cells = fixture_apply.rollback(built.case(built.world()), built.receipts[0])
         built.placed |= {tuple(cell["at"]): cell["write"] for cell in cells}
-        for file in (site / "road.ae", *(site / "data/solved").glob("road.*")):
+        for file in (assembly(site) / "road.ae", *(assembly(site) / "data/solved").glob("road.*")):
             file.unlink()
         del built.files["road"]
         assert not walls(built), walls(built)
@@ -288,7 +289,7 @@ banks = functools.partial(banks_at, STREET_Y - 6)
 
 
 def declare(built, text):
-    (built.site / "low.ae").write_text(text)
+    (assembly(built.site) / "low.ae").write_text(text)
     # A structure's solved files are taken as a bridge's are.
     built.files["low"] = ("bridge", "low.ae")
 
@@ -333,7 +334,7 @@ def stops_alike(kind, text, street, ground, expected, runtime, target, wall=None
     with private_site(target) as site:
         built = site_of(runtime, site, ground)
         if wall:
-            (site / "data/kits/street.aekit").write_text(
+            (assembly(site) / "data/kits/street.aekit").write_text(
                 STREET_KIT.replace("minecraft:smooth_stone", wall)
             )
         built.write("road.ae", road(street))
@@ -345,7 +346,7 @@ def stops_alike(kind, text, street, ground, expected, runtime, target, wall=None
 
         found = stops()
         assert expected in found, found
-        (site / "low.ae").unlink()
+        (assembly(site) / "low.ae").unlink()
         del built.files["low"]
         built.build()
         assert stops() == found
@@ -355,7 +356,7 @@ def a_shaft_under_a_road_that_hangs_over_it(runtime, target):
     """A road's blocks above the headroom of a cover are neither in its way nor its ground."""
     with private_site(target) as site:
         built = site_of(runtime, site)
-        (site / "data/kits/street.aekit").write_text(
+        (assembly(site) / "data/kits/street.aekit").write_text(
             STREET_KIT.replace("minecraft:smooth_stone", "minecraft:stone")
         )
         built.write("road.ae", road("walled", y=STREET_Y + 3))
