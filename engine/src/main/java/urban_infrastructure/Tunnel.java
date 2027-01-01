@@ -16,7 +16,7 @@ import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.read.Read;
 
 /// The kind `tunnel`: a lined bore along a line under the ground, of a path of its own or under the
-/// line of an element it carries. The README's "Tunnels" says what it builds.
+/// line of an element it carries. The reference's "Tunnels" says what it builds.
 ///
 /// Its solver does all the layout and saves it: the removals of the bore, the lining and its ribs
 /// as one sweep, and the slots. The lowerer only lays what was saved.

@@ -10,7 +10,7 @@ the site folder, so you can keep types in a file of their own. The built-in type
 same language, in files that `ae component add` copied into the site. A type you write goes through
 the same solve and the same checks as they do.
 
-This page starts from the `river_crossing` site of [your first bridge](../README.md#your-first-bridge),
+This page starts from the `river_crossing` site of [your first bridge](reference.md#your-first-bridge),
 with its `bridge.ae` and the `SNAPSHOT` and `REGISTRY` you fetched. After each change, solve, accept
 in Studio and plan, as you did there:
 
@@ -211,7 +211,7 @@ bridge bank_walk {
 }
 ```
 
-If you have already applied `river_bridge`, [take it out](../README.md#take-it-out) first.
+If you have already applied `river_bridge`, [take it out](reference.md#take-it-out) first.
 
 [Writing your own](types.md#writing-your-own) explains what each of the three does, and two more: a
 bridge that floats and a broken one.

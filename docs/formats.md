@@ -190,16 +190,16 @@ another. The intact ground names the digest of its solved file in its own format
 | 1 | surface | The top of a deck the structure builds itself |
 | 2 | edge | Its parapets and curbs |
 | 3 | overlay | Markings |
-| 4 | fixture | The parts and links of a [fixtures](../README.md#fixtures) element. A light that a structure's type sets into it is of class 0 |
+| 4 | fixture | The parts and links of a [fixtures](reference.md#fixtures) element. A light that a structure's type sets into it is of class 0 |
 | 5 | earth, yielding | Ground that a moved structure gives back |
-| 6 | envelope | Air that water is meant to run through: the chamber and the gate openings of an open [lock](../README.md#locks), and the cells over the crest and the fall of a [weir](../README.md#weirs). Only in a file of version 6 |
+| 6 | envelope | Air that water is meant to run through: the chamber and the gate openings of an open [lock](reference.md#locks), and the cells over the crest and the fall of a [weir](reference.md#weirs). Only in a file of version 6 |
 
 The roles themselves are not in the file. The lowerer gives the reader those its kind uses, at most
 one for each class, in any order, and each is taken for the class it was declared with. A file with a
 part of a class that has no role is refused. The role of class 6 is declared with `running_water`,
 so a cell that sets air under it is in place while it holds air or flowing water. Source water,
 water without a level and a solid block there are changes. A support's cap has its support's tag followed by
-`c`, which the [check](../README.md#check) reads. Tags order the parts of one class, as
+`c`, which the [check](reference.md#check) reads. Tags order the parts of one class, as
 [structure types](types.md#what-reaches-the-lowerer) says.
 
 A component that reads a host with `HostSlots.read(file, callerRoles)` gives its own roles for the
@@ -215,7 +215,7 @@ data cannot be saved.
 ### Line
 
 A flag says whether the structure has a line. The kinds that only set cells of their own have none,
-and nor does a structure that is [taken out](../README.md#taking-a-structure-out), whose file holds
+and nor does a structure that is [taken out](reference.md#taking-a-structure-out), whose file holds
 only the cells that are given back. With the flag come these fields:
 
 | Field | Type | Meaning |

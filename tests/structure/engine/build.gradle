@@ -10,9 +10,9 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
-    // StructureReadsTest holds the README's table of reads to the kinds of structure.
+    // StructureReadsTest holds the reference's table of reads to the kinds of structure.
     workingDir rootProject.projectDir
-    inputs.file(rootProject.file('README.md')).withPropertyName('readme')
+    inputs.file(rootProject.file('docs/reference.md')).withPropertyName('readme')
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 

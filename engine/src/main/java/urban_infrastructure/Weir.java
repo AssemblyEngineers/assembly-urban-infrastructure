@@ -17,7 +17,7 @@ import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.read.Read;
 
 /// The kind `weir`: a crest that lets the water of a higher body fall to a lower one between walls.
-/// The README's "Weirs" says what it builds.
+/// The reference's "Weirs" says what it builds.
 ///
 /// Its solver does all the layout and saves it as cells, and the lowerer lays what was saved.
 public final class Weir {

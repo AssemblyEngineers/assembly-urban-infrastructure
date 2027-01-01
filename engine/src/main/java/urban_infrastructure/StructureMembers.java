@@ -13,8 +13,8 @@ import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.read.Read;
 
 /// The members that every kind of structure declares, whether it is a bridge, a wall or a tunnel,
-/// and what its solver and its lowerer read of them. The README's "The members of a structure" says
-/// what each one means.
+/// and what its solver and its lowerer read of them. The reference's "The members of a structure"
+/// says what each one means.
 ///
 /// A component that declares such a kind requires `urban_infrastructure` and adds its own members
 /// to these:

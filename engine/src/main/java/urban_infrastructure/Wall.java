@@ -18,7 +18,7 @@ import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.read.Read;
 
 /// The kind `wall`: a structure that follows a line and holds something back or keeps something
-/// out, along a path of its own or under the line of an element it carries. The README's "Walls"
+/// out, along a path of its own or under the line of an element it carries. The reference's "Walls"
 /// says what it builds.
 ///
 /// Its solver does all the layout and saves it. The lowerer only lays what was saved.

@@ -55,10 +55,10 @@ only the walls of a lock or a weir hold its water.
 ## Solved cases
 
 Each of these has its design in [`tests/gate-cases`](../gate-cases/), in the folder of its name, for
-a [live gate](../../README.md#live-gates) of the same name. The four over the valley and the wide
+a [live gate](../../docs/reference.md#live-gates) of the same name. The four over the valley and the wide
 road come first. A design there bridges the line of its case with `std_bents` in plain stone and a deck 7 wide, which reaches the higher side of the road. It
 names the road of the terrain in `crosses` as an element of the [stand-in
-road](../../README.md#the-stand-in-road), since the built blocks of a road stop a bridge that does
+road](../../docs/reference.md#the-stand-in-road), since the built blocks of a road stop a bridge that does
 not. `planTest` solves and plans each on its ground, builds it into the simulated world and measures
 the built blocks, in [`fixture_viaduct.py`](../fixture_viaduct.py). It measures the road as it is
 built, 9 columns wide over the valley and 15 over the wide road. That a rollback gives back every

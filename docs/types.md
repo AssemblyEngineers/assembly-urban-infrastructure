@@ -14,8 +14,8 @@ This page is the contract. A solver reads a type through it, the
 same code as a built-in one. [Writing your own](#writing-your-own) has five worked examples.
 
 The Engine knows these kinds, so a design can hold types and `ae plan` checks the names in them.
-The authoring part [reads a type and lays it out](../README.md#laying-out-a-structure-type), and the
-kind [`bridge`](../README.md#bridges) builds from any bridge type.
+The authoring part [reads a type and lays it out](reference.md#laying-out-a-structure-type), and the
+kind [`bridge`](reference.md#bridges) builds from any bridge type.
 
 ## Words
 
@@ -504,7 +504,7 @@ reach down to a built block cannot stand there either. There are two exceptions,
 counts only if a support or its cap would stand in it. One is two bridges where one crosses the road
 that the other carries, for the other's blocks under the deck of either. The other is two bridges
 where one names the other in `beside`, for what the other carries clear of the ground
-([Bridges beside each other](../README.md#bridges-beside-each-other)). A support moves off a taken
+([Bridges beside each other](reference.md#bridges-beside-each-other)). A support moves off a taken
 place where it has another within its range, and otherwise the solve stops and names the block. Where
 the places that are left keep neither the least distance nor `max_span`, the stop says that and names
 a block that took one.
@@ -585,7 +585,7 @@ level cap.
 
 Under the deck a step is cut off at the deck's outermost columns and at the ends of the bridge:
 below the deck's surface it reaches neither beside the deck nor past an end. A bridge's
-[gaps](../README.md#bridges) take the deck away and leave the steps there, as they leave the column.
+[gaps](reference.md#bridges) take the deck away and leave the steps there, as they leave the column.
 A leg that is shorter than its steps ends where its foot is. No block of a step goes into ground
 that carries the support. Soil and thin rock that do not carry it make way for a step, as they do for
 the column.
@@ -799,7 +799,7 @@ another free place for one of its supports would have held. Writing that support
 the other place solves it.
 
 Whether a guide is beside the deck, for [braces](#braces) and for the
-[check](../README.md#check), is judged at each station, and so it is for a brace on it, at the
+[check](reference.md#check), is judged at each station, and so it is for a brace on it, at the
 station of that end, and for a support under it, where it stands. Where the points have the guide
 over the deck it is as a guide written there, and where they have it beside the deck no part of it
 may stand over the deck. So a guide can start beside the road and lean in over it, as an arch rib
@@ -811,7 +811,7 @@ take it. A guide that would take a cell of a tunnel's clear space stops the solv
 does.
 
 Points say where a guide is, and what the deck and the supports of a bridge do stays as it is for
-any guide. Across a [gap](../README.md#bridges) a guide is laid as over a whole deck, its joins
+any guide. Across a [gap](reference.md#bridges) a guide is laid as over a whole deck, its joins
 included, and there is no deck there to keep clear. At an open end it runs to its last point. A
 support with `bearing = none` whose `to` names it hangs from where the guide holds it, and moves
 across with it. Neither `floating` nor the request's `max_step` moves a guide.
@@ -861,7 +861,7 @@ both reach, below the row of the deck's surface, is the record's. A crosshead wh
 lies in the deck is one. It never takes a cell of the surface row or of anything above it, and it
 says nothing of a carried deck, whose cells are the host's. A guide that runs inside the deck builds
 nothing there, so the record takes that cell from the deck too. A cell of air in such a section
-clears the deck's underside there. A bridge's [gaps](../README.md#bridges) take the deck away and
+clears the deck's underside there. A bridge's [gaps](reference.md#bridges) take the deck away and
 leave what the record had of it.
 
 A section of air clears the blocks of brace lines that it reaches, since it comes before them in
@@ -966,7 +966,7 @@ a line runs through on its way to its end holds it. A loose end, one that nothin
 joining block, which has the part that its line has at that end, turned the same way. It is one of
 the six blocks that share a face with the end, that nothing sets and that is not of the deck, of a
 tunnel's clear space or its mouths, of a box that the structure [may not
-touch](../README.md#a-structures-line-and-stretch), or a place of a slot.
+touch](reference.md#a-structures-line-and-stretch), or a place of a slot.
 
 A block that stands over a block of the deck in its own column is where what runs on the deck goes,
 so it is the last resort. The blocks that do not stand over the deck are looked at first, and of
@@ -1109,7 +1109,7 @@ it takes only the places at its multiples, and the solve stops where there is no
 A slot that follows a guide with `side = both` becomes two of the Engine's slots, with `_left` and
 `_right` added to its name. A `fixtures` element that names the slot without either uses both.
 
-At a slot of a structure with a roadway, [fixtures](../README.md#parts-that-face-the-road) face
+At a slot of a structure with a roadway, [fixtures](reference.md#parts-that-face-the-road) face
 the roadway by default. At a slot with no roadway, and at a place where neither side has roadway
 in reach, the named part keeps the slot's facing. Write `faces = line` to keep it at every place.
 
@@ -1123,7 +1123,7 @@ Engine lays a slot along. A structure with such a leg has every place of its slo
 file. The Engine's slot stands one distance across and up from the cells it follows, so it has only
 the places that a cell of their own station is that far from, in a built column or in a turned leg.
 A part that binds with `on` and `slot` gets those, and
-[`HostSlots`](../README.md#the-slot-points-of-another-host) gives all of them.
+[`HostSlots`](reference.md#the-slot-points-of-another-host) gives all of them.
 
 ### Which cell wins
 
@@ -1159,7 +1159,7 @@ deck and clear space stay out.
 
 ## Wall types
 
-[Copy style](../README.md#copy-style) can write a wall type and its kit from a built wall. Take
+[Copy style](reference.md#copy-style) can write a wall type and its kit from a built wall. Take
 the path from the summary. Its heights give the top of the body, under the coping. Where the top
 follows the crest, the path sets the line and the ground sets the heights. If the ground has
 changed, check the bearing and the height of the top before building.
@@ -1226,7 +1226,7 @@ The top:
   wall with both a `top` and a `top_height` uses `top_height`.
 * A coping goes on top of that. It adds a block to the height.
 * Where the top is set from a line that climbs, its stations take the [steps of a climbing
-  line](../README.md#steps-of-a-climbing-line). Beside a bend or on a slant two stations of different
+  line](reference.md#steps-of-a-climbing-line). Beside a bend or on a slant two stations of different
   heights can share a column. The column is as high as the higher one, and the lower one's coping can
   take its top block.
 
@@ -1284,7 +1284,7 @@ under its top, up to the level it holds, has to be a full block that neither fal
 waterlogged, what is under them has to be tight, and past each end water from the front cannot get
 behind the wall. The level is the block under the coping, or the wall's own `water_level`. A quay has
 `faces = back` as well and a dam only `holds = water`. [Walls that hold
-water](../README.md#walls-that-hold-water) says how a lake fits one.
+water](reference.md#walls-that-hold-water) says how a lake fits one.
 
 ### Courses
 
@@ -1317,7 +1317,7 @@ wall does. Where two bands meet, the later record wins.
 
 ## Tunnel types
 
-[Copy style](../README.md#copy-style) can write a tunnel type and kit from a built tunnel.
+[Copy style](reference.md#copy-style) can write a tunnel type and kit from a built tunnel.
 Use the path in the summary. Where the lining has an irregular cross section, set the named
 `section` on the tunnel itself. The type's `lining` gives the default for a tunnel without
 that setting.
@@ -1373,8 +1373,8 @@ cave over the roof are passed over, and the count starts anew above them. Water,
 that does not fill its cell and the top of the site end the count. `max_void` is about something
 else: the stations in a row where the bore itself runs through a void.
 
-The [`tunnel`](../README.md#tunnels) kind bores a type with `method = bored`, builds a type with
-`method = covered` as a [box under restored ground](../README.md#covered-tunnels), and chooses
+The [`tunnel`](reference.md#tunnels) kind bores a type with `method = bored`, builds a type with
+`method = covered` as a [box under restored ground](reference.md#covered-tunnels), and chooses
 between the two by station for `either`, and builds a [portal](#portals) at each open end.
 
 ### Lining
@@ -1505,7 +1505,7 @@ block of it can reach into the edge of the clear width by less than a block. Pas
 carries a road, nothing of a portal stands over the deck up to the clear height, except that the
 front of a slanted mouth can take a column or two at the deck's edge, beside the clear width. Where
 the line leaves a mouth at a slant to x and z, a headwall or collar takes one of [two
-shapes](../README.md#tunnel-portals). On a bend that is more than a shape allows, and on a slant
+shapes](reference.md#tunnel-portals). On a bend that is more than a shape allows, and on a slant
 where neither shape has room, its front follows the stations: where their offsets skip a column seen
 from the front, the portal fills it from the floor to the top of its face, or over the clear height
 alone above the opening. The portal also fills gaps between its front and the lining. The front row
@@ -1571,7 +1571,7 @@ names.
 | `margin` | Integer, 1 to 16 | 1 | How far the walls and gates stand above the upper water |
 | `bearing` | `rock`, `ground` | `rock` | What the walls and sills go down to |
 
-The [`lock`](../README.md#locks) kind builds from any lock type, and from `std_lock` when it names
+The [`lock`](reference.md#locks) kind builds from any lock type, and from `std_lock` when it names
 none.
 
 ## Culvert types
@@ -1593,7 +1593,7 @@ headwalls are of the `wall_type` that the culvert names in `headwall`.
 | `clear_height` | Integer, 1 to 32 | 3 | The fewest blocks from the floor to the roof. A culvert can give its own, which wins |
 
 The solver builds a barrel wider or higher where the channel needs it. The
-[`culvert`](../README.md#culverts) kind builds from any culvert type, and from `std_culvert` when it
+[`culvert`](reference.md#culverts) kind builds from any culvert type, and from `std_culvert` when it
 names none.
 
 ## Weir types
@@ -1616,8 +1616,8 @@ alone: the blocks are those of the kit's `weir` section, or of the section that 
 | `margin` | Integer, 1 to 16 | 1 | How far the walls stand above the upper water |
 | `bearing` | `rock`, `ground` | `rock` | What the walls, sill and floor go down to |
 
-The [`weir`](../README.md#weirs) kind builds from any weir type, and from `std_weir` when it names
-none. A weir that is the [spillway of a dam](../README.md#a-dams-spillway) takes its crest from the
+The [`weir`](reference.md#weirs) kind builds from any weir type, and from `std_weir` when it names
+none. A weir that is the [spillway of a dam](reference.md#a-dams-spillway) takes its crest from the
 dam, so `crest` and `bearing` do nothing there.
 
 ## Conduit types
@@ -1833,7 +1833,7 @@ reads.
 
 The order in [which cell wins](#which-cell-wins) goes into the `tag` of each part. With equal tags
 the Engine lets a later section win and a brace win over any section, which is the other way round.
-A support's cap has its support's tag followed by `c`, so that the [check](../README.md#check) can
+A support's cap has its support's tag followed by `c`, so that the [check](reference.md#check) can
 tell the cells of a cap from those of a column. Where two places of one support stand so close on a
 climb that the cap of one and a column of the other reach one block, the later of the two tags as
 text has it.
@@ -1855,18 +1855,18 @@ Every built-in type is written in this contract, with nothing added. They are in
 [`library/bridges.ae`](../library/bridges.ae), [`library/walls.ae`](../library/walls.ae),
 [`library/tunnels.ae`](../library/tunnels.ae), [`library/conduits.ae`](../library/conduits.ae),
 [`library/locks.ae`](../library/locks.ae), [`library/culverts.ae`](../library/culverts.ae) and
-[`library/weirs.ae`](../library/weirs.ae), which make up [the library](../README.md#the-library) together with the kits. [Copy one](../README.md#copy-a-type), rename it and change it.
+[`library/weirs.ae`](../library/weirs.ae), which make up [the library](reference.md#the-library) together with the kits. [Copy one](reference.md#copy-a-type), rename it and change it.
 
-The [`bridge`](../README.md#bridges) kind builds from every bridge type, a copy included, and the
-[`tunnel`](../README.md#tunnels) kind from every tunnel type. The [`wall`](../README.md#walls) kind
+The [`bridge`](reference.md#bridges) kind builds from every bridge type, a copy included, and the
+[`tunnel`](reference.md#tunnels) kind from every tunnel type. The [`wall`](reference.md#walls) kind
 builds from every wall type. One with `holds = water` is built as a [wall that holds
-water](../README.md#walls-that-hold-water). The [`lock`](../README.md#locks) kind builds from every
-lock type, the [`culvert`](../README.md#culverts) kind from every culvert type and the
-[`weir`](../README.md#weirs) kind from every weir type. A [`conduit`](../README.md#conduits) builds
+water](reference.md#walls-that-hold-water). The [`lock`](reference.md#locks) kind builds from every
+lock type, the [`culvert`](reference.md#culverts) kind from every culvert type and the
+[`weir`](reference.md#weirs) kind from every weir type. A [`conduit`](reference.md#conduits) builds
 from a tunnel type that [fits one](#conduit-types).
 
 A bridge on a line with bends is built as on a straight one and [passes the same
-check](../README.md#arch-truss-and-suspension-bridges) or stops with what does not hold. A guide
+check](reference.md#arch-truss-and-suspension-bridges) or stops with what does not hold. A guide
 that goes along the whole structure follows the line round each bend, and a brace runs straight
 between its two ends.
 
@@ -1888,7 +1888,7 @@ set the same cells.
 `std_arch` has a guide, `crown`, that builds nothing and carries the beams from one rib to the
 other. It has the rib's height at the quarters, so a copy that changes the height of the rib changes
 `crown` with it. `std_arch` and `std_suspension` are [drawn for long
-spans](../README.md#arch-truss-and-suspension-bridges).
+spans](reference.md#arch-truss-and-suspension-bridges).
 
 The names begin with `std_` because the elements of a library share one set of names with the site
 that adds it. A site element with one of these names is `AE2005` `duplicate_name` at both.

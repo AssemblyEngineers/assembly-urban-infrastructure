@@ -17,7 +17,7 @@ import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.read.Read;
 
 /// The kind `lock`: a chamber with a gate at each end, between two flat water bodies at two levels.
-/// The README's "Locks" says what it builds.
+/// The reference's "Locks" says what it builds.
 ///
 /// Its solver does all the layout and saves it. The lowerer lays what was saved, and publishes each
 /// gate's slot from the places that the solved file gives.

@@ -1586,7 +1586,7 @@ def a_built_tunnel_moved(runtime, target):
 
 
 def the_readme_example(runtime, target):
-    """One earthwork over the whole of a hill, with the default slopes, as README has it."""
+    """One earthwork over the whole of a hill, with the default slopes, as the reference has it."""
     with private_site(target) as site:
         ground = Ground(runtime, site, gentle, chunks=(8, 6))
         ground.write(tunnel(((4, -56, 48), (123, -56, 48))))
@@ -1605,7 +1605,7 @@ def the_readme_example(runtime, target):
                 assert (x, -56 + up, 48) not in now, ("in the approach", x, up)
         ground.accept()
         assert ground.plan(notices=FILLED) == {}, "the same answer over what stands"
-    print("built the README's tunnel example")
+    print("built the reference's tunnel example")
 
 
 def a_covered_mouth_over_low_ground(runtime, target):

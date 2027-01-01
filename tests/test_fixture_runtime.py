@@ -89,7 +89,8 @@ class RuntimeValidationTest(unittest.TestCase):
 
     def test_a_missing_runtime_says_how_to_provision_one(self):
         absent = self.runtime / "absent"
-        with self.assertRaisesRegex(runtime.RuntimeRefused, "Provision .*README.md.*AE_RUNTIME"):
+        with self.assertRaisesRegex(
+                runtime.RuntimeRefused, "Provision .*docs/reference.md.*AE_RUNTIME"):
             runtime.validate_runtime(absent, self.pin)
 
     def test_refuses_another_revision_and_an_unreadable_record(self):

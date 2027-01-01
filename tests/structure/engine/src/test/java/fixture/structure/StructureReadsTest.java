@@ -18,9 +18,9 @@ import org.assemblyengine.extension.api.Registry;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.StructureMembers;
 
-/// Holds the README's table of what a structure reads to the reads that the kinds of structure
+/// Holds the reference's table of what a structure reads to the reads that the kinds of structure
 /// declare. A kind of structure is one with the member `carries`, in this extension or in the test
-/// component. Run from the root of the repository, where the README is.
+/// component. Run from the root of the repository, where the reference is.
 final class StructureReadsTest {
   private static final String HEADING = "### What a structure reads";
 
@@ -82,9 +82,9 @@ final class StructureReadsTest {
 
   /// The member and the declared read of each row of the table under [#HEADING].
   private static Set<String> listedReads() throws IOException {
-    List<String> lines = Files.readAllLines(Path.of("README.md"));
+    List<String> lines = Files.readAllLines(Path.of("docs/reference.md"));
     int heading = lines.indexOf(HEADING);
-    assertFalse(heading < 0, "README.md has no section " + HEADING);
+    assertFalse(heading < 0, "docs/reference.md has no section " + HEADING);
 
     List<String> table =
         lines.stream()

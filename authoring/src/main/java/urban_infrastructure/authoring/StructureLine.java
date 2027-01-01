@@ -32,7 +32,7 @@ import urban_infrastructure.SteppedHeights;
 import urban_infrastructure.StructureMembers;
 
 /// The line a structure follows and the stretch of it the structure covers. The line is the
-/// structure's own `path`, or the whole line of the element it `carries`. The README's "A
+/// structure's own `path`, or the whole line of the element it `carries`. The reference's "A
 /// structure's line and stretch" states the rules.
 ///
 /// Every station here counts from the start of the line, as in a saved solution.
