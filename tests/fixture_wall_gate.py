@@ -12,7 +12,7 @@ from itertools import product
 import json
 
 from fixture_acceptance import solved_payload
-from fixture_ae import approved, run
+from fixture_ae import run
 from fixture_capture import AIR, planned_cells
 from fixture_publication import private_site
 from fixture_road import formation_rows

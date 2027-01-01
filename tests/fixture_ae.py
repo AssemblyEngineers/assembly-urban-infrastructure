@@ -54,3 +54,16 @@ def solve_stale(ae, site, inputs, timeout=TIMEOUT):
     # The dict below would hide an element that was solved twice.
     assert len(set(names)) == len(names), names
     return dict(zip(names, events[-1]["review"], strict=True))
+
+
+def refused_over_a_conflict(ae, site, inputs, *names):
+    """Solving every pending element together is refused, and the message names each of these
+    elements as one that sets a cell another sets too."""
+    event = run(ae, site, "solve", "--stale", *inputs, expect=1)[-1]
+    assert event["event"] == "refused", event
+    found = [(one["code"], one["cause"]) for one in event["findings"]]
+    assert found == [("AE8026", "solver_failed")], event
+    told = json.dumps(event)
+    for name in names:
+        said = f"The element {full(name)} and another element set one cell, and they conflict"
+        assert said in told, (name, event)

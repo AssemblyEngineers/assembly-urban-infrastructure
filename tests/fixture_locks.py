@@ -9,8 +9,8 @@ import json
 import shutil
 
 import shipped_kits
-from fixture_acceptance import STRUCTURE_FILES
-from fixture_ae import run
+from fixture_acceptance import STRUCTURE_FILES, accept_solution
+from fixture_ae import refused_over_a_conflict, run
 from fixture_bridge import TREE_STATES, tree
 from fixture_capture import planned_cells
 from fixture_kits import with_hand_built
@@ -480,21 +480,51 @@ def parts_in_the_gate_slots(runtime, target):
                 assert_settled(canal)
 
 
+def take_out_the_earthwork(site):
+    """Delete the earthwork with what was solved for it, as somebody would by hand."""
+    (assembly(site) / "ground.ae").unlink()
+    (assembly(site) / "data/solved/grade.solved").unlink()
+    shutil.rmtree(assembly(site) / "data/stores/earthworks/grade")
+
+
 def parts_in_a_file_of_their_own(runtime, target):
     """A part that is bound to a gate slot from another file than the lock's takes no cell of the
     lock, and the plan stops at it: in both gates of a solid lock, and in an open one in the gate
-    where the lock writes water. The summary of the open lock says where such a part has to be."""
+    where the lock writes water. The summary of the open lock says where such a part has to be.
+
+    A world refuses to solve the lock and the earthwork together while such a part is there, so the
+    part comes after the solve."""
     needed = "A part that fills one has to be in the lock's file, below the lock."
     for gates, stopped in (("solid", {"top_leaf", "low_leaf"}), ("none", {"low_leaf"})):
         with private_site(target) as site:
             canal = Canal(runtime, site)
             lines = ("upper = head_water", "lower = tail_water", f"gates = {gates}")
             canal.write(canal.waters() + lock("step", canal.path(), *lines))
-            (assembly(site) / "parts.ae").write_text(TOP_LEAF + LOW_LEAF)
+            parts = assembly(site) / "parts.ae"
+            parts.write_text(TOP_LEAF + LOW_LEAF)
             use_pennants(site)
             print("parts in a file of their own, gates", gates, flush=True)
 
+            refused_over_a_conflict(
+                canal.case.ae, site, canal.case.inputs, "step", *sorted(stopped))
+            parts.unlink()
             summaries = canal.case.solve()
+            parts.write_text(TOP_LEAF + LOW_LEAF)
+            if gates == "none":
+                # An open lock reads what is bound to it, so the parts make its solution stale.
+                by_name = ("step", "--component", "urban_infrastructure", "--solver", "lock")
+                solved = run(canal.case.ae, site, "solve", *by_name, *canal.case.inputs)[-1]["result"]
+                assert solved["outcome"] == "done", solved
+                file, members = canal.case.designs["step"]
+                accept_solution(site, solved, "step", members, file)
+                summaries = {"step": solved["report"]["summary"]}
+                # The earthwork follows the lock, so it is stale now, and a world solves it only once
+                # the conflict is gone. The refusal names the two that conflict.
+                refused = run(canal.case.ae, site, "plan", *canal.case.inputs, expect=1)[-1]
+                told = {(one["code"], one["name"]) for one in refused["findings"]}
+                conflicts = {("AE3004", name) for name in ("step", *stopped)}
+                assert told == {("AE3005", "grade"), *conflicts}, refused["findings"]
+                take_out_the_earthwork(site)
             event = run(canal.case.ae, site, "plan", *canal.case.inputs)[-1]
 
             # A solid lock does not ask what is bound to it, so its summary says nothing of parts.

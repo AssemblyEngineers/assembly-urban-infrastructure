@@ -9,7 +9,7 @@ A plan with a span that nothing carries is written and blocks.
 import json
 
 from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
-from fixture_ae import run, selectors, solve_stale
+from fixture_ae import refused_over_a_conflict, run, selectors, solve_stale
 from fixture_capture import planned_cells
 from fixture_kits import inputs_with_the_kit_blocks, with_hand_built
 from fixture_parallel import on_private_site
@@ -268,9 +268,17 @@ def assert_conflict(event, *names):
 
 def double_the_bridge(ae, site):
     """Two identical bridges in two files conflict in every cell, so neither sets a block that
-    counts and the span is uncarried too. They claim one stretch, and the plan warns of that."""
+    counts and the span is uncarried too. They claim one stretch, and the plan warns of that.
+
+    A world refuses to offer both solves together, since the second would not stand beside the
+    first. One after the other they are offered, and the plan stops."""
     declare(site, a=structure("a"), b=structure("b"))
-    event, _ = settle(ae, site, selectors(site))
+    inputs = selectors(site)
+    refused_over_a_conflict(ae, site, inputs, "a", "b")
+    (assembly(site) / "b.ae").unlink()
+    solve(ae, site, inputs)
+    (assembly(site) / "b.ae").write_text(structure("b"))
+    event, _ = settle(ae, site, inputs)
     assert_conflict(event, "a", "b")
     assert UNCARRIED in findings(event), event
     assert [one for one in findings(event) if one[0] == "AE4175"] == shared_stretch("a", "b"), event

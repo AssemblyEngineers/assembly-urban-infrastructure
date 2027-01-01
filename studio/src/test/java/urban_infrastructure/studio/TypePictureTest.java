@@ -40,7 +40,7 @@ final class TypePictureTest {
   @Test
   void drawsEveryBuiltInTypeAndEveryBridgeTypeOfTheFixtureSite() throws IOException {
     var built = bridgeTypes("library/bridges.ae");
-    var written = new ArrayList<>(bridgeTypes("fixture/types.ae"));
+    var written = new ArrayList<>(bridgeTypes("fixture/bay/types.ae"));
     for (String design : List.of("covered", "buttress", "fan", "floating", "broken")) {
       written.addAll(bridgeTypes("fixture/unplanned/" + design + ".ae"));
     }
