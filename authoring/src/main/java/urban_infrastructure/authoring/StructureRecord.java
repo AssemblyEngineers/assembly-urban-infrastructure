@@ -1006,7 +1006,8 @@ final class StructureRecord {
                 + " a part that is bound to the lock, so the solve does not write over it. "
                 + back
                 + (cells.size() == 1 ? "" : ", and do the same at each of the others")
-                + ". A part's blocks are known while the part is in the design and the site holds"
+                + ". A part's blocks are known while the part is in the design and the "
+                + "assembly holds"
                 + " the receipt of the plan that placed them. For the blocks of a part that you"
                 + " took out of the design, roll that plan back, or restore the lock's blocks by"
                 + " hand.",

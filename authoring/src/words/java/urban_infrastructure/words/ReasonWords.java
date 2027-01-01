@@ -44,7 +44,7 @@ public final class ReasonWords {
   public static String place(String reason) {
     return switch (reason) {
       case "tight_bend" -> "the line can’t be laid at the offset past a bend that tight";
-      case "outside_site" -> "a block of the part would lie outside the site";
+      case "outside_site" -> "a block of the part would lie outside the assembly";
       case "keep_box" -> "it would lie in a keep box";
       case "protected" -> "it would lie in a box the site protects";
       case "in_roadway" -> "it would lie on the road, or in the clear height over it";

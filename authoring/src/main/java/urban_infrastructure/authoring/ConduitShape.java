@@ -454,7 +454,8 @@ record ConduitShape(
               List.of());
       if (!(lower.apply(List.of(sweep)) instanceof Lowered lowered)) {
         throw new Refusal(
-                "The conduit reaches outside the site.", StructureBlocks.around(line.stations()))
+                "The conduit reaches outside the assembly.",
+                StructureBlocks.around(line.stations()))
             .at(line.source());
       }
       var cells = new TreeMap<Position, Part>(ORDER);

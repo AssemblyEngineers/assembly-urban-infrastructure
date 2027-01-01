@@ -227,7 +227,7 @@ record ConduitDesign(
     Element type = types.get(name.text());
     if (type == null) {
       throw new IllegalArgumentException(
-          "its type " + name.text() + " is not a tunnel_type of the site.");
+          "its type " + name.text() + " is not a tunnel_type of the assembly.");
     }
     return type;
   }

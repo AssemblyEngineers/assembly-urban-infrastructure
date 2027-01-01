@@ -56,7 +56,8 @@ final class KeepOutTest {
 
     assertStop(
         refused,
-        "The site protects the box from [0, 60, 0] to [4, 64, 4], which the structure arch would"
+        "The assembly protects the box from [0, 60, 0] to [4, 64, 4], which the "
+            + "structure arch would"
             + " touch. If arch belongs there, it can be listed in the allows of that protection.",
         GARDEN,
         Optional.empty());

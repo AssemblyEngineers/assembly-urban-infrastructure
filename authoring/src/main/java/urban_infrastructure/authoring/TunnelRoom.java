@@ -56,7 +56,7 @@ record TunnelRoom(
     var at = new HashSet<Position>(laid);
     at.addAll(opening);
     if (site.isPresent() && !at.stream().allMatch(cell -> HostLine.contains(site.get(), cell))) {
-      return Optional.of("reach past the edge of the site");
+      return Optional.of("reach past the edge of the assembly");
     }
     if (request.keepOut().isPresent()) {
       KeepOut boxes = request.keepOut().get();

@@ -74,7 +74,7 @@ final class WallDrawing {
   }
 
   /// The ground beside the wall, an offset across from its line. The wall may stand right at the
-  /// edge of the site, where that offset has no columns. The solve does not need them, so the
+  /// edge of the assembly, where that offset has no columns. The solve does not need them, so the
   /// ground is not known there.
   private static SolvedDrawing.Track ground(
       StructureLine line,

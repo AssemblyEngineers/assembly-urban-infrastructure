@@ -194,7 +194,7 @@ final class TunnelLayout {
           .toList();
     }
     throw frame.stop(
-        "clear_height", -1, "clear_height", "the clear space reaches outside the site");
+        "clear_height", -1, "clear_height", "the clear space reaches outside the assembly");
   }
 
   /// Leaves each mouth its way in: what is clear space on the line just past an open end takes no

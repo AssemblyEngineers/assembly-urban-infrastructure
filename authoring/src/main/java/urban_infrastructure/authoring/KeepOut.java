@@ -107,7 +107,7 @@ public record KeepOut(Name structure, List<Box> keep, List<Box> protections) {
     for (Box box : protections) {
       if (touched.test(box)) {
         String reason =
-            "The site protects the box "
+            "The assembly protects the box "
                 + described(box)
                 + ", which the structure "
                 + structure.text()

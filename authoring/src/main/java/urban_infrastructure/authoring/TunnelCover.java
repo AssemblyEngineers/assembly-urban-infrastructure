@@ -395,7 +395,7 @@ final class TunnelCover {
     return new TunnelProfile(cover, at, under);
   }
 
-  /// Stops where a column needs ground above the top of the site.
+  /// Stops where a column needs ground above the top of the assembly.
   ///
   /// @throws Refusal naming the column
   void require(String subject, TunnelSurvey survey, StructureLine line) {
@@ -408,7 +408,7 @@ final class TunnelCover {
                 + column.top()
                 + " at "
                 + StructureBlocks.told(at)
-                + ", above the top of the site. Move the line deeper.";
+                + ", above the top of the assembly. Move the line deeper.";
         throw new Refusal(reason, new Box(at, at)).at(line.source());
       }
     }

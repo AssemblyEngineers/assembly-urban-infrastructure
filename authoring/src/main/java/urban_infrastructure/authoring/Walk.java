@@ -240,7 +240,7 @@ final class Walk implements Supports.Walked {
       }
     }
     throw new Refusal(
-        "The structure reaches " + side(across) + " of its line, which leaves the site.",
+        "The structure reaches " + side(across) + " of its line, which leaves the assembly.",
         around(path.corners()));
   }
 

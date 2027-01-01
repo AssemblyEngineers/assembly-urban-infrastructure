@@ -136,7 +136,7 @@ final class EngineRuleTest {
                     near, type, BRIDGE, line, TypeDeck.section(new Name("deck_5")), ground));
 
     assertEquals(
-        "The structure reaches 14 to the right of its line, which leaves the site.",
+        "The structure reaches 14 to the right of its line, which leaves the assembly.",
         refused.getMessage());
   }
 

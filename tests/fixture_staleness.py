@@ -18,7 +18,7 @@ from fixture_runtime import ROOT
 from fixture_structure import MOVED_ROAD_LINE, ROAD_LINE, edit
 from fixture_world import assembly, assembly_file, full
 
-# The design file and the solved members of each element of the site.
+# The design file and the solved members of each element of the assembly.
 ELEMENTS = {
     "road": ("road.ae", ROAD_FILES),
     "span": ("span.ae", STRUCTURE_FILES),

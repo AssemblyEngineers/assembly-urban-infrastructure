@@ -37,10 +37,10 @@ final class LineBlocks {
   /// The tag of the sections that the ends are placed from, which every part of a line outranks.
   private static final String ANCHOR = "a";
 
-  /// The Engine's cause for forms that reach outside the site, and what a stop says for it.
+  /// The Engine's cause for forms that reach outside the assembly, and what a stop says for it.
   private static final String OUTSIDE = "outside_bounds";
 
-  private static final String OUTSIDE_SAID = "a line reaches outside the site";
+  private static final String OUTSIDE_SAID = "a line reaches outside the assembly";
 
   private final Frame frame;
 
@@ -56,7 +56,7 @@ final class LineBlocks {
   /// it would between two braces in the order of the list: by the tag of the part, then to the
   /// later.
   ///
-  /// @throws Refusal when the Engine does not lower a line, as one that leaves the site
+  /// @throws Refusal when the Engine does not lower a line, as one that leaves the assembly
   static Map<Position, Part> lower(Frame frame, List<BraceLine> lines) {
     return new LineBlocks(frame, false).blocks(lines);
   }

@@ -141,7 +141,7 @@ record WeirDesign(
         throw refuse(
             problem,
             StructureMembers.PATH.name(),
-            "A point of the path of " + name + " is outside the site.");
+            "A point of the path of " + name + " is outside the assembly.");
       }
     }
     if (path.get(0).x() == path.get(1).x() && path.get(0).z() == path.get(1).z()) {

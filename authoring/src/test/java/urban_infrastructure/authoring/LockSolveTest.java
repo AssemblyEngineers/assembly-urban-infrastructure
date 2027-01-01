@@ -276,7 +276,8 @@ final class LockSolveTest {
         "The lock step has minecraft:iron_block at [0, 64, 0] in a gate column. It is neither what"
             + " the lock set there nor known to be built by a part that is bound to the lock, so the"
             + " solve does not write over it. Put minecraft:dark_oak_planks back there. A part's"
-            + " blocks are known while the part is in the design and the site holds the receipt of"
+            + " blocks are known while the part is in the design and the assembly holds "
+            + "the receipt of"
             + " the plan that placed them. For the blocks of a part that you took out of the design,"
             + " roll that plan back, or restore the lock's blocks by hand.",
         stopped.summary());
@@ -441,7 +442,7 @@ final class LockSolveTest {
             + " gate to one at its lower gate.");
 
     site.lock.put("path", List.of(at(0, 64, 0), at(500, 64, 0)));
-    assertStop(site, "path", "A point of the path of step is outside the site.");
+    assertStop(site, "path", "A point of the path of step is outside the assembly.");
 
     site.lock.put("path", List.of(at(0, 64, 0), at(0, 60, 0)));
     assertStop(site, "path", "The two points of the path of step are in one column.");
@@ -632,7 +633,8 @@ final class LockSolveTest {
     String edge = site.stopped().summary();
     assertTrue(
         edge.startsWith(
-            "The head wall at the upper gate of step cannot be tied in: at the edge of the site,"
+            "The head wall at the upper gate of step cannot be tied in: at the edge of "
+                + "the assembly,"
                 + " water still gets past its end at "),
         edge);
   }

@@ -190,7 +190,7 @@ final class RoadSolverTest {
     void aCornerOutsideTheSite() {
       var site = new TestSite(List.of(corner(0, DECK, 0), corner(64, DECK, 0)), 3);
 
-      assertStop(site, "Corner 2 of the road's line lies outside the site", "line", 1);
+      assertStop(site, "Corner 2 of the road's line lies outside the assembly", "line", 1);
     }
 
     @Test
@@ -273,7 +273,7 @@ final class RoadSolverTest {
     void aDeckWiderThanTheSite() {
       var site = new TestSite(bend(), 73);
 
-      assertStop(site, "wider than the site", "width", -1);
+      assertStop(site, "wider than the assembly", "width", -1);
     }
   }
 
@@ -358,7 +358,7 @@ final class RoadSolverTest {
     void aDeckThatLeavesTheSite() {
       var site = new TestSite(List.of(corner(0, DECK, -8), corner(20, DECK, -8)), 3);
 
-      assertStop(site, "The deck leaves the site at 0, -9", "width", -1);
+      assertStop(site, "The deck leaves the assembly at 0, -9", "width", -1);
       assertEquals(new Box(new Position(0, 0, -9), new Position(0, 127, -9)), site.stop().box());
     }
   }

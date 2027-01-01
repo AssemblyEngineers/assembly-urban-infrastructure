@@ -330,7 +330,7 @@ final class CopyTunnelTest {
 
     var result = site.survey();
     var stop = assertInstanceOf(Stopped.class, result, result::toString);
-    assertTrue(stop.summary().contains("top of the site"), stop.summary());
+    assertTrue(stop.summary().contains("top of the assembly"), stop.summary());
   }
 
   @Test

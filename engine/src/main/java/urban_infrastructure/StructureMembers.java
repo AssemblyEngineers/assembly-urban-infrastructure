@@ -140,7 +140,7 @@ public final class StructureMembers {
   /// @param defaultKit the kit of a structure that names none, as a library's id, a colon and a
   ///   path, such as `urban_infrastructure:kits/plain_stone.aekit`
   /// @param defaultType the name of the type of a structure that names none, such as
-  ///   [#BRIDGE_TYPE]. It is an element of the site or of a component's library
+  ///   [#BRIDGE_TYPE]. It is an element of the assembly or of a component's library
   /// @return the declarations, in a list the caller can add the kind's own to
   public static List<Declaration> declarations(String defaultKit, String defaultType) {
     var declarations = new ArrayList<Declaration>();

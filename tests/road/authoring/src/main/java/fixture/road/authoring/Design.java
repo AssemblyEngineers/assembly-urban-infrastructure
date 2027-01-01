@@ -73,7 +73,7 @@ record Design(
     for (int i = 0; i < corners.size(); i++) {
       Position corner = corners.get(i);
       if (!contains(bounds, corner)) {
-        throw refuse(i, "Corner " + (i + 1) + " of the road's line lies outside the site.");
+        throw refuse(i, "Corner " + (i + 1) + " of the road's line lies outside the assembly.");
       }
 
       Position before = i == 0 ? null : corners.get(i - 1);
@@ -140,7 +140,7 @@ record Design(
     long span =
         Math.max(bounds.max().x() - bounds.min().x(), bounds.max().z() - bounds.min().z()) + 1;
     if (width > span) {
-      throw refuseWidth("A deck " + width + " blocks wide is wider than the site.", bounds);
+      throw refuseWidth("A deck " + width + " blocks wide is wider than the assembly.", bounds);
     }
     if (width > Profile.MAX_WIDTH) {
       throw refuseWidth(

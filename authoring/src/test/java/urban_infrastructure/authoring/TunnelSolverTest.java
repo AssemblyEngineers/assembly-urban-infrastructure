@@ -635,7 +635,7 @@ final class TunnelSolverTest {
       BridgeSite site = tunnel();
       site.blocks.put(new Position(20, 67, 1), block);
 
-      assertStops(site, "Where it is ground on this site, list it in extra_natural", "path");
+      assertStops(site, "Where it is ground in this assembly, list it in extra_natural", "path");
     }
   }
 

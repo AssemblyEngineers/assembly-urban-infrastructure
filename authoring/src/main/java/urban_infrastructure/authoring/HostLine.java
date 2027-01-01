@@ -80,7 +80,7 @@ record HostLine(LaidLine laid, List<Position> roadway) {
     }
   }
 
-  /// Reads the host that the solve's target names, refusing one that reaches outside the site
+  /// Reads the host that the solve's target names, refusing one that reaches outside the assembly
   /// before any of it is laid.
   ///
   /// The target's kind declares a digest read of the member that names the host, which orders the
@@ -205,14 +205,14 @@ record HostLine(LaidLine laid, List<Position> roadway) {
     for (int i = 0; i < corners.size(); i++) {
       Position at = corners.get(i);
       if (!contains(site, at)) {
-        throw refusal(host, "has corner " + (i + 1) + " of its line outside the site");
+        throw refusal(host, "has corner " + (i + 1) + " of its line outside the assembly");
       }
     }
 
     long width = width(host);
     long span = Math.max(site.max().x() - site.min().x(), site.max().z() - site.min().z()) + 1;
     if (width > span) {
-      throw refusal(host, "is " + width + " blocks wide, which is wider than the site");
+      throw refusal(host, "is " + width + " blocks wide, which is wider than the assembly");
     }
   }
 

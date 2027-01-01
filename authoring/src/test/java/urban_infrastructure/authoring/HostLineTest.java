@@ -593,11 +593,11 @@ final class HostLineTest {
     var high = List.of(new Position(0, 128, 0), new Position(4, 128, 0));
     var line = List.of(new Position(0, 70, 0), new Position(4, 70, 0));
 
-    assertRefused(Map.of("line", far, "width", 3L), "corner 2 of its line outside the site");
-    assertRefused(Map.of("line", high, "width", 3L), "corner 1 of its line outside the site");
+    assertRefused(Map.of("line", far, "width", 3L), "corner 2 of its line outside the assembly");
+    assertRefused(Map.of("line", high, "width", 3L), "corner 1 of its line outside the assembly");
     assertRefused(Map.of("line", line, "width", 129L), "129 blocks wide, which is wider");
     assertRefused(
-        Map.of("line", line, "width", 1_000_000_000_000_001L), "which is wider than the site");
+        Map.of("line", line, "width", 1_000_000_000_000_001L), "which is wider than the assembly");
     assertEquals(5 * 127, read(Map.of("line", line, "width", 127L)).roadway().size());
   }
 

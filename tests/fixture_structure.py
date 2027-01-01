@@ -24,7 +24,7 @@ from fixture_world import LOCK, assembly, full, state
 
 COMPONENT = "structurefixture"
 STRUCTURES = ("arc", "ramp", "over", "span")
-# The design file and the solved members of each element of the site.
+# The design file and the solved members of each element of the assembly.
 ELEMENTS = {
     "post": ("post.ae", "column"),
     "road": ("road.ae", ROAD_FILES),
@@ -447,7 +447,7 @@ STOPS = (
     (
         "arc",
         (ARC_PATH, "path = [[0, -60, 29], [0, -60, 19], [10, -60, 19]]"),
-        "The structure reaches 1 to the left of its line, which leaves the site.",
+        "The structure reaches 1 to the left of its line, which leaves the assembly.",
         None,
     ),
     # A step that the line does not show, beside the sharp corner of two climbing slants.
@@ -757,7 +757,8 @@ def stop_for_a_protection(ae, site, inputs):
         site,
         inputs,
         "ramp",
-        "The site protects the box from [20, -58, 24] to [20, -58, 24], which the structure ramp"
+        "The assembly protects the box from [20, -58, 24] to [20, -58, 24], which the "
+        "structure ramp"
         " would touch. If ramp belongs there, it can be listed in the allows of that protection.",
         None,
     )

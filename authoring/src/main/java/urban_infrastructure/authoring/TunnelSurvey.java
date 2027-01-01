@@ -385,7 +385,7 @@ final class TunnelSurvey {
                 + ", which somebody built. Move the line or take it away."
                 + (VanillaTraits.logs().contains(block)
                     ? ""
-                    : " Where it is ground on this site, list it in extra_natural of settings"
+                    : " Where it is ground in this assembly, list it in extra_natural of settings"
                         + " earthworks.")
                 + advice,
             at);
@@ -485,7 +485,7 @@ final class TunnelSurvey {
   /// cell, natural or built, or the longest run where none is that long. Air and plants, as in a
   /// dry cave, are passed over, and the count starts anew above them. The surface of a crossed
   /// roadway is the last block that counts, since its road clears what stands over it. Water, lava,
-  /// any other block that is not solid and the top of the site end the count.
+  /// any other block that is not solid and the top of the assembly end the count.
   private Cover over(Position roof, long least) {
     long count = 0;
     long longest = 0;

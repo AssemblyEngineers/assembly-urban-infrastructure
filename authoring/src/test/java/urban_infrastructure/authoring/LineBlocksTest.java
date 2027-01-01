@@ -92,7 +92,7 @@ final class LineBlocksTest {
   @Test
   void aLineThatTheEngineRefusesAsOutsideTheSiteSaysSoAtItsRecord() {
     assertEquals(
-        "The type t cannot be laid out: record 2 of braces: a line reaches outside the site.",
+        "The type t cannot be laid out: record 2 of braces: a line reaches outside the assembly.",
         stop(refusing("outside_bounds")));
   }
 
@@ -100,7 +100,7 @@ final class LineBlocksTest {
   void aLineWithAnEndThatIsNotLoweredStopsAtItsRecord() {
     for (Position end : List.of(new Position(6, 66, 3), new Position(6, 68, 3))) {
       assertEquals(
-          "The type t cannot be laid out: record 2 of braces: a line reaches outside the site.",
+          "The type t cannot be laid out: record 2 of braces: a line reaches outside the assembly.",
           stop(without(end)));
     }
   }

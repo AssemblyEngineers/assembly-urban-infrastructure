@@ -284,7 +284,7 @@ final class JoinedEndsTest {
   @Test
   void aColumnAtTheSitesEdgeIsStillTheBridges() {
     List<Position> corners = List.of(at(0, -500), at(60, -500));
-    // As the Engine does, this one refuses a line that leaves the site.
+    // As the Engine does, this one refuses a line that leaves the assembly.
     Function<List<Form>, Lowering> inside =
         forms -> {
           Lowering laid = TypeSite.engine().apply(forms);

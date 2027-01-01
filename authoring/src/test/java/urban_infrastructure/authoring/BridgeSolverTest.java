@@ -822,7 +822,8 @@ final class BridgeSolverTest {
         keep.summary());
     assertEquals("keep", member(keep));
     assertEquals(
-        "The site protects the box from [20, 64, -1] to [20, 65, 1], which the structure arch would"
+        "The assembly protects the box from [20, 64, -1] to [20, 65, 1], which the "
+            + "structure arch would"
             + " touch. If arch belongs there, it can be listed in the allows of that protection.",
         protection.summary());
     assertEquals(Optional.empty(), protection.stops().getFirst().subject());
@@ -1631,7 +1632,7 @@ final class BridgeSolverTest {
     // stand a block outside.
     BridgeSite site = BridgeSite.straight("std_bents", 6);
     site.bridge.put("path", List.of(new Position(0, 64, 62), new Position(6, 64, 62)));
-    // As the Engine does, say of a slot with a point outside the site that it is outside.
+    // As the Engine does, say of a slot with a point outside the assembly that it is outside.
     site.relaid = lowering -> outsidePast(lowering, site.bounds.max().z());
 
     site.solved();

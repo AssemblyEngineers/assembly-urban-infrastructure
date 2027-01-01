@@ -80,7 +80,7 @@ final class HeadWall {
       for (long row = 0; row < run.rows(); row++) {
         Position next = shape.column(run.plane() + run.inward() * row, edge);
         if (!HostLine.contains(site, new Position(next.x(), site.min().y(), next.z()))) {
-          throw host.untied().apply("at the edge of the site", open);
+          throw host.untied().apply("at the edge of the assembly", open);
         }
       }
       for (long row = 0; row < run.rows(); row++) {

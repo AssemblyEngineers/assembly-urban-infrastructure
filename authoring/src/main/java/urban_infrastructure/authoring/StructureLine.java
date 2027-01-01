@@ -252,7 +252,7 @@ public record StructureLine(
                     + at.y()
                     + ", "
                     + at.z()
-                    + "], is outside the site.",
+                    + "], is outside the assembly.",
                 new Box(at, at))
             .at(subject(structure, PATH, i));
       }

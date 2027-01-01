@@ -194,7 +194,7 @@ final class StructureLineTest {
 
     assertStop(
         refused(Map.of("path", path)),
-        "Corner 2 of the path of arch, at [30000000, 70, 0], is outside the site.",
+        "Corner 2 of the path of arch, at [30000000, 70, 0], is outside the assembly.",
         box(30_000_000, 70, 0, 30_000_000, 70, 0),
         Optional.of(subject("path", 1)));
   }

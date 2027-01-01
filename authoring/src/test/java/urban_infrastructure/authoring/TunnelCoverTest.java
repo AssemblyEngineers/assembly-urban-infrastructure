@@ -686,7 +686,8 @@ final class TunnelCoverTest {
 
     assertStops(
         site,
-        "needs the ground over its roof up to Y 128 at [0, 127, -3], above the top of the site.",
+        "needs the ground over its roof up to Y 128 at [0, 127, -3], above the top of "
+            + "the assembly.",
         "path");
   }
 

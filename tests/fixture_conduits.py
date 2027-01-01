@@ -394,9 +394,9 @@ def stops_of_members(ae_runtime, target):
             "takes 1 to 65", name="first.ae")
 
         (assembly(ground.site) / "second.ae").unlink()
-        # One that leaves the site stops itself alone.
+        # One that leaves the assembly stops itself alone.
         edge = ((8, FLOOR, 0), (56, FLOOR, 0))
-        ground.stops(conduit("second", edge), "which leaves the site", name="second.ae")
+        ground.stops(conduit("second", edge), "which leaves the assembly", name="second.ae")
         ran = run(ground.ae, ground.site, "solve", "--stale", *ground.inputs, expect=1)
         assert [event["element"] for event in ran if event["event"] == "job"][-1] == "second", ran
 

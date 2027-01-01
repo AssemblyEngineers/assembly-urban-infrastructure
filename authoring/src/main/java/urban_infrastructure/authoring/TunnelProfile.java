@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 ///   its earthwork has run
 /// @param at the highest cell of the tunnel in the column that has that least, or null
 /// @param under what lies over that run there: a block, [#CAVE] or [#SKY], or null where it is a
-///   road's surface or the top of the site
+///   road's surface or the top of the assembly
 record TunnelProfile(long[] cover, @Nullable Position[] at, @Nullable String[] under) {
   static final long NONE = Long.MAX_VALUE;
 

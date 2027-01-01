@@ -163,7 +163,8 @@ lowerer both call it, so they cannot disagree about which inputs count or in wha
 | A file with the right checksum that breaks this document, the drawing section included | `Saved solution is damaged`, with the field and the byte, and that the file has to be deleted |
 | A whole file with a part of a class for which the reading kind gives no role | A sentence naming the class. The lowerer gives its number, and the host reader gives its name and says the caller gives no role for it |
 
-The Engine runs no solver, on any element of the site, while a lowerer refuses in words of its own.
+The Engine runs no solver, on any element of the assembly, while a lowerer refuses in words of its
+own.
 Only `stale_solution` lets a solve run and replace the file. The last two rows are the exceptions
 on purpose: a merge or a cut gives a wrong checksum, so only a defect in a component leads to them,
 and a silent solve would hide it.

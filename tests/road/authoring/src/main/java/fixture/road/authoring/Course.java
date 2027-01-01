@@ -100,7 +100,7 @@ record Course(Design design, int[] knots, List<Position> stations, List<Position
       var cell = new Position(column.x(), bounds.min().y(), column.z());
       if (!Design.contains(bounds, cell)) {
         throw design.refuseWidth(
-            "The deck leaves the site at " + column.x() + ", " + column.z() + ".",
+            "The deck leaves the assembly at " + column.x() + ", " + column.z() + ".",
             new Box(cell, new Position(column.x(), bounds.max().y(), column.z())));
       }
     }

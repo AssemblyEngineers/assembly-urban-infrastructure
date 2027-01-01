@@ -466,7 +466,7 @@ final class FixtureSite {
       return new Lowered(cells, Map.of());
     }
     if (forms.getFirst() instanceof Form.Sweep) {
-      // As the Engine does, a sweep that leaves the site is refused.
+      // As the Engine does, a sweep that leaves the assembly is refused.
       var laid = (Lowered) BridgeSite.lower(forms);
       boolean inside = laid.cells().keySet().stream().allMatch(at -> HostLine.contains(BOUNDS, at));
       return inside ? built(laid) : new LoweringRefused(List.of("outside_bounds"));

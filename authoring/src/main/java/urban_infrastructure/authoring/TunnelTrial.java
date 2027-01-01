@@ -139,7 +139,8 @@ public final class TunnelTrial {
     var bore = bore(type, request, layout, lowered);
     if (bore.covered().stream().anyMatch(column -> column.top() > proposal.site().max().y())) {
       return refused(
-          "The tunnel needs ground over its roof above the top of the site. Move the line deeper.");
+          "The tunnel needs ground over its roof above the top of the assembly. Move the "
+              + "line deeper.");
     }
     var tests =
         new CheckRequest(

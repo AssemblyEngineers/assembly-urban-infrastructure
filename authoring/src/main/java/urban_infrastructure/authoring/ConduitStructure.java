@@ -273,7 +273,7 @@ final class ConduitStructure extends StructureDesign {
     return keepOut;
   }
 
-  /// The box round the line, widened by the size and the lining, and up to the top of the site
+  /// The box round the line, widened by the size and the lining, and up to the top of the assembly
   /// where there are shafts.
   @Override
   protected Box declared() {
@@ -1056,7 +1056,7 @@ final class ConduitStructure extends StructureDesign {
   ///
   /// @param shapes the conduits of the network, the own one among them
   /// @param foreign the shafts of the others
-  /// @param top the height of the top of the site
+  /// @param top the height of the top of the assembly
   /// @param thin the columns of its own where less than the least cover is meant
   static CheckConduit asked(
       List<ConduitShape> shapes,

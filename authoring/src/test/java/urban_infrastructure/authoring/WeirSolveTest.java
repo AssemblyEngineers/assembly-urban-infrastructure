@@ -345,7 +345,7 @@ final class WeirSolveTest {
     assertStop(site, "path", "The two points of the path of spill are in one column.");
 
     site.weir.put("path", List.of(at(0, 64, 0), at(500, 64, 0)));
-    assertStop(site, "path", "A point of the path of spill is outside the site.");
+    assertStop(site, "path", "A point of the path of spill is outside the assembly.");
   }
 
   @Test
@@ -453,7 +453,8 @@ final class WeirSolveTest {
     String edge = site.stopped().summary();
     assertTrue(
         edge.startsWith(
-            "The head wall of the weir spill cannot be tied in: at the edge of the site, water still"
+            "The head wall of the weir spill cannot be tied in: at the edge of the "
+                + "assembly, water still"
                 + " gets past its end at "),
         edge);
   }
