@@ -10,7 +10,7 @@ import shutil
 
 import shipped_kits
 from fixture_acceptance import STRUCTURE_FILES, accept_solution
-from fixture_ae import run, solve_stale
+from fixture_ae import approved, run, solve_stale
 from fixture_bridge import TREE_STATES, tree
 from fixture_capture import AIR, MIN_Y, planned_cells, save_capture
 from fixture_kits import with_hand_built
@@ -114,7 +114,7 @@ class Cased:
 
     def solve(self):
         """Solve and accept what is pending, and give each summary by element."""
-        results = solve_stale(self.ae, self.site, self.inputs)
+        results = approved(self.ae, self.site, self.inputs, solve_stale(self.ae, self.site, self.inputs))
         for name, result in results.items():
             assert result["outcome"] == "done", (name, result["report"]["summary"])
             file, members = self.designs[name]

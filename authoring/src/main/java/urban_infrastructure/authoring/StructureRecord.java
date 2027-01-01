@@ -90,6 +90,10 @@ final class StructureRecord {
   private static final BlockState WATER = new BlockState("minecraft:water", Map.of("level", "0"));
 
   private final Problem problem;
+
+  /// The problem as the history reads it, which for a wall shows the pools that [DugPools] refills.
+  private final Problem ground;
+
   private final List<String> replaceable;
   private final GroundHistory history;
 
@@ -205,12 +209,14 @@ final class StructureRecord {
         lastParts
             .map(cells -> where(cells, part -> part.tag().equals(Fixtures.PART_TAG)))
             .orElse(Set.of());
-    GroundHistory read = history(problem, replaceable);
+    ground = wall ? DugPools.under(problem) : problem;
+    GroundHistory read = history(ground, replaceable);
     rewatered = rewatered(read);
     shown = turned(rewatered);
     List<SolvedCell> lastCells = last.map(HostSlots::cells).orElse(List.of());
     Plan plan = shownOf(lastCells);
     showFirst(read, lastCells, plan);
+    showAsRecorded(read);
     unclosed = sealed && written.stream().anyMatch(this::runsOverGround);
     showAirWhereFilledOver(read, written);
     if (!fixtures) {
@@ -409,7 +415,7 @@ final class StructureRecord {
           .ifPresent(there -> doubtful.put(at, there));
     }
     if (!doubtful.isEmpty()) {
-      GroundHistory other = history(new Reread(problem, turned(doubtful)), replaceable);
+      GroundHistory other = history(new Reread(ground, turned(doubtful)), replaceable);
       doubtful.entrySet().removeIf(cell -> !accounts(other, cell.getKey(), cell.getValue()));
     }
     return doubtful;
@@ -543,6 +549,28 @@ final class StructureRecord {
         filled.put(at, there.get());
         shown.put(at, asFirst(read, at, first));
       }
+    }
+  }
+
+  /// Has the history shown its first block at each claimed cell that a refilled pool makes it stop
+  /// at. A record can count on the block that stands there, such as the bed of a pool. A solve that
+  /// was dropped can count on the ground under a pool that is still planned and stays dug.
+  private void showAsRecorded(GroundHistory read) {
+    if (ground == problem) {
+      return;
+    }
+    SnapshotWorld standing = problem.world();
+    SnapshotWorld undug = DugPools.beforeAnyPool(problem);
+    for (Position at : originals.keySet()) {
+      if (stopAt(read, at).isEmpty()) {
+        continue;
+      }
+      String first = read.originalBlock(at);
+      Stream.of(standing, undug)
+          .flatMap(view -> StructureBlocks.block(view, at).stream())
+          .filter(there -> there.block().equals(first))
+          .findFirst()
+          .ifPresent(there -> shown.put(at, there));
     }
   }
 
@@ -932,7 +960,7 @@ final class StructureRecord {
 
   /// The history as it reads the world with [#shown] in place of the captured blocks.
   private GroundHistory seen(GroundHistory read) {
-    return shown.isEmpty() ? read : history(new Reread(problem, shown), replaceable);
+    return shown.isEmpty() ? read : history(new Reread(ground, shown), replaceable);
   }
 
   /// Has the history shown what the last solve set at each claimed cell of its waterway, air where
@@ -1311,7 +1339,7 @@ final class StructureRecord {
   /// the captured one everywhere else. A recorded block has its states where the last formation
   /// claims its cell, and is its name alone where not.
   SnapshotWorld before() {
-    return new Before(problem.world(), history, problem.bounds(), originals, followed, recalled);
+    return new Before(ground.world(), history, problem.bounds(), originals, followed, recalled);
   }
 
   /// [#before] without the water that has come to stand at a cell of the element's own that was air
@@ -1328,7 +1356,7 @@ final class StructureRecord {
             others.put(at, AIR);
           }
         });
-    return new Before(problem.world(), history, problem.bounds(), originals, others, recalled);
+    return new Before(ground.world(), history, problem.bounds(), originals, others, recalled);
   }
 
   /// Whether water has come to a cell of the element's that was air or a plant before it: into a

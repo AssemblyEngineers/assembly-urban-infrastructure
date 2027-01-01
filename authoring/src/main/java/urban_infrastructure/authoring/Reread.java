@@ -26,16 +26,16 @@ import org.assemblyengine.extension.api.space.Position;
 /// A problem whose captured world shows these blocks at these cells, and is the same in all else.
 /// Earthworks' history reads the world only through its problem, so this is what tells it to take a
 /// block for the one it recorded.
-record Reread(Problem problem, Map<Position, BlockState> shown, boolean drained)
+record Reread(Problem problem, Map<Position, BlockState> shown, SnapshotWorld base)
     implements Problem {
   Reread(Problem problem, Map<Position, BlockState> shown) {
-    this(problem, shown, false);
+    this(problem, shown, problem.world());
   }
 
   /// The problem with no water running in its world, to read a history whose cells water has run
   /// into since.
   static Reread drained(Problem problem) {
-    return new Reread(problem, Map.of(), true);
+    return new Reread(problem, Map.of(), new Drained(problem.world()));
   }
 
   /// The world as it was captured, for a message that names what stands in a cell which the solve
@@ -46,8 +46,7 @@ record Reread(Problem problem, Map<Position, BlockState> shown, boolean drained)
 
   @Override
   public SnapshotWorld world() {
-    SnapshotWorld now = drained ? new Drained(problem.world()) : problem.world();
-    return new Shown(now, shown);
+    return new Shown(base, shown);
   }
 
   @Override
@@ -93,6 +92,11 @@ record Reread(Problem problem, Map<Position, BlockState> shown, boolean drained)
   @Override
   public Map<Position, BlockState> firstBlocks(List<Position> positions) {
     return problem.firstBlocks(positions);
+  }
+
+  @Override
+  public Map<Position, BlockState> originalBlocks(List<Position> positions) {
+    return problem.originalBlocks(positions);
   }
 
   @Override

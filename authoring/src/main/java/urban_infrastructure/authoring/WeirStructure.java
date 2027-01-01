@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
@@ -201,7 +202,7 @@ final class WeirStructure extends StructureDesign {
   List<Position> emptied() {
     if (emptied == null) {
       var cells = new ArrayList<>(laid().emptied);
-      Set<Position> dams = standing(cells);
+      Set<Position> dams = standing(cells, design.world());
       cells.removeIf(dams::contains);
       formerSources = oldSources();
       cells.removeAll(formerSources);
@@ -261,9 +262,63 @@ final class WeirStructure extends StructureDesign {
     return emptied();
   }
 
+  /// The dam's footing in the cells that the weir takes in the columns of a planned pool. Without
+  /// this weir the dam has its footing higher there than with it, and its next solve takes it down
+  /// in the plan that builds the weir. So the weir reads those cells as they were before the dam: a
+  /// cell that it claimed as air would not agree with the dam on what stood there.
+  @Override
+  Map<Position, BlockState> givesWayTo() {
+    if (design.dam().isEmpty()) {
+      return Map.of();
+    }
+    Set<Position> footing = standing(openCells(), design.problem().world());
+    if (footing.isEmpty()) {
+      return Map.of();
+    }
+    Map<Position, BlockState> first =
+        design.problem().firstBlocks(footing.stream().sorted(FixtureChanges.ORDER).toList());
+    // Where water ran into the weir's opening before the dam laid its footing there again, the
+    // Engine knows that water as the first block. The dam still knows the ground.
+    Map<Position, BlockState> dams =
+        first.values().stream().anyMatch(StructureRecord::flows)
+            ? StructureRecord.claimsOf(design.problem(), design.dam().get().name())
+            : Map.of();
+    NaturalGround natural = NaturalGround.read(design.problem());
+    var before = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);
+    first.forEach((at, was) -> {
+      BlockState ground =
+          StructureRecord.flows(was) ? dams.getOrDefault(at, StructureRecord.AIR) : was;
+      // Only where the dam took the place of rock or soil is its footing. What stands higher is
+      // the dam's wall, which stays in the weir's opening until the dam's own solve takes it out.
+      NaturalGround.Kind kind = natural.kindOf(ground);
+      if (kind == NaturalGround.Kind.ROCK || kind == NaturalGround.Kind.SOIL) {
+        before.put(at, ground);
+      }
+    });
+    return before;
+  }
+
+  /// The cells of the side walls and of what the weir keeps empty, over a planned pool, but for
+  /// those that hold what the weir built.
+  private List<Position> openCells() {
+    var cells = new ArrayList<Position>(laid().emptied);
+    laid()
+        .solid
+        .forEach((column, run) -> {
+          for (long y = run.bottom(); y <= run.top(); y++) {
+            cells.add(new Position(column.x(), y, column.z()));
+          }
+        });
+    StructureRecord record = StructureRecord.open(design.problem());
+    cells.removeIf(at ->
+        !design.terrain().toBeDug(at.x(), at.z())
+            || record.claimedAt(at) != null && record.accountsFor(at));
+    return cells;
+  }
+
   /// The cells among some that hold a block of the dam. Who built is asked only where something
   /// stands that no ground is made of.
-  private Set<Position> standing(List<Position> cells) {
+  private Set<Position> standing(List<Position> cells, SnapshotWorld world) {
     if (design.dam().isEmpty()) {
       return Set.of();
     }
@@ -271,7 +326,7 @@ final class WeirStructure extends StructureDesign {
     List<Position> built =
         cells.stream()
             .filter(at ->
-                StructureBlocks.block(design.world(), at)
+                StructureBlocks.block(world, at)
                     .filter(there -> !SupportBlocks.AIR.contains(there.block()))
                     .filter(there -> !SupportBlocks.WATER.contains(there.block()))
                     .filter(there -> !natural.test(there.block()))

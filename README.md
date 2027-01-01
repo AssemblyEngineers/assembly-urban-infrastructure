@@ -3672,6 +3672,16 @@ another one and taking the weir out each make the dam's solve stale. A dam whose
 longer keeps clear of the pool, and may set its footing into it again. Only the footing is moved: the
 dam's body stands where its batter takes it, as over a pool that is dug.
 
+A pool under a spillway can leave or get smaller while the dam stays. The dam then reads the ground
+as it was before that pool was dug, so the earthwork can fill it again, also when the weir goes with
+the pool or went before it. This needs three things:
+
+* The earthwork that dug the pool fits the dam.
+* Every spillway that stays on the dam names a pool in `lower`. One that names none takes whatever
+  water stands there, so the dam then leaves all of it where it is.
+* The snapshot that the dam solves from is newer than the last apply, or the Engine can't say what
+  stood there before.
+
 Where nothing can bear the footing that low, the dam stands as it would without the pool, and the
 spillway stops and says to dig the pool first: solve and apply the water body alone, and then the dam
 and its weir. Where the ground just past the pool bears higher than its bed, a wide footing joins

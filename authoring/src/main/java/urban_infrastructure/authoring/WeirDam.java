@@ -56,9 +56,7 @@ record WeirDam(
               + " = yes`.");
     }
     TypeSpec.Wall type = type(problem, dam);
-    boolean holds =
-        dam.has(Wall.HOLDS.name()) ? dam.choice(Wall.HOLDS.name()) == 1 : type.holdsWater();
-    if (!holds) {
+    if (!holds(dam, type)) {
       throw refuse(
           problem,
           "The wall " + name.text() + " holds no water, so it needs no spillway. Name a dam.");
@@ -113,6 +111,20 @@ record WeirDam(
           throw refuse(problem, why);
         });
     return read;
+  }
+
+  /// Whether the wall that is solved holds water, without which it can have no spillway. Its type
+  /// is read as its own solve reads it, so that the question adds nothing to what the solve asks
+  /// for.
+  static boolean solvesWater(Problem problem) {
+    Element wall = problem.element();
+    Name type = wall.elementOrDefault(StructureMembers.TYPE);
+    var read = StructureType.read(problem, type, StructureType.Kind.WALL);
+    return holds(wall, read.spec().requiredWall());
+  }
+
+  private static boolean holds(Element dam, TypeSpec.Wall type) {
+    return dam.has(Wall.HOLDS.name()) ? dam.choice(Wall.HOLDS.name()) == 1 : type.holdsWater();
   }
 
   /// The water level at which a spillway takes the water of a dam, empty where the dam can have no
