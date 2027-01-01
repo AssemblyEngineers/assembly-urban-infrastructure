@@ -180,7 +180,7 @@ final class TunnelGuardTest {
             .summary()
             .contains(
                 "cannot propose its protection, since arch_guard is the name of an element of the"
-                    + " site. Rename that element, or take guard out of the tunnel."),
+                    + " assembly. Rename that element, or take guard out of the tunnel."),
         stopped.summary());
   }
 

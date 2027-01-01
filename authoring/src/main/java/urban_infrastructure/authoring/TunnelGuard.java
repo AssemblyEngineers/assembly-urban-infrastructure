@@ -141,9 +141,8 @@ final class TunnelGuard {
                   + tunnel.text()
                   + " cannot propose its protection, since "
                   + name.text()
-                  + " is the name of an element of the assembly. Rename that element, or "
-                  + "take guard out"
-                  + " of the tunnel.",
+                  + " is the name of an element of the assembly. Rename that element, or take"
+                  + " guard out of the tunnel.",
               box.get())
           .at(new StopSubject(tunnel, Tunnel.GUARD.name()));
     }

@@ -1,7 +1,7 @@
 """Convert a site that an `ae` with sites left behind, and hold the world to what that `ae` did with
 it: the plan, the unchanged repeat, the next solve and the rollback.
 
-`old_site/built` was made with `ae` 0.5.2, Earthworks 0.1.8 and Infrastructure at a3de1ee6, over a
+`old_site/built` was made with `ae` 0.5.2, Earthworks 0.1.8 and Infrastructure at 48810d12, over a
 synthetic capture of a valley: a bridge, and a dam with a spillway over a pool that Earthworks digs,
 where the dam saves a record of the pool beside its solved file. The designs were solved, accepted,
 planned and applied against the scripted mod, then solved and planned again over what was built.
