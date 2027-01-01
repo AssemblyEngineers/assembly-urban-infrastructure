@@ -428,6 +428,12 @@ about, as in `at 24 -56 13 to 39 -56 19`.
 | `a support would stand in water` | Move the ends of the path away from the water, or set `in_water = yes` on the bridge. |
 | `This tree cannot be cleared`, or too few `clear blocks above` | Cut the trees at the place the reason names. |
 
+`ae solve --stale` is also refused, with AE8026, while two elements claim the same cell. It accepts
+all its solutions or none, and together they would leave a design that can't be planned. Run
+`ae plan`, whose AE3004 findings name the elements that conflict, and move or take out one of them.
+Until then you can still solve an element alone by its name. Do so for each one that is stale when
+you want the plan to show the whole conflict.
+
 ## Limits
 
 What each kind can't do. Each group links the section that explains it.

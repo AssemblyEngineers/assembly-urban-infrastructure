@@ -235,7 +235,7 @@ def wallTunnelJar = fixtureComponents.map { it.file('walltunnelfixture.jar') }
 // Installing the assembled component exercises the real loader's bytecode checks.
 tasks.register('fixtureSite', Exec) {
     group = 'verification'
-    description = 'Installs the pinned components into an offline site under build/fixture.'
+    description = 'Installs the pinned components into an offline world under build/fixture.'
     dependsOn componentJar, ':postEngine:postJar', ':roadEngine:roadJar',
         ':structureEngine:structureJar', ':wallTunnelEngine:wallTunnelJar'
     inputs.files(configurations.earthworksComponent)
