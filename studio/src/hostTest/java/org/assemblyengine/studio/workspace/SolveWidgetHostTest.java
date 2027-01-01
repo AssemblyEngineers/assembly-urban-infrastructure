@@ -254,9 +254,9 @@ class SolveWidgetHostTest {
       UrbanInfrastructureHostTest.startOfPreview(window);
 
       select(window, "wall_1");
-      awaitWidget(window, "Solve main.wall_1. Needs solve. Wait for the current solve to finish.");
+      awaitWidget(window, "Solve bay.wall_1. Needs solve. Wait for the current solve to finish.");
       select(window, "bridge_1");
-      awaitWidget(window, "Solve main.bridge_1. Solving. Wait for the current solve to finish.");
+      awaitWidget(window, "Solve bay.bridge_1. Solving. Wait for the current solve to finish.");
       select(window, "wall_1");
       accept(window, "bridge_1");
 
@@ -277,12 +277,12 @@ class SolveWidgetHostTest {
       awaitOffered(window, "wall_1", "Solved");
 
       select(window, null);
-      awaitWidget(window, "Solve main.wall_1. Selects main.wall_1 and solves it.");
+      awaitWidget(window, "Solve bay.wall_1. Selects bay.wall_1 and solves it.");
       window.run("solve.last-element");
 
       UrbanInfrastructureHostTest.startOfPreview(window);
       assertEquals(window.element("wall_1"), edt(() -> window.view.selectedElementForTest()));
-      awaitWidget(window, "Solve main.wall_1. Solving. Wait for the current solve to finish.");
+      awaitWidget(window, "Solve bay.wall_1. Solving. Wait for the current solve to finish.");
     }
   }
 

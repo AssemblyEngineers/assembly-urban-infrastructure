@@ -134,8 +134,7 @@ tasks.register('studioHostSite', Exec) {
     workingDir rootProject.projectDir
     commandLine 'python3', '-E', '-B', 'tests/studio_host_site.py',
         rootProject.layout.buildDirectory.dir('fixture').get().asFile.absolutePath,
-        hostSite.get().asFile.absolutePath,
-        "${rootProject.runtimeDirectory}/ae"
+        hostSite.get().asFile.absolutePath
 }
 
 // The three runs take their classes from the one hostTest set. Each paints off screen.

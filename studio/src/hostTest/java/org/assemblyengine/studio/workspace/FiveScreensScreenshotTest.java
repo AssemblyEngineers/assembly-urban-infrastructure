@@ -181,7 +181,7 @@ class FiveScreensScreenshotTest {
           Theme.LIGHT,
           () ->
               window.view.view3dPane().isSeeThrough()
-                  && window.shows("in front of main.passage partly transparent")
+                  && window.shows("in front of bay.passage partly transparent")
                   && keyed(window, "urban_infrastructure/openings", "Earthwork opening")
                   && keyed(window, "urban_infrastructure/cover", "Cover")
                   // The bore, the ribs and the lamps are among the cells that are seen through to.
@@ -324,7 +324,7 @@ class FiveScreensScreenshotTest {
       var start = UrbanInfrastructureHostTest.startOfPreview(window);
       // The card stands before the engine has named what it will solve.
       window.await(() -> !named(start).isEmpty(), "the elements of the preview");
-      assertEquals(List.of("main.cut_face", "main.grade"), edt(() -> named(start)));
+      assertEquals(List.of("bay.cut_face", "bay.grade"), edt(() -> named(start)));
       // The earthwork is stale because the wall it is fitted to changed.
       Callable<Boolean> waits =
           () ->
@@ -336,7 +336,7 @@ class FiveScreensScreenshotTest {
       shoot(window, "screen-5-solve-stale", theme, waits);
       UrbanInfrastructureHostTest.startPreview(window);
       awaitReview(window, 2);
-      assertEquals(List.of("1. main.cut_face", "2. main.grade"), reviewed(window));
+      assertEquals(List.of("1. bay.cut_face", "2. bay.grade"), reviewed(window));
       shoot(
           window,
           "screen-5-solved-in-order",
@@ -358,7 +358,7 @@ class FiveScreensScreenshotTest {
     return all(card(start), JComponent.class, line -> "solvePreviewElement".equals(line.getName()))
         .stream()
         .map(line -> line.getAccessibleContext().getAccessibleName())
-        .filter(name -> name.matches("main\\.(cut_face|grade)"))
+        .filter(name -> name.matches("bay\\.(cut_face|grade)"))
         .toList();
   }
 

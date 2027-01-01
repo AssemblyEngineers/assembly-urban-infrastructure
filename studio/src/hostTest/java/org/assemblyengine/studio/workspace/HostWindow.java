@@ -2,7 +2,6 @@ package org.assemblyengine.studio.workspace;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
 import java.awt.Container;
@@ -21,7 +20,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 import javax.swing.AbstractButton;
 import javax.swing.JComponent;
 import javax.swing.JTextField;
@@ -152,7 +150,6 @@ final class HostWindow implements AutoCloseable {
   static HostWindow open(Path temporary, Theme theme, Path source, String ready) throws Exception {
     var root = temporary.resolve("site");
     copy(source, root);
-    convert(root);
     var preferences =
         new StudioPreferences(temporary.resolve("state").resolve("preferences.properties"));
     preferences.setEnginePath(Path.of(System.getProperty("urban_infrastructure.ae")));
@@ -170,17 +167,6 @@ final class HostWindow implements AutoCloseable {
     var window = new HostWindow(root, preferences, Theme.DARK, WorkspaceEngine.none());
     window.awaitModules();
     return window;
-  }
-
-  /// Turns a copied site into a world with the one assembly `main`, as a user does before Studio
-  /// opens it. The worlds of `studioHostSite` are left as they are; the fixture and the gate's
-  /// ground are still sites.
-  static void convert(Path site) throws Exception {
-    if (Files.exists(site.resolve("world.ae"))) return;
-    var preview = ae(site, "world", "convert", "--assembly", "main", "--preview");
-    var confirm = Pattern.compile("--confirm (sha256:[0-9a-f]{64})").matcher(preview);
-    assertTrue(confirm.find(), preview);
-    ae(site, "world", "convert", "--assembly", "main", "--confirm", confirm.group(1));
   }
 
   /// Runs the pinned `ae` in `directory` and gives what it printed.

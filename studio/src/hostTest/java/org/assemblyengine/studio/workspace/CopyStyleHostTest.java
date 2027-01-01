@@ -160,16 +160,16 @@ class CopyStyleHostTest {
     }
   }
 
-  /// Studio writes what a module proposes into the assembly it shows. A converted world's is `main`
-  /// and the new world's is `yard`, so a folder taken as given would be noticed in one.
+  /// Studio writes what a module proposes into the assembly it shows. The fixture's is `bay` and
+  /// the new world's is `yard`, so a folder taken as given would be noticed in one.
   ///
   /// The bridge and the kit are undone before the solve, because Studio 0.6.0 undoes an accepted
   /// solve and then refuses to undo any accept before it.
   @ParameterizedTest
-  @ValueSource(strings = {"main", "yard"})
+  @ValueSource(strings = {"bay", "yard"})
   void writesIntoTheAssemblyAndUndoTakesItBack(String assembly) throws Exception {
     var prepared = CopyStyleSteps.withArch(temporary, 9);
-    if (!assembly.equals("main")) {
+    if (!assembly.equals("bay")) {
       prepared = CopyStyleSteps.inNewWorld(prepared, temporary.resolve("new"), assembly);
     }
     try (var window = HostWindow.open(temporary, Theme.DARK, prepared)) {

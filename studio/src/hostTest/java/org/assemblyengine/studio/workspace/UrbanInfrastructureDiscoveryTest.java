@@ -26,7 +26,6 @@ class UrbanInfrastructureDiscoveryTest {
   @Test
   void findsTheModuleOfTheBuiltComponentBesideEarthworks() throws Exception {
     var fixture = UrbanInfrastructureSite.copyTo(temporary.resolve("site"));
-    HostWindow.convert(fixture.site());
     var preferences = fixture.preferences(temporary.resolve("state"));
     preferences.setEnginePath(Path.of(System.getProperty("urban_infrastructure.ae")));
     var built = fingerprint(Path.of(System.getProperty("urban_infrastructure.jar")));
