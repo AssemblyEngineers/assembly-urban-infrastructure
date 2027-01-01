@@ -24,6 +24,15 @@ import urban_infrastructure.Weir;
 /// An earthwork fills a pool that shrinks or goes only where the dam lets it, and the dam holds its
 /// columns at the ground it reads. Read as it stands, the old bed would keep the dam down there for
 /// good.
+///
+/// A column is read as it was only where the pool there leaves or gets smaller: an earthwork that
+/// fits the dam dug it, and it is not planned as deep again. A pool that such an earthwork keeps
+/// and no spillway names reads as ground too, which is safe, as the earthwork digs it again in the
+/// same plan. A solve can't ask whether the water body of a pool is still in the design, so the
+/// world is read as it stands in two more cases. One is every column of a dam with a spillway that
+/// stays and names no `lower`, since that spillway takes the water of the world. The other is a
+/// column with water that an earthwork not fitting the dam dug, as that earthwork does not dig
+/// around the dam.
 final class DugPools implements SnapshotWorld {
   private static final String WATER = "minecraft:water";
   private static final Name FITS = new Name("fits");
@@ -80,6 +89,10 @@ final class DugPools implements SnapshotWorld {
     List<Element> weirs = problem.peers(Weir.KIND);
     for (Element weir : weirs) {
       if (weir.has(Weir.DAM.name()) && weir.element(Weir.DAM.name()).equals(dam.name())) {
+        // A spillway without a lower pool takes the water of the world, whichever pool it is.
+        if (!weir.has(Weir.LOWER.name()) && !TakeOut.removed(weir)) {
+          return problem;
+        }
         own.add(weir.name());
       }
     }
@@ -119,7 +132,7 @@ final class DugPools implements SnapshotWorld {
 
   /// The cells of one column that a dig changed, as they were before it. A column with water at the
   /// dam's level is its lake. The edge of a pool can be cut with no water in it, so the air that an
-  /// earthwork left counts too.
+  /// earthwork left counts too. Water that stays keeps its whole column as it is.
   private Map<Long, BlockState> refilled(Position column) {
     var cut = new ArrayList<Position>();
     var water = new HashSet<Position>();
@@ -147,6 +160,9 @@ final class DugPools implements SnapshotWorld {
       return Map.of();
     }
     Map<Position, Builder> builders = problem.builders(cut);
+    if (water.stream().anyMatch(at -> stays(builders.get(at)))) {
+      return Map.of();
+    }
     boolean edge = cut.stream().anyMatch(at -> !water.contains(at) && !builders.containsKey(at));
     boolean beside = edge && besideDugWater(column);
     var dug =
@@ -168,18 +184,21 @@ final class DugPools implements SnapshotWorld {
         && own.contains(by.element());
   }
 
-  /// Whether a cell was dug: it holds water from any other element or air that an earthwork fitting
-  /// the dam left. A cut also leaves air that names no builder, which counts beside dug water. Only
-  /// the cells that first held a block get one back.
-  private boolean dugBy(@Nullable Builder builder, boolean water, boolean beside) {
-    if (builder == null) {
-      return !water && beside;
-    }
-    Name by = builder.element();
-    return water ? !own.contains(by) : diggers.contains(by);
+  /// Whether water was dug by an element that does not dig it again around the dam. Water of the
+  /// world and of the spillways themselves is no one's pool.
+  private boolean stays(@Nullable Builder water) {
+    return water != null && !own.contains(water.element()) && !diggers.contains(water.element());
   }
 
-  /// Whether this column or one next to it holds water that another element put under the level.
+  /// Whether a cell was dug: an earthwork that fits the dam left its water or air. A cut also
+  /// leaves air that names no builder, which counts beside dug water. Only the cells that first
+  /// held a block get one back.
+  private boolean dugBy(@Nullable Builder builder, boolean water, boolean beside) {
+    return builder == null ? !water && beside : diggers.contains(builder.element());
+  }
+
+  /// Whether this column or one next to it holds water dug under the level by an earthwork that
+  /// fits the dam.
   private boolean besideDugWater(Position column) {
     var around =
         List.of(
@@ -201,7 +220,7 @@ final class DugPools implements SnapshotWorld {
       }
     }
     return !water.isEmpty()
-        && problem.builders(water).values().stream().anyMatch(by -> !own.contains(by.element()));
+        && problem.builders(water).values().stream().anyMatch(by -> diggers.contains(by.element()));
   }
 
   /// Whether the pool planned over a column is dug at least this far down again, so that the dam

@@ -89,7 +89,8 @@ def earth(pools, fits=FITS):
 def declare(case, design, earthwork):
     named = tuple(name for name in ("dam", "spill") if f" {name} {{" in design)
     case.write("dam.ae", design, named)
-    case.write("grade.ae", earthwork, ("grade",), "solved")
+    works = tuple(re.findall(r"^earthwork (\w+) \{", earthwork, re.M))
+    case.write("grade.ae", earthwork, works, "solved")
 
 
 def removed(design, *names):
@@ -680,6 +681,48 @@ def a_pool_that_leaves_from_under_a_spillway(runtime, target):
             take_out_the_rest(label, case, gone, bare_ground, wet)
 
 
+def work(name, box, fits):
+    return grade(box, fits).replace("earthwork grade", f"earthwork {name}")
+
+
+def a_pool_that_stays_under_a_spillway(runtime, target):
+    """A spillway that names no pool takes the water of the world, and an earthwork that doesn't fit
+    the dam doesn't dig its pool again around it. The dam leaves such water where it is, and each
+    case settles in one plan. Only the dam and the spillway may build into it.
+    """
+    capture, box = shaped((4, 4), ground)
+    unnamed = DESIGN.replace("  lower = pool\n", "")
+    dug = grade(AREA, ("pool",)) + pool(0)
+    lake = work("grade", ((9, -19, 3), (55, 26, 33)), ("dam", "spill", "lake")) + LAKE
+    apart = work("works", ((9, -19, 34), (55, 26, 43)), ("pool",)) + pool(0)
+    # A narrow pool under a narrow spillway, and beside it another that a second earthwork dug.
+    narrow = pool(0, points=((27, 35), (34, 35), (34, 38), (27, 38)))
+    foot = work("foot", ((9, -19, 34), (35, 26, 43)), ("dam", "spill", "pool")) + narrow
+    other = water_body("other", [(37, 35), (40, 35), (40, 40), (37, 40)], 0, 3)
+    right = work("works", ((36, -19, 34), (55, 26, 43)), ("other",)) + other
+    for label, first, then in (
+        ("no lower, the pool dug first", ("", dug), (unnamed, earth(pool(0)))),
+        ("lower removed later", (DESIGN, earth(pool(0))), (unnamed, earth(pool(0)))),
+        ("no lower, the pool of a second earthwork", ("", apart), (unnamed, lake + apart)),
+        (
+            "a second pool beside the first",
+            ("", right),
+            (DESIGN.replace("clear_width = 5", "clear_width = 3"), lake + foot + right),
+        ),
+    ):
+        with private_site(target) as site:
+            case = Wet(runtime / "ae", site, capture, box)
+            declare(case, *first)
+            settle(case)
+            water = [at for at, cell in case.now().items() if cell == block("water", level="0")]
+            declare(case, *then)
+            solved, wrote = settle(case)
+            lost = sorted(at for at in water if case.now()[at] != block("water", level="0"))
+            print(f"{label}: solved {solved}, wrote {wrote} cells, {len(lost)} of the water lost")
+            masonry = (FOOTING, block("stone_bricks"))
+            assert water and all(case.now()[at] in masonry for at in lost), (label, lost[:8])
+
+
 POOL_CHECKS = (
     a_spillway_over_a_dug_pool,
     a_dam_that_stands_before_its_pool_is_planned,
@@ -691,4 +734,5 @@ POOL_CHECKS = (
     a_weir_added_to_a_dam_over_a_shallow_pool,
     a_dam_solves_again_over_a_take_out_that_was_dropped,
     a_pool_that_leaves_from_under_a_spillway,
+    a_pool_that_stays_under_a_spillway,
 )
