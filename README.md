@@ -39,9 +39,13 @@ Start with the ones that come with the extension, then
 
 ## What it looks like
 
-A bridge over a lake, seven blocks wide:
+A bridge over a lake, seven blocks wide, with at least three blocks clear over the water:
 
 ```
+settings urban_infrastructure {
+  clear_over_water = 3
+}
+
 bridge lake_bridge {
   path = [[72, -45, 54], [72, -42, 72], [72, -42, 98], [72, -45, 116]]
   width = 7
@@ -67,7 +71,8 @@ Report a bug or suggest an idea in the [issues](https://github.com/AssemblyEngin
 
 ## Working on Urban Infrastructure
 
-You need Java 25.
+You need Java 25, Python 3.10 or newer, and a GitHub token that can read packages. The full build also
+needs the Engine runtime. [Build and check](docs/reference.md#build-and-check) explains each.
 
 - [Reference](docs/reference.md): every kind of structure, its limits, building, testing and the API
   for other extensions
