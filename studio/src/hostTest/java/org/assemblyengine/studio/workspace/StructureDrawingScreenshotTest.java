@@ -68,7 +68,7 @@ class StructureDrawingScreenshotTest {
       DrawnSite.select(window, "arch");
       DrawnSite.awaitLayers(window, BRIDGE_LAYERS);
       Files.writeString(
-          window.site.resolve("settings.ae"),
+          window.assembly.resolve("settings.ae"),
           "settings urban_infrastructure {\n  clear_over_road = 10\n  clear_over_water = 6\n}\n");
       window.await(
           () -> {

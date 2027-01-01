@@ -13,8 +13,10 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
@@ -62,15 +64,64 @@ final class CopyStyleSteps {
     onEdt(() -> button(question, words).doClick(0));
   }
 
-  /// Writes the site that Copy style is asked on with a bridge of its own in `copied.ae`, of this
+  /// Writes the world that Copy style is asked on with a bridge of its own in `copied.ae`, of this
   /// width and not yet solved.
   static Path withArch(Path temporary, int width) throws IOException {
     var prepared = temporary.resolve("prepared");
     HostWindow.copy(HostWindow.beside("bents"), prepared);
     Files.writeString(
-        prepared.resolve("copied.ae"),
+        HostWindow.assemblyFolder(prepared).resolve("copied.ae"),
         "bridge arch {\n  path = [[8, 12, 44], [68, 12, 44]]\n  width = " + width + "\n}\n");
     return prepared;
+  }
+
+  /// The same ground and designs as a new world, whose one assembly has the name given: made by
+  /// `ae`, given the jars and the captures of the world at `from`, and its assembly's files.
+  static Path inNewWorld(Path from, Path made, String assembly) throws Exception {
+    Files.createDirectories(made);
+    // The box of the gorge, which is what the captured ground covers.
+    HostWindow.ae(
+        made,
+        "world",
+        "create",
+        "gorge",
+        "--assembly",
+        assembly,
+        "--dimension",
+        "minecraft:overworld",
+        "--min",
+        "0,-64,0",
+        "--max",
+        "79,31,63");
+    var add = new ArrayList<>(List.of("component", "add"));
+    try (var jars = Files.list(from.resolve(".ae-world/components"))) {
+      for (var jar : jars.sorted().toList()) add.addAll(List.of("--file", jar.toString()));
+    }
+    HostWindow.ae(made, add.toArray(String[]::new));
+    // Adding a component installs it. The designs may use it once the header of the world says so.
+    var uses =
+        Files.readAllLines(from.resolve("world.ae")).stream()
+            .filter(line -> line.strip().startsWith("uses "))
+            .findFirst()
+            .orElseThrow();
+    var header = made.resolve("world.ae");
+    Files.writeString(
+        header,
+        Files.readString(header).replace("  language = 1\n", "  language = 1\n" + uses + "\n"));
+    for (String kept : List.of(".ae-world/registry", ".ae-world/snapshots")) {
+      HostWindow.copy(from.resolve(kept), made.resolve(kept));
+    }
+    var of = HostWindow.assemblyFolder(from);
+    var into = made.resolve(assembly);
+    try (var files = Files.walk(of)) {
+      for (var file : files.filter(Files::isRegularFile).toList()) {
+        var name = of.relativize(file);
+        if (name.toString().equals("assembly.ae")) continue;
+        Files.createDirectories(into.resolve(name).getParent());
+        Files.copy(file, into.resolve(name));
+      }
+    }
+    return made;
   }
 
   /// Draws the built bents on a box, accepts what the survey proposes and gives the offer that
@@ -194,13 +245,15 @@ final class CopyStyleSteps {
     return seen.size();
   }
 
-  /// The site's files with their bytes, without what Studio and the Engine keep in `.ae`.
+  /// The world's files with their bytes, without what Studio and the Engine keep in `.ae-world`.
   static Map<String, String> files(Path site) throws IOException {
     var held = new TreeMap<String, String>();
     try (var walk = Files.walk(site)) {
       for (var file : walk.toList()) {
         var relative = site.relativize(file).toString();
-        if (!Files.isRegularFile(file) || relative.startsWith(".ae/")) continue;
+        if (!Files.isRegularFile(file)
+            || relative.startsWith(".ae/")
+            || relative.startsWith(".ae-world/")) continue;
         held.put(relative, HexFormat.of().formatHex(Files.readAllBytes(file)));
       }
     }

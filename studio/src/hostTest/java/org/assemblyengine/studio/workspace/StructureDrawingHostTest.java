@@ -182,7 +182,7 @@ class StructureDrawingHostTest {
       awaitLabel(window, UI + "clearance", "lane: 8 clear");
 
       Files.writeString(
-          window.site.resolve("settings.ae"),
+          window.assembly.resolve("settings.ae"),
           "settings urban_infrastructure {\n  clear_over_road = 10\n  clear_over_water = 6\n}\n");
 
       awaitLabel(window, UI + "clearance", "lane: 8 clear, 10 needed");

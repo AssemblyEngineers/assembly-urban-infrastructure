@@ -28,6 +28,12 @@ final class Pointer {
     click(component, edt(() -> component.getWidth() / 2), edt(() -> component.getHeight() / 2));
   }
 
+  /// Clicks the middle of a component within this turn of the event thread, for a check that
+  /// nothing may follow before its click. On the event thread.
+  void clickInThisTurn(Component component) {
+    send(component, component.getWidth() / 2, component.getHeight() / 2, true);
+  }
+
   /// Clicks this pixel of a component, which has to be the one on top there.
   void click(Component component, int x, int y) throws Exception {
     click(component, x, y, true);
@@ -40,23 +46,25 @@ final class Pointer {
   }
 
   private void click(Component component, int x, int y, boolean press) throws Exception {
-    onEdt(() -> {
-      Screenshots.layOut(root);
-      var at = SwingUtilities.convertPoint(component, x, y, root);
-      var target = under(at);
-      if (!SwingUtilities.isDescendingFrom(target, component)) {
-        throw new AssertionError(
-            "The pixel " + at + " has " + target.getClass() + " on it, not " + component);
-      }
-      var local = SwingUtilities.convertPoint(root, at, target);
-      send(target, MouseEvent.MOUSE_ENTERED, local, 0, 0);
-      send(target, MouseEvent.MOUSE_MOVED, local, 0, 0);
-      if (press) {
-        send(target, MouseEvent.MOUSE_PRESSED, local, InputEvent.BUTTON1_DOWN_MASK, 1);
-      }
-      send(target, MouseEvent.MOUSE_RELEASED, local, 0, 1);
-      send(target, MouseEvent.MOUSE_CLICKED, local, 0, 1);
-    });
+    onEdt(() -> send(component, x, y, press));
+  }
+
+  private void send(Component component, int x, int y, boolean press) {
+    Screenshots.layOut(root);
+    var at = SwingUtilities.convertPoint(component, x, y, root);
+    var target = under(at);
+    if (!SwingUtilities.isDescendingFrom(target, component)) {
+      throw new AssertionError(
+          "The pixel " + at + " has " + target.getClass() + " on it, not " + component);
+    }
+    var local = SwingUtilities.convertPoint(root, at, target);
+    send(target, MouseEvent.MOUSE_ENTERED, local, 0, 0);
+    send(target, MouseEvent.MOUSE_MOVED, local, 0, 0);
+    if (press) {
+      send(target, MouseEvent.MOUSE_PRESSED, local, InputEvent.BUTTON1_DOWN_MASK, 1);
+    }
+    send(target, MouseEvent.MOUSE_RELEASED, local, 0, 1);
+    send(target, MouseEvent.MOUSE_CLICKED, local, 0, 1);
   }
 
   /// Selects the tree row under the middle of the row's label. A tree throws on a press where there

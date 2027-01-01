@@ -5,6 +5,7 @@ import static org.assemblyengine.studio.workspace.InspectorSections.FACTS;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import org.assemblyengine.studio.theme.Theme;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -27,21 +28,20 @@ class InspectorScreenshotTest {
       var lamps = new StringBuilder("fixtures posts {\n  carries = lane\n");
       lamps.append("  part = lamp_single\n  side = right\n  offset = 3\n  every = 2\n");
       lamps.append("  keep = [{ box = { min = [8, -64, 7] max = [24, -40, 13] } }]\n}\n");
-      Files.writeString(window.site.resolve("lamps.ae"), lamps);
-      DrawnSite.solve(window);
+      DrawnSite.solve(window, Map.of("lamps.ae", lamps));
       DrawnSite.select(window, "arch");
       // The window is too narrow for the Inspector to stand open beside the views.
       window.run("view.inspector");
       InspectorSections.await(window, FACTS, "Supports at stations");
       shoot(window, "inspector-solved", theme);
 
-      var own = window.site.resolve("data/kits/own.aekit");
+      var own = window.assembly.resolve("data/kits/own.aekit");
       Files.createDirectories(own.getParent());
-      try (var files = Files.walk(window.site.resolve(".ae/libraries"))) {
+      try (var files = Files.walk(window.root.resolve(".ae-world/libraries"))) {
         var shipped = files.filter(file -> file.endsWith("data/kits/plain_stone.aekit"));
         Files.copy(shipped.findFirst().orElseThrow(), own);
       }
-      var design = window.site.resolve("crossing.ae");
+      var design = window.assembly.resolve("crossing.ae");
       String asDrawn = Files.readString(design);
       Files.writeString(
           design,
@@ -61,15 +61,20 @@ class InspectorScreenshotTest {
       shoot(window, "inspector-fixtures", theme);
 
       Files.writeString(
-          window.site.resolve("lamps.ae"),
+          window.assembly.resolve("lamps.ae"),
           "fixtures posts {\n  carries = arch\n  slot = parapet\n  part = lamp_single\n}\n");
       InspectorSections.await(window, FACTS, "Slot on arch");
       shoot(window, "inspector-slot", theme);
 
-      Files.writeString(
-          window.site.resolve("settings.ae"),
-          "settings urban_infrastructure {\n  clear_over_road = 10\n}\n");
-      Files.writeString(design, asDrawn);
+      var settings = window.assembly.resolve("settings.ae");
+      window.changeOutside(
+          () -> {
+            Files.writeString(
+                settings, "settings urban_infrastructure {\n  clear_over_road = 10\n}\n");
+            Files.writeString(design, asDrawn);
+          },
+          settings,
+          design);
       DrawnSite.select(window, "arch");
       // With the shipped kit again, the sentence says that Studio has read the setting.
       InspectorSections.await(window, FACTS, "Needs solving. Something it was solved from");

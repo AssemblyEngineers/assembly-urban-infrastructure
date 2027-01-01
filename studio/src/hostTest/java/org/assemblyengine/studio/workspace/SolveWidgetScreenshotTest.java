@@ -29,7 +29,7 @@ class SolveWidgetScreenshotTest {
       SolveWidgetHostTest.press(window);
       UrbanInfrastructureHostTest.startOfPreview(window);
       SolveWidgetHostTest.awaitWidget(
-          window, "Solve bridge_1. Solving. Wait for the current solve to finish.");
+          window, "Solve main.bridge_1. Solving. Wait for the current solve to finish.");
       paint(window, "solve-solving", theme);
 
       SolveWidgetHostTest.accept(window, "bridge_1");

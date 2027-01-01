@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.awt.BorderLayout;
 import java.awt.Container;
 import java.awt.Rectangle;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
@@ -62,10 +63,13 @@ final class MouseSite {
   }
 
   private AbstractButton button(String what, Predicate<AbstractButton> wanted) throws Exception {
-    Predicate<AbstractButton> ready =
-        found -> wanted.test(found) && Buttons.acts(found) && found.getWidth() > 0;
+    var ready = ready(wanted);
     window.await(() -> !buttons(ready).isEmpty(), what);
     return edt(() -> buttons(ready).getFirst());
+  }
+
+  private static Predicate<AbstractButton> ready(Predicate<AbstractButton> wanted) {
+    return found -> wanted.test(found) && Buttons.acts(found) && found.getWidth() > 0;
   }
 
   private List<AbstractButton> buttons(Predicate<AbstractButton> wanted) {
@@ -121,12 +125,20 @@ final class MouseSite {
         actionId + " to take a click");
   }
 
-  /// Presses the button that a module puts in a toolbar or a header, once it is offered.
+  /// Presses the button that a module puts in a toolbar or a header, once it is offered. As in
+  /// [HostWindow#press], the check and the click are one turn of the event thread.
   void offered(String actionId) throws Exception {
     var name = "extension-action-" + actionId;
-    var button = button("the button of " + actionId, found -> name.equals(found.getName()));
-    window.await(() -> window.reason(actionId) == null, actionId + " to be offered");
-    pointer.click(button);
+    Predicate<AbstractButton> named = found -> name.equals(found.getName());
+    button("the button of " + actionId, named);
+    window.await(() -> clickOffered(actionId, ready(named)), actionId + " to be offered");
+  }
+
+  private boolean clickOffered(String actionId, Predicate<AbstractButton> wanted) {
+    var found = buttons(wanted);
+    if (found.isEmpty() || window.reason(actionId) != null) return false;
+    pointer.clickInThisTurn(found.getFirst());
+    return true;
   }
 
   /// Presses Solve on the preview until the preview is gone. A design that was checked again since
@@ -168,6 +180,8 @@ final class MouseSite {
 
   /// Presses a button that was looked up.
   void press(AbstractButton button) throws Exception {
+    // A button far down the Inspector has to be scrolled to first.
+    reveal(button);
     pointer.click(button);
   }
 
@@ -204,13 +218,15 @@ final class MouseSite {
   void select(String file, String element) throws Exception {
     var tree = edt(() -> all(window.view, JTree.class, found -> found.getWidth() > 0)).getFirst();
     window.await(() -> row(tree, file) >= 0, "the Site row of " + file);
+    // A file's row has its own name, and an element's row has its name in the world.
+    var name = element.equals(file) ? file : window.element(element);
     // The row of a new element can come late, and the arrow of an open file would close it.
-    if (edt(() -> row(tree, element) < 0 && !tree.isExpanded(row(tree, file)))) {
+    if (edt(() -> row(tree, name) < 0 && !tree.isExpanded(row(tree, file)))) {
       var bounds = edt(() -> tree.getRowBounds(row(tree, file)));
       pointer.click(tree, bounds.x - 8, bounds.y + bounds.height / 2);
     }
-    window.await(() -> row(tree, element) >= 0, "the Site row of " + element);
-    pointer.select(tree, edt(() -> row(tree, element)));
+    window.await(() -> row(tree, name) >= 0, "the Site row of " + name);
+    pointer.select(tree, edt(() -> row(tree, name)));
   }
 
   private static int row(JTree tree, String words) {
@@ -331,14 +347,19 @@ final class MouseSite {
           var model = choices.getModel();
           for (int i = 0; i < model.getSize(); i++) {
             var row = (ReferenceList.Reference) model.getElementAt(i);
-            if (element.equals(row.name())) {
+            if (window.element(element).equals(row.name())) {
               // The press would select the row, and a list throws on a press without a screen.
               choices.setSelectedIndex(i);
               choices.ensureIndexIsVisible(i);
               return choices.getCellBounds(i, i);
             }
           }
-          throw new AssertionError("The list of " + member + " does not offer " + element);
+          var offered = new ArrayList<String>();
+          for (int i = 0; i < model.getSize(); i++) {
+            offered.add(((ReferenceList.Reference) model.getElementAt(i)).name());
+          }
+          throw new AssertionError(
+              "The list of " + member + " does not offer " + element + ": " + offered);
         });
     new Pointer(popup).release(choices, cell.x + 20, cell.y + cell.height / 2);
   }
@@ -448,7 +469,7 @@ final class MouseSite {
     var form = edt(this::planForm);
     onEdt(() -> {
       window.dialogs.clear();
-      PlanCapture.present(form, window.dialogs::add);
+      PlanCapture.present(form, window.world, window.dialogs::add);
     });
     press("plan.again");
     window.await(() -> !window.dialogs.isEmpty(), "the Create plan form");
@@ -501,7 +522,7 @@ final class MouseSite {
             list -> {
               var model = list.getModel();
               for (int i = 0; i < model.getSize(); i++) {
-                if (element.equals(model.getElementAt(i))) return true;
+                if (window.element(element).equals(model.getElementAt(i))) return true;
               }
               return false;
             })

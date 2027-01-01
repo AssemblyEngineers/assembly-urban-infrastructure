@@ -213,7 +213,9 @@ class SolveWidgetHostTest {
 
       press(window);
       UrbanInfrastructureHostTest.startOfPreview(window);
-      awaitWidget(window, "Solve " + name + ". Solving. Wait for the current solve to finish.");
+      awaitWidget(
+          window,
+          "Solve " + window.element(name) + ". Solving. Wait for the current solve to finish.");
 
       accept(window, name);
       awaitOffered(window, name, "Solved");
@@ -252,9 +254,9 @@ class SolveWidgetHostTest {
       UrbanInfrastructureHostTest.startOfPreview(window);
 
       select(window, "wall_1");
-      awaitWidget(window, "Solve wall_1. Needs solve. Wait for the current solve to finish.");
+      awaitWidget(window, "Solve main.wall_1. Needs solve. Wait for the current solve to finish.");
       select(window, "bridge_1");
-      awaitWidget(window, "Solve bridge_1. Solving. Wait for the current solve to finish.");
+      awaitWidget(window, "Solve main.bridge_1. Solving. Wait for the current solve to finish.");
       select(window, "wall_1");
       accept(window, "bridge_1");
 
@@ -275,12 +277,12 @@ class SolveWidgetHostTest {
       awaitOffered(window, "wall_1", "Solved");
 
       select(window, null);
-      awaitWidget(window, "Solve wall_1. Selects wall_1 and solves it.");
+      awaitWidget(window, "Solve main.wall_1. Selects main.wall_1 and solves it.");
       window.run("solve.last-element");
 
       UrbanInfrastructureHostTest.startOfPreview(window);
-      assertEquals("wall_1", edt(() -> window.view.selectedElementForTest()));
-      awaitWidget(window, "Solve wall_1. Solving. Wait for the current solve to finish.");
+      assertEquals(window.element("wall_1"), edt(() -> window.view.selectedElementForTest()));
+      awaitWidget(window, "Solve main.wall_1. Solving. Wait for the current solve to finish.");
     }
   }
 
@@ -290,7 +292,7 @@ class SolveWidgetHostTest {
   void saysThatASolvePressedRightAfterAnEditFailed() throws Exception {
     write(temporary, BRIDGE);
     try (var window = HostWindow.open(temporary)) {
-      onEdt(() -> window.view.editorPanel().open(Path.of("widget.ae")));
+      onEdt(() -> window.view.editorPanel().open(window.inWorld("widget.ae")));
       window.await(() -> window.design("widget.ae").contains("width = 5"), "the text");
       select(window, "bridge_1");
       awaitOffered(window, "bridge_1", "Needs solve");
@@ -375,7 +377,7 @@ class SolveWidgetHostTest {
       details(window);
 
       window.await(() -> opened(window.view, REMEDY), "the reason in the details of the stop");
-      assertFalse(Files.exists(window.site.resolve("data/solved/tunnel_1.solved")));
+      assertFalse(Files.exists(window.assembly.resolve("data/solved/tunnel_1.solved")));
     }
   }
 
@@ -390,12 +392,11 @@ class SolveWidgetHostTest {
         && Stream.of(container.getComponents()).anyMatch(child -> opened(child, words));
   }
 
-  /// Writes the structures into the site that the window will be opened on in `temporary`.
+  /// Writes the structures into the world that the window will be opened on in `temporary`.
   static void write(Path temporary, Structure... structures) throws Exception {
-    var site = Files.createDirectories(temporary.resolve("site"));
     var design = new StringBuilder();
     for (var structure : structures) design.append(structure.block()).append('\n');
-    Files.writeString(site.resolve("widget.ae"), design);
+    Files.writeString(HostWindow.prepare(temporary).resolve("widget.ae"), design);
   }
 
   /// Draws the path of a bridge at this Z with the tool that is starting, and waits until the
@@ -413,7 +414,7 @@ class SolveWidgetHostTest {
   }
 
   static void select(HostWindow window, String element) throws Exception {
-    onEdt(() -> window.view.selectElementForTest(element));
+    onEdt(() -> window.view.selectElementForTest(window.element(element)));
   }
 
   /// The button of the run widget, or null while the toolbar hides it. On the event thread.
@@ -440,7 +441,7 @@ class SolveWidgetHostTest {
 
   /// Waits for the run widget to offer the module's own solve of the element with this standing.
   static void awaitOffered(HostWindow window, String element, String standing) throws Exception {
-    awaitWidget(window, "Solve " + element + ". " + standing);
+    awaitWidget(window, "Solve " + window.element(element) + ". " + standing);
     window.await(
         () ->
             widget(window).isEnabled()
@@ -453,7 +454,7 @@ class SolveWidgetHostTest {
   }
 
   static void accept(HostWindow window, String element) throws Exception {
-    var solved = window.site.resolve("data/solved/" + element + ".solved");
+    var solved = window.assembly.resolve("data/solved/" + element + ".solved");
     UrbanInfrastructureHostTest.startPreview(window);
     window.run("proposal.accept");
     window.await(() -> Files.exists(solved), "the accepted solution");

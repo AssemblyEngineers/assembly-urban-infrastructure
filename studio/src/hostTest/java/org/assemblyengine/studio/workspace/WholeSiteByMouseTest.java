@@ -70,7 +70,7 @@ class WholeSiteByMouseTest {
     for (var placement : PLACEMENTS) placement.place().in(window, mouse);
     solveAndAccept(window, mouse);
     mouse.createPlan();
-    assertPlan(window.site);
+    assertPlan(window);
   }
 
   /// A truss over the valley that carries the street, its type chosen in the Inspector.
@@ -80,7 +80,7 @@ class WholeSiteByMouseTest {
     mouse.addSetting("type");
     window.awaitDesign(DESIGN, "type = ");
     mouse.awaitReread();
-    mouse.press(mouse.labeled("std_truss"));
+    mouse.press(mouse.labeled(window.element("std_truss")));
     window.awaitDesign(DESIGN, "type = std_truss");
     mouse.press("view.site");
     mouse.write(DESIGN);
@@ -135,7 +135,6 @@ class WholeSiteByMouseTest {
     channel(window, mouse, "water_2", 48, 55, "fits = [water_2]");
     // The first channel is selected now, and the tool would redraw it.
     mouse.select(DESIGN, "earthwork_2");
-    awaitEarthwork(window);
     mouse.layer(-2);
     // Two blocks short of the first, so the channels share no bank and the earthwork solves
     // without fitting the weir.
@@ -169,15 +168,6 @@ class WholeSiteByMouseTest {
     for (var corner : corners) mouse.block(corner[0], 4, corner[1]);
     mouse.press("tools.commit");
     window.awaitDesign(DESIGN, "earthwork " + name);
-    awaitEarthwork(window);
-  }
-
-  /// A water body joins the fits of the selected earthwork only once Earthworks has read it, and
-  /// one drawn before then is left out without a word. Solve is offered from that moment.
-  private static void awaitEarthwork(HostWindow window) throws Exception {
-    window.await(
-        () -> window.reason("extension.earthworks.action.solve") == null,
-        "Earthworks to read the selected earthwork");
   }
 
   /// A channel along the basin, which joins the fits of the selected earthwork.
@@ -220,13 +210,15 @@ class WholeSiteByMouseTest {
     window.await(
         () -> !all(window.view, JLabel.class, f -> heading.equals(f.getText())).isEmpty(),
         "the review");
-    assertEquals(SOLVED, reviewed(window));
+    assertEquals(SOLVED.stream().map(window::element).toList(), reviewed(window));
     closeWhatHoldsAccept(window, mouse);
     mouse.press("proposal.accept");
-    var solved = window.site.resolve("data/solved");
+    var solved = window.assembly.resolve("data/solved");
     window.await(
         () -> SOLVED.stream().allMatch(name -> Files.exists(solved.resolve(name + ".solved"))),
         "the solves of every element");
+    // Accept writes the solves while it still checks them, and takes them back if a file changes.
+    window.await(() -> !window.view.editorPanel().isBusy(), "the editor");
   }
 
   /// The elements the review lists, which it numbers in the order it solved them.
@@ -235,7 +227,7 @@ class WholeSiteByMouseTest {
         all(
                 window.view,
                 JLabel.class,
-                label -> label.getText() != null && label.getText().matches("\\d+\\. \\w+"))
+                label -> label.getText() != null && label.getText().matches("\\d+\\. [\\w.]+"))
             .stream()
             .map(label -> label.getText().substring(label.getText().indexOf(' ') + 1))
             .sorted()
@@ -252,10 +244,11 @@ class WholeSiteByMouseTest {
     }
   }
 
-  private static void assertPlan(Path site) {
-    var ids = PlanInspection.discover(site).planIds();
+  private static void assertPlan(HostWindow window) {
+    var world = window.world.format();
+    var ids = PlanInspection.discover(world).planIds();
     assertEquals(1, ids.size(), "saved plans");
-    var plan = PlanInspection.inspect(site, ids.getFirst());
+    var plan = PlanInspection.inspect(world, ids.getFirst());
     assertFalse(plan.manifest().blocking(), "the plan has a blocking finding");
     assertEquals(PlanCells.Status.AVAILABLE, plan.cells().status(), plan.cells().reason());
     var changed =
@@ -264,7 +257,9 @@ class WholeSiteByMouseTest {
             .map(PlanCells.ElementTally::element)
             .toList();
     for (var structure : STRUCTURES) {
-      assertTrue(changed.contains(structure), () -> "no cells of " + structure + " in " + changed);
+      assertTrue(
+          changed.contains(window.element(structure)),
+          () -> "no cells of " + structure + " in " + changed);
     }
   }
 }

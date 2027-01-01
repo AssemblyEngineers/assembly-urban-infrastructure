@@ -9,7 +9,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import org.assemblyengine.studio.api.Viewport;
 import org.assemblyengine.studio.view3d.DrawnViews;
 
@@ -67,21 +70,38 @@ final class DrawnSite {
 
   /// Writes the design and solves everything, as a builder does.
   static void solve(HostWindow window) throws Exception {
+    solve(window, Map.of());
+  }
+
+  /// The same, with more design files of the test beside it.
+  static void solve(HostWindow window, Map<String, CharSequence> more) throws Exception {
     // The fixture's post stands where a pier of the arch lands, and its test structures stand on
-    // its own road, so this site keeps only the kits, the settings and the types.
-    for (var file : List.of("post.ae", "road.ae", "structure.ae"))
-      Files.delete(window.site.resolve(file));
-    Files.writeString(window.site.resolve("crossing.ae"), CROSSING);
-    Files.writeString(window.site.resolve("grade.ae"), GRADE);
+    // its own road, so this assembly keeps only the kits, the settings and the types.
+    var removed =
+        Stream.of("post.ae", "road.ae", "structure.ae").map(window.assembly::resolve).toList();
+    var designs = new LinkedHashMap<Path, CharSequence>();
+    more.forEach((file, design) -> designs.put(window.assembly.resolve(file), design));
+    designs.put(window.assembly.resolve("crossing.ae"), CROSSING);
+    designs.put(window.assembly.resolve("grade.ae"), GRADE);
+    window.changeOutside(
+        () -> {
+          for (var file : removed) Files.delete(file);
+          for (var design : designs.entrySet())
+            Files.writeString(design.getKey(), design.getValue());
+        },
+        Stream.concat(removed.stream(), designs.keySet().stream()).toArray(Path[]::new));
 
     select(window, "arch");
     window.press("solve-stale");
     UrbanInfrastructureHostTest.startPreview(window);
     window.run("proposal.accept");
-    var solved = window.site.resolve("data/solved");
+    var solved = window.assembly.resolve("data/solved");
     window.await(
         () -> written(solved, "arch.solved") && written(solved, "grade.solved"),
         "the accepted solves");
+    // Studio writes the files before it has finished checking them, and takes them back if a file
+    // changes meanwhile.
+    window.await(() -> !window.view.editorPanel().isBusy(), "the editor");
   }
 
   /// Gives every part of the window its size, as showing it would.
@@ -103,7 +123,7 @@ final class DrawnSite {
   }
 
   static void select(HostWindow window, String element) throws Exception {
-    onEdt(() -> window.view.selectElementForTest(element));
+    onEdt(() -> window.view.selectElementForTest(window.element(element)));
   }
 
   /// The layers of both modules that the preview has.
@@ -124,7 +144,7 @@ final class DrawnSite {
 
   /// Breaks the checksum of an element's solved file, which its envelope ends with.
   static void damage(HostWindow window, String element) throws Exception {
-    var file = window.site.resolve("data/solved/" + element + ".solved");
+    var file = window.assembly.resolve("data/solved/" + element + ".solved");
     byte[] bytes = Files.readAllBytes(file);
     bytes[bytes.length - 1] ^= 1;
     Files.write(file, bytes);

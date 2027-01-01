@@ -3,7 +3,10 @@ over the gorge of the bridge checks, with a registry that lists the kits' blocks
 crosses the gorge. Beside it are the two that Copy style surveys: `-bents`, where bents are built
 by hand, and `-modded`, with a parapet of a block that no pack describes. Three more are for whole
 sites: `-city`, the ground of the proof case `everything-together` with its road alone, `-built`, the
-same with every design of the case, and `-strait`, wide water between two banks."""
+same with every design of the case, and `-strait`, wide water between two banks.
+
+Each is written as a site with its design files at the top and then turned into a world with one
+assembly, by the `ae` named on the command line."""
 
 import shutil
 import sys
@@ -12,10 +15,14 @@ from pathlib import Path
 import fixture_everything
 import fixture_survey
 import fixture_viaduct
+from fixture_ae import run
 from fixture_bridge import ROAD, selectors
 
+ASSEMBLY = "main"
+BESIDE = ("bents", "modded", "city", "built", "strait")
 
-def write(fixture, site):
+
+def write(fixture, site, ae):
     copy(fixture, site)
     keep(site, selectors(site))
     (site / "road.ae").write_text(ROAD)
@@ -37,6 +44,17 @@ def write(fixture, site):
     copy(fixture, strait)
     keep(strait, fixture_survey.proof_world(strait, "strait"))
     drawn(strait)
+    for made in (site, *(beside(site, name) for name in BESIDE)):
+        world(ae, made)
+
+
+def world(ae, site):
+    """Turn a written site into a world as a user does, which moves its design files and data into
+    the assembly and what `ae` keeps into `.ae-world`."""
+    convert = ("world", "convert", "--assembly", ASSEMBLY)
+    preview = run(ae, site, *convert, "--preview")[-1]
+    assert preview["client_refusals"] == [], preview
+    run(ae, site, *convert, "--confirm", preview["fingerprint"])
 
 
 def city(fixture, site):
@@ -76,4 +94,4 @@ def drawn(site):
 
 
 if __name__ == "__main__":
-    write(Path(sys.argv[1]), Path(sys.argv[2]))
+    write(*map(Path, sys.argv[1:]))

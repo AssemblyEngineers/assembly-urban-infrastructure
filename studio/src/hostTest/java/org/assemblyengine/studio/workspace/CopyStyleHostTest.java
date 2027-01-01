@@ -15,6 +15,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import javax.swing.AbstractButton;
 import javax.swing.JComponent;
@@ -23,6 +26,8 @@ import org.assemblyengine.studio.theme.Theme;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /// Copy style in the Studio host, against the real Engine.
 @Timeout(420)
@@ -35,16 +40,16 @@ class CopyStyleHostTest {
 
   @Test
   void proposesTheBuiltBentsAndWritesThemOnlyOnceTheyAreAccepted() throws Exception {
-    // A site with no design file but site.ae, as a new one is, takes the type in styles.ae.
+    // A world with no design file, as a new one is, takes the type in styles.ae.
     var prepared = temporary.resolve("prepared");
     HostWindow.copy(HostWindow.beside("bents"), prepared);
-    Files.delete(prepared.resolve("copied.ae"));
+    Files.delete(HostWindow.assemblyFolder(prepared).resolve("copied.ae"));
     try (var window = HostWindow.open(temporary, Theme.DARK, prepared, "copy-style")) {
       // Until the first check of the design ends, Studio refuses a survey. The Bridge tool then
       // says that there is no file to draw into.
       window.await(
           () -> NO_DESIGN_FILE.equals(window.reason(HostWindow.action("bridge"))), "the check");
-      var before = CopyStyleSteps.files(window.site);
+      var before = CopyStyleSteps.files(window.root);
       var question = CopyStyleSteps.ask(window);
       assertEquals("style_1", edt(() -> CopyStyleSteps.nameField(question).getText()));
 
@@ -59,19 +64,19 @@ class CopyStyleHostTest {
 
       window.run("proposal.reject");
       window.await(() -> !window.view.proposals().isOpen(), "the rejection");
-      assertEquals(before, CopyStyleSteps.files(window.site));
+      assertEquals(before, CopyStyleSteps.files(window.root));
 
       var again = CopyStyleSteps.ask(window);
       CopyStyleSteps.press(window, again, "Copy style");
       CopyStyleSteps.draw(window, ON_DECK);
       window.await(() -> window.reason("proposal.accept") == null, "the second review");
       window.run("proposal.accept");
-      window.await(() -> Files.exists(window.site.resolve(KIT)), "the kit");
+      window.await(() -> Files.exists(window.assembly.resolve(KIT)), "the kit");
       window.await(
-          () -> read(window.site.resolve("styles.ae")).contains("bridge_type style_1 {"),
+          () -> read(window.assembly.resolve("styles.ae")).contains("bridge_type style_1 {"),
           "the type");
 
-      assertTrue(Files.readString(window.site.resolve(KIT)).contains("kit style_1 {"));
+      assertTrue(Files.readString(window.assembly.resolve(KIT)).contains("kit style_1 {"));
       assertNoFindings(window, "style_1");
     }
   }
@@ -79,7 +84,7 @@ class CopyStyleHostTest {
   @Test
   void stopsOnTheModdedBlockWithItsNameAndShowsWhereItIs() throws Exception {
     try (var window = HostWindow.openBeside(temporary, Theme.DARK, "modded")) {
-      var before = CopyStyleSteps.files(window.site);
+      var before = CopyStyleSteps.files(window.root);
       var question = CopyStyleSteps.ask(window);
 
       CopyStyleSteps.press(window, question, "Copy style");
@@ -96,7 +101,7 @@ class CopyStyleHostTest {
 
       window.await(
           () -> window.view.view3dPane().surveyStopForTest() != null, "the outline of the stop");
-      assertEquals(before, CopyStyleSteps.files(window.site));
+      assertEquals(before, CopyStyleSteps.files(window.root));
     }
   }
 
@@ -116,7 +121,8 @@ class CopyStyleHostTest {
       var offer = CopyStyleSteps.copyToTheOffer(window);
       var words = edt(() -> text(offer));
       assertTrue(words.contains("type = style_1") && !words.contains("wide"), words);
-      assertFalse(Files.readString(window.site.resolve("copied.ae")).contains("type = style_1"));
+      assertFalse(
+          Files.readString(window.assembly.resolve("copied.ae")).contains("type = style_1"));
       take(window, offer);
 
       solve(window);
@@ -154,14 +160,73 @@ class CopyStyleHostTest {
     }
   }
 
+  /// Studio writes what a module proposes into the assembly it shows. A converted world's is `main`
+  /// and the new world's is `yard`, so a folder taken as given would be noticed in one.
+  ///
+  /// The bridge and the kit are undone before the solve, because Studio 0.6.0 undoes an accepted
+  /// solve and then refuses to undo any accept before it.
+  @ParameterizedTest
+  @ValueSource(strings = {"main", "yard"})
+  void writesIntoTheAssemblyAndUndoTakesItBack(String assembly) throws Exception {
+    var prepared = CopyStyleSteps.withArch(temporary, 9);
+    if (!assembly.equals("main")) {
+      prepared = CopyStyleSteps.inNewWorld(prepared, temporary.resolve("new"), assembly);
+    }
+    try (var window = HostWindow.open(temporary, Theme.DARK, prepared)) {
+      var before = CopyStyleSteps.files(window.root);
+      DrawnSite.select(window, "arch");
+      take(window, CopyStyleSteps.copyToTheOffer(window));
+      // The change to the bridge, then the kit with its type.
+      undoChange(window);
+      undo(window);
+      assertEquals(before, CopyStyleSteps.files(window.root));
+
+      take(window, CopyStyleSteps.copyToTheOffer(window));
+      var taken = CopyStyleSteps.files(window.root);
+      solve(window);
+      accept(window);
+      assertNoFindings(window, "arch");
+      var after = CopyStyleSteps.files(window.root);
+      var written = new TreeSet<>(after.keySet());
+      written.removeIf(file -> after.get(file).equals(before.get(file)));
+      assertEquals(
+          Set.of(
+              assembly + "/copied.ae",
+              assembly + "/data/kits/style_1.aekit",
+              assembly + "/data/solved/arch.formation",
+              assembly + "/data/solved/arch.solved",
+              assembly + "/data/stores/urban_infrastructure/arch/ground.aeground"),
+          written);
+
+      undo(window);
+      assertEquals(taken, CopyStyleSteps.files(window.root));
+    }
+  }
+
+  /// Undoes the accept of the change to the bridge. Studio shows that change for review again, and
+  /// undoes no earlier accept until the review is closed.
+  private static void undoChange(HostWindow window) throws Exception {
+    undo(window);
+    window.await(() -> window.view.proposals().isOpen(), "the change back in review");
+    window.run("proposal.reject");
+    window.await(() -> !window.view.proposals().isOpen(), "the rejection");
+  }
+
+  private static void undo(HostWindow window) throws Exception {
+    window.await(() -> window.reason("edit.undo-workspace-edit") == null, "an accept to undo");
+    var refusal = edt(() -> window.view.undoDesignEdit()).get(60, TimeUnit.SECONDS);
+    assertEquals(Optional.empty(), refusal);
+    window.await(() -> !window.view.editorPanel().isBusy(), "the editor");
+  }
+
   /// Takes the offer and accepts the change to the bridge.
   private static void take(HostWindow window, JComponent offer) throws Exception {
     CopyStyleSteps.press(window, offer, "Review change");
     accept(window);
     window.await(
         () ->
-            read(window.site.resolve("copied.ae")).contains("kit = \"kits/style_1.aekit\"")
-                && read(window.site.resolve("copied.ae")).contains("type = style_1"),
+            read(window.assembly.resolve("copied.ae")).contains("kit = \"kits/style_1.aekit\"")
+                && read(window.assembly.resolve("copied.ae")).contains("type = style_1"),
         "the bridge with the style");
   }
 

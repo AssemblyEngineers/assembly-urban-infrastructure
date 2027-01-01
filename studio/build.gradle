@@ -129,12 +129,13 @@ tasks.named('compileHostTestJava') {
 def hostSite = layout.buildDirectory.dir('host-site')
 tasks.register('studioHostSite', Exec) {
     group = 'verification'
-    description = 'Writes the site the Studio host checks open, from the built fixture.'
+    description = 'Writes the worlds the Studio host checks open, from the built fixture.'
     dependsOn ':fixtureSite'
     workingDir rootProject.projectDir
     commandLine 'python3', '-E', '-B', 'tests/studio_host_site.py',
         rootProject.layout.buildDirectory.dir('fixture').get().asFile.absolutePath,
-        hostSite.get().asFile.absolutePath
+        hostSite.get().asFile.absolutePath,
+        "${rootProject.runtimeDirectory}/ae"
 }
 
 // The three runs take their classes from the one hostTest set. Each paints off screen.

@@ -80,14 +80,14 @@ class CopyStyleScreenshotTest {
       var offer = CopyStyleSteps.copyToTheOffer(window);
       write(offer, "copy-style-offer-fits", theme);
 
-      // As an undone accept leaves the site.
-      Files.delete(window.site.resolve("data/kits/style_1.aekit"));
+      // As an undone accept leaves the assembly.
+      Files.delete(window.assembly.resolve("data/kits/style_1.aekit"));
       onEdt(window.dialogs::clear);
       CopyStyleSteps.press(window, offer, "Review change");
       window.await(() -> !window.dialogs.isEmpty(), "the answer");
       var answer = edt(() -> window.dialogs.getLast());
       var words = edt(() -> CopyStyleSteps.text(answer));
-      assertTrue(words.contains("The site no longer has the kit file"), words);
+      assertTrue(words.contains("The assembly no longer has the kit file"), words);
       write(answer, "copy-style-offer-gone", theme);
     }
   }

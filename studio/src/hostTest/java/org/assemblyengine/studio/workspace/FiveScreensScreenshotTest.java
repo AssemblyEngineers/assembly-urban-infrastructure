@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import javax.swing.AbstractButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -120,9 +121,15 @@ class FiveScreensScreenshotTest {
   void paintsTheProfileOfABridgeWithASupportThatARoadMoved() throws Exception {
     try (var window = opened(Theme.LIGHT, "city")) {
       // The road stops at the far side of the valley. Nothing here takes it through the ridge.
-      var road = window.site.resolve("road.ae");
-      Files.writeString(road, Files.readString(road).replace("[200, 4, 32]", "[102, 4, 32]"));
-      Files.writeString(window.site.resolve("crossing.ae"), CROSSING);
+      var road = window.assembly.resolve("road.ae");
+      var crossing = window.assembly.resolve("crossing.ae");
+      window.changeOutside(
+          () -> {
+            Files.writeString(road, Files.readString(road).replace("[200, 4, 32]", "[102, 4, 32]"));
+            Files.writeString(crossing, CROSSING);
+          },
+          road,
+          crossing);
       solveAndAccept(window);
       DrawnSite.select(window, "crossing");
       window.run("view.inspector");
@@ -174,12 +181,12 @@ class FiveScreensScreenshotTest {
           Theme.LIGHT,
           () ->
               window.view.view3dPane().isSeeThrough()
-                  && window.shows("in front of passage partly transparent")
+                  && window.shows("in front of main.passage partly transparent")
                   && keyed(window, "urban_infrastructure/openings", "Earthwork opening")
                   && keyed(window, "urban_infrastructure/cover", "Cover")
                   // The bore, the ribs and the lamps are among the cells that are seen through to.
                   // Untextured, the picture does not tell their blocks apart.
-                  && blocks(window, "passage")
+                  && blocks(window, window.element("passage"))
                       .containsAll(
                           List.of(
                               "minecraft:air",
@@ -193,14 +200,18 @@ class FiveScreensScreenshotTest {
   @Test
   void paintsTheTypesOfABridgeOverWideWater() throws Exception {
     try (var window = opened(Theme.LIGHT, "strait")) {
-      Files.writeString(window.site.resolve("bay.ae"), BAY);
+      var bay = window.assembly.resolve("bay.ae");
+      window.changeOutside(() -> Files.writeString(bay, BAY), bay);
       // Selecting opens the design file, and Accept waits for open design files to close.
       solveAndAccept(window);
       DrawnSite.select(window, "bay");
       window.run("view.inspector");
       var types = InspectorSections.types(window);
       look(window, STRAIT);
-      var drawn = List.of("std_piers", "std_beam", "std_arch", "std_truss", "std_suspension");
+      var drawn =
+          Stream.of("std_piers", "std_beam", "std_arch", "std_truss", "std_suspension")
+              .map(window::element)
+              .toList();
       shoot(
           window,
           "screen-2-bridge-types",
@@ -220,12 +231,12 @@ class FiveScreensScreenshotTest {
   @Test
   void paintsTheEditorOfAKit() throws Exception {
     try (var window = opened(Theme.LIGHT, "city")) {
-      var own = window.site.resolve("data/kits/own.aekit");
-      try (var files = Files.walk(window.site.resolve(".ae/libraries"))) {
+      var own = window.assembly.resolve("data/kits/own.aekit");
+      try (var files = Files.walk(window.root.resolve(".ae-world/libraries"))) {
         var shipped = files.filter(file -> file.endsWith("data/kits/plain_stone.aekit"));
         Files.copy(shipped.findFirst().orElseThrow(), own);
       }
-      onEdt(() -> window.view.kitPanes().openKit(Path.of("data/kits/own.aekit"), true));
+      onEdt(() -> window.view.kitPanes().openKit(window.inWorld("data/kits/own.aekit"), true));
       window.await(() -> window.shows("Space paints"), "the kit's sections");
       onEdt(() -> {
         Screenshots.workspace(window);
@@ -265,10 +276,15 @@ class FiveScreensScreenshotTest {
     try (var window = opened(theme, "city")) {
       // The road stops short of the valley. Nothing here carries it over, and the pictures would
       // show that as errors.
-      var road = window.site.resolve("road.ae");
-      Files.writeString(road, Files.readString(road).replace("[200, 4, 32]", "[72, 4, 32]"));
-      var design = window.site.resolve("cut.ae");
-      Files.writeString(design, CUT_AND_WALL);
+      var road = window.assembly.resolve("road.ae");
+      var design = window.assembly.resolve("cut.ae");
+      window.changeOutside(
+          () -> {
+            Files.writeString(road, Files.readString(road).replace("[200, 4, 32]", "[72, 4, 32]"));
+            Files.writeString(design, CUT_AND_WALL);
+          },
+          road,
+          design);
       solveAndAccept(window);
       DrawnSite.select(window, "cut_face");
       look(window, CUT);
@@ -308,7 +324,7 @@ class FiveScreensScreenshotTest {
       var start = UrbanInfrastructureHostTest.startOfPreview(window);
       // The card stands before the engine has named what it will solve.
       window.await(() -> !named(start).isEmpty(), "the elements of the preview");
-      assertEquals(List.of("cut_face", "grade"), edt(() -> named(start)));
+      assertEquals(List.of("main.cut_face", "main.grade"), edt(() -> named(start)));
       // The earthwork is stale because the wall it is fitted to changed.
       Callable<Boolean> waits =
           () ->
@@ -320,7 +336,7 @@ class FiveScreensScreenshotTest {
       shoot(window, "screen-5-solve-stale", theme, waits);
       UrbanInfrastructureHostTest.startPreview(window);
       awaitReview(window, 2);
-      assertEquals(List.of("1. cut_face", "2. grade"), reviewed(window));
+      assertEquals(List.of("1. main.cut_face", "2. main.grade"), reviewed(window));
       shoot(
           window,
           "screen-5-solved-in-order",
@@ -342,7 +358,7 @@ class FiveScreensScreenshotTest {
     return all(card(start), JComponent.class, line -> "solvePreviewElement".equals(line.getName()))
         .stream()
         .map(line -> line.getAccessibleContext().getAccessibleName())
-        .filter(name -> name.matches("cut_face|grade"))
+        .filter(name -> name.matches("main\\.(cut_face|grade)"))
         .toList();
   }
 
@@ -414,7 +430,7 @@ class FiveScreensScreenshotTest {
 
   private static List<String> reviewed(HostWindow window) throws Exception {
     return edt(() ->
-        all(window.view, JLabel.class, label -> label.getText().matches("\\d+\\. \\w+")).stream()
+        all(window.view, JLabel.class, label -> label.getText().matches("\\d+\\. [\\w.]+")).stream()
             .map(JLabel::getText)
             .toList());
   }

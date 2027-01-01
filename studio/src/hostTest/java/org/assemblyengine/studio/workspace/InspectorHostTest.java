@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalDouble;
 import javax.swing.AbstractButton;
 import org.assemblyengine.studio.ui.kit.PicturePicker;
@@ -30,7 +31,7 @@ class InspectorHostTest {
 
   /// The one kit of the fixture site's lock that has a bridge's roles.
   private static byte[] shippedKit(HostWindow window) throws Exception {
-    try (var files = Files.walk(window.site.resolve(".ae/libraries"))) {
+    try (var files = Files.walk(window.root.resolve(".ae-world/libraries"))) {
       return Files.readAllBytes(
           files
               .filter(file -> file.endsWith("data/kits/plain_stone.aekit"))
@@ -81,12 +82,12 @@ class InspectorHostTest {
       DrawnSite.select(window, "arch");
       InspectorSections.await(window, FACTS, UP_TO_DATE);
 
-      var settings = window.site.resolve("settings.ae");
+      var settings = window.assembly.resolve("settings.ae");
       String written = Files.readString(settings);
 
       // Another clear height leaves the library's kit, whose digest the solved file has, as it was.
       Files.writeString(
-          window.site.resolve("settings.ae"),
+          window.assembly.resolve("settings.ae"),
           "settings urban_infrastructure {\n  clear_over_road = 10\n}\n");
       InspectorSections.await(window, FACTS, SOMETHING);
 
@@ -94,10 +95,10 @@ class InspectorHostTest {
       InspectorSections.await(window, FACTS, UP_TO_DATE);
 
       // A copy of the shipped kit, byte for byte, is the same input to the solve.
-      var own = window.site.resolve("data/kits/own.aekit");
+      var own = window.assembly.resolve("data/kits/own.aekit");
       Files.createDirectories(own.getParent());
       Files.write(own, shippedKit(window));
-      var design = window.site.resolve("crossing.ae");
+      var design = window.assembly.resolve("crossing.ae");
       Files.writeString(
           design,
           Files.readString(design)
@@ -123,7 +124,8 @@ class InspectorHostTest {
             return picker != null
                 && picker.choices().stream()
                     .anyMatch(choice ->
-                        choice.name().equals("std_piers") && choice.picture().isPresent());
+                        choice.name().equals(window.element("std_piers"))
+                            && choice.picture().isPresent());
           },
           "a tile with the picture of std_piers");
       PicturePicker picker = InspectorSections.types(window);
@@ -131,14 +133,15 @@ class InspectorHostTest {
       onEdt(() -> {
         var names = picker.choices().stream().map(PicturePicker.Choice::name).toList();
         var buttons = HostWindow.all((Container) picker, AbstractButton.class, _ -> true);
-        buttons.get(names.indexOf("std_piers")).doClick(0);
+        buttons.get(names.indexOf(window.element("std_piers"))).doClick(0);
       });
 
       InspectorSections.await(window, FACTS, "Needs solving.");
       assertEquals("[Solve]", InspectorSections.state(window).getLast());
       // Studio writes the pick into the design.
       window.await(
-          () -> Files.readString(window.site.resolve("crossing.ae")).contains("type = std_piers"),
+          () ->
+              Files.readString(window.assembly.resolve("crossing.ae")).contains("type = std_piers"),
           "the picked type in the design");
     }
   }
@@ -158,19 +161,20 @@ class InspectorHostTest {
   @Test
   void saysWhichPlacesOfFixturesTakeNoPart() throws Exception {
     try (var window = HostWindow.open(temporary)) {
-      Files.writeString(
-          window.site.resolve("lamps.ae"),
-          """
-          fixtures posts {
-            carries = lane
-            part = lamp_single
-            side = right
-            offset = 3
-            every = 4
-            keep = [{ box = { min = [8, -64, 7] max = [24, -40, 13] } }]
-          }
-          """);
-      DrawnSite.solve(window);
+      DrawnSite.solve(
+          window,
+          Map.of(
+              "lamps.ae",
+              """
+              fixtures posts {
+                carries = lane
+                part = lamp_single
+                side = right
+                offset = 3
+                every = 4
+                keep = [{ box = { min = [8, -64, 7] max = [24, -40, 13] } }]
+              }
+              """));
       DrawnSite.select(window, "posts");
       InspectorSections.await(window, FACTS, UP_TO_DATE);
       // Until the solved file is read, the section says "Carries lane." without the stations.
@@ -188,7 +192,7 @@ class InspectorHostTest {
       DrawnSite.solve(window);
       // No bridge of this height leaves the lane so much room.
       Files.writeString(
-          window.site.resolve("settings.ae"),
+          window.assembly.resolve("settings.ae"),
           "settings urban_infrastructure {\n  clear_over_road = 10\n}\n");
       DrawnSite.select(window, "arch");
       InspectorSections.await(window, FACTS, SOMETHING);

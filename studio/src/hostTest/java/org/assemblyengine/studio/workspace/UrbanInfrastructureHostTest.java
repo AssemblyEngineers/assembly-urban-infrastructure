@@ -93,7 +93,7 @@ class UrbanInfrastructureHostTest {
   void loadsTheModuleFromTheComponentJarBesideEarthworks() throws Exception {
     try (var window = HostWindow.open(temporary)) {
       var modules = edt(() -> window.view.extensionSession().loadedModules());
-      var lock = Files.readString(window.site.resolve("ae.lock"));
+      var lock = Files.readString(window.root.resolve("world.lock"));
 
       assertEquals(
           List.of("earthworks", "urban_infrastructure"),
@@ -336,7 +336,7 @@ class UrbanInfrastructureHostTest {
 
   /// Solves the selected element, by way of a preview that is cancelled first.
   private static void solveAndAccept(HostWindow window, String element) throws Exception {
-    var solved = window.site.resolve("data/solved/" + element + ".solved");
+    var solved = window.assembly.resolve("data/solved/" + element + ".solved");
     PALETTE.start(window, "solve", "Solve");
     cancel(window, startOfPreview(window));
     TOOLBAR.start(window, "solve", "Solve");
@@ -499,7 +499,7 @@ class UrbanInfrastructureHostTest {
   /// Starts the tool of the saved element `element`, which opens it.
   private static void reopen(HostWindow window, String element, String id) throws Exception {
     window.await(() -> window.view.toolsForTest().session().tool() == null, "the tool closed");
-    onEdt(() -> window.view.selectElementForTest(element));
+    onEdt(() -> window.view.selectElementForTest(window.element(element)));
     window.press(id);
     opened(window);
   }
@@ -511,7 +511,7 @@ class UrbanInfrastructureHostTest {
 
   private static void pickRoad(HostWindow window) throws Exception {
     window.run("tools.pick");
-    onEdt(() -> window.view.selectElementForTest("road"));
+    onEdt(() -> window.view.selectElementForTest(window.element("road")));
     window.run("tools.pick-selected");
     window.run("tools.pick");
   }
@@ -527,7 +527,7 @@ class UrbanInfrastructureHostTest {
               box -> "Element selection".equals(box.getAccessibleContext().getAccessibleName()))
           .getFirst()
           .setSelectedItem(pick);
-      window.view.selectElementForTest(element);
+      window.view.selectElementForTest(window.element(element));
     });
     window.run("tools.pick-selected");
     window.run("tools.pick");
@@ -583,10 +583,9 @@ class UrbanInfrastructureHostTest {
 
   @Test
   void opensAndExtendsTheKitOfTheSelectedBridge() throws Exception {
-    var site = Files.createDirectories(temporary.resolve("site"));
-    Files.writeString(site.resolve("kit_bridges.ae"), BRIDGES);
+    Files.writeString(HostWindow.prepare(temporary).resolve("kit_bridges.ae"), BRIDGES);
     try (var window = HostWindow.open(temporary)) {
-      onEdt(() -> window.view.selectElementForTest("site_kit"));
+      onEdt(() -> window.view.selectElementForTest(window.element("site_kit")));
       window.press("new-kit");
       window.await(() -> window.shows("Space paints"), "the site kit");
       assertEquals(List.of(), window.dialogs);
@@ -594,7 +593,7 @@ class UrbanInfrastructureHostTest {
       window.await(() -> window.dialogs.size() == 1, "the new section dialog");
       window.dismiss();
 
-      onEdt(() -> window.view.selectElementForTest("library_kit"));
+      onEdt(() -> window.view.selectElementForTest(window.element("library_kit")));
       var locked =
           "This kit is in the locked library urban_infrastructure, so Studio opens it read-only.";
       window.await(() -> locked.equals(window.reason(action("new-section"))), "Section held back");
@@ -615,7 +614,7 @@ class UrbanInfrastructureHostTest {
       window.await(() -> window.dialogs.size() == 2, "the dialog from the palette");
       window.dismiss();
 
-      onEdt(() -> window.view.kitPanes().openKit(Path.of("data/kits/road.aekit"), true));
+      onEdt(() -> window.view.kitPanes().openKit(window.inWorld("data/kits/road.aekit"), true));
       window.await(() -> window.shows("Space paints"), "the kit's sections");
       window.press("new-section");
       window.await(() -> window.dialogs.size() == 3, "the new section dialog");
@@ -632,7 +631,7 @@ class UrbanInfrastructureHostTest {
         way.start(window, "solve-stale", "Solve stale");
         cancel(window, startOfPreview(window));
       }
-      try (var files = Files.walk(window.site.resolve("data"))) {
+      try (var files = Files.walk(window.assembly.resolve("data"))) {
         assertEquals(List.of(), files.filter(file -> file.toString().endsWith(".solved")).toList());
       }
     }
