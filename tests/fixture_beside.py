@@ -3,6 +3,7 @@
 The plans are applied to the scripted mod, so that the Engine knows who built each block, as it
 does in a world."""
 
+import functools
 import re
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,6 +27,10 @@ DIAMOND = {
     "en_bridge": f"[[50, {DECK}, 19], [71, {DECK}, 19], [87, {DECK}, 4]]",
     "es_bridge": f"[[50, {DECK}, 29], [71, {DECK}, 29], [87, {DECK}, 44]]",
 }
+# The roads that two bridges carry beside each other: a wide one that comes down a block, and a
+# narrow one that leaves it on a bend. Each is a line, a width and a radius.
+UPPER = (((32, DECK + 1, 4), (32, DECK + 1, 50), (32, DECK, 75), (32, DECK, 91)), 19)
+LOWER = (((40, DECK, 15), (40, DECK, 47), (60, DECK, 79)), 7, 16)
 
 
 def side(name, path, *members):
@@ -716,6 +721,223 @@ def a_road_beside_two_bridges(runtime, target):
         assert "is neither known natural ground nor named in crosses" in summary, summary
 
 
+def lane(name, line, width, radius=None):
+    """The road `{name}_road`."""
+    points = ", ".join(f"[{x}, {y}, {z}]" for x, y, z in line)
+    turns = "" if radius is None else f"  radius = [{radius}]\n"
+    return (
+        f"road {name}_road {{\n  line = [{points}]\n{turns}  width = {width}\n"
+        '  kit = "kits/wide.aekit"\n}\n')
+
+
+def span(name, *members, kind="std_piers"):
+    """The bridge that carries the road `{name}_road`."""
+    return bridge(f"{name}_span", (f"carries = {name}_road", f"type = {kind}", *members))
+
+
+def paved(runtime, site):
+    """A site of 80 by 96 blocks of flat ground, with a kit for roads 3, 7 and 19 wide."""
+    built = Built(runtime, site, chunks=(5, 6), ground=flat)
+    sections = "".join(
+        f"section deck_{width} {{\n  bay = 1\n  at = [{width // 2}, 0]\n"
+        f'  rows = ["{"d" * width}"]\n}}\n'
+        for width in (3, 7, 19))
+    head = (
+        'kit wide {\n  version = 1\n  roles = { deck = "minecraft:gray_concrete" }\n'
+        "  legend = { d = deck }\n}\n")
+    (site / "data/kits/wide.aekit").write_text(head + sections)
+    return built
+
+
+def laid(runtime, target, *texts):
+    """The blocks that these roads and bridges leave when they are the only ones on the site."""
+    with private_site(target) as site:
+        built = paved(runtime, site)
+        built.write("alone.ae", *texts)
+        built.build()
+        return built.standing()
+
+
+def again(built):
+    """Solve again what an apply left stale, which is the roads, and then each bridge by name.
+    Nothing is left to write."""
+    applied = len(built.receipts)
+    built.build()
+    assert len(built.receipts) == applied, "a second solve changed the plan"
+    built.settle()
+
+
+# What the plan says where it names the carrier and no link lets the deck pass over its road.
+UNLINKED = (
+    "is a block of lower_road, which the bridge lower_span carries. Name lower_span in beside if"
+    " the two stand side by side, or lower_road in crosses if this deck goes over it")
+BOTH = ("upper", "lower")
+# The height of the upper of two roads that share columns.
+HIGH = DECK + 5
+
+
+def stopped(built, name="upper_span"):
+    """What stops the solve of the pending elements."""
+    events = run(built.ae, built.site, "solve", "--stale", *built.world(), expect=1)
+    assert [one["element"] for one in events if one["event"] == "job"][-1] == name, events
+    return events[-1]["result"]["report"]["summary"]
+
+
+def linked(name, link, kind="std_piers"):
+    """The bridge of `name`, which names the other in `beside` where `link` is its name."""
+    other = "lower" if name == "upper" else "upper"
+    members = (f"beside = [{other}_span]",) if link == name else ()
+    return span(name, *members, kind=kind)
+
+
+def take_out_first(runtime, target, built, roads, spans, gone):
+    """Take one bridge out and leave its road. The other keeps every block, with the paving."""
+    kept = "lower" if gone == "upper" else "upper"
+    lone = shapes(laid(runtime, target, roads[kept], span(kept, kind=spans["kind"])))
+    paving = {
+        at: block for at, block in shapes(built.standing()).items()
+        if block[0] == "minecraft:gray_concrete"}
+    built.write(gone + ".ae", roads[gone], removed(spans[gone]))
+    # The plan tells of the road that no bridge carries now, so it is only read.
+    world = built.world()
+    for name, result in solve_stale(built.ae, built.site, world).items():
+        built.accept(name, result)
+    event = run(built.ae, built.site, "plan", *world)[-1]
+    codes = {one["code"] for one in event["findings"]}
+    assert codes <= {"AE4091", "AE4173", "AE5007"}, event
+    records = planned_cells(built.site / event["path"])
+    built.placed |= {tuple(one["at"]): one.get("to", AIR) for one in records}
+    stands = shapes(built.standing())
+    lost = [at for at, block in (lone | paving).items() if stands.get(at) != block]
+    assert not lost, (gone, len(lost), lost[:8])
+
+
+def a_carried_road_beside_under_a_deck(runtime, target):
+    """A wide deck comes over part of the road that the bridge beside it carries. Built, both are
+    solved again with nothing left to write. Without `beside` the second solve stops, and either
+    bridge can name the other. Either is taken out first, and the plan leaves the other with every
+    block."""
+    roads = {"upper": lane("upper", *UPPER), "lower": lane("lower", *LOWER)}
+
+    def both(site, link):
+        built = paved(runtime, site)
+        for name in BOTH:
+            built.write(name + ".ae", roads[name], linked(name, link))
+        built.build()
+        return built
+
+    for link in BOTH:
+        with private_site(target) as site:
+            built = both(site, None)
+            summary = stopped(built)
+            assert UNLINKED in summary, summary
+            built.write(link + ".ae", roads[link], linked(link, link))
+            again(built)
+    for gone in BOTH:
+        spans = {"upper": linked("upper", "lower"), "lower": linked("lower", "lower")}
+        with private_site(target) as site:
+            built = both(site, "lower")
+            again(built)
+            take_out_first(runtime, target, built, roads, spans | {"kind": "std_piers"}, gone)
+
+
+def roads_that_share(apart, x, slant=0):
+    """Two parallel roads 7 wide, the lower one `apart` below and `x` - 35 to the side of the
+    upper. Both move `slant` to the side in 80 blocks."""
+    low = HIGH - apart
+    return {
+        "upper": lane("upper", ((35, HIGH, 4), (35 + slant, HIGH, 84)), 7),
+        "lower": lane("lower", ((x + slant // 8, low, 14), (x + slant * 7 // 8, low, 74)), 7)}
+
+
+def shared_columns(kind, apart, x, link, runtime, target, slant=0, first=False):
+    """Two bridges whose roads share columns, so that what the upper one stands on comes under or
+    round the road of the lower one. Built, both are solved again with nothing left to write."""
+    roads = roads_that_share(apart, x, slant)
+    with private_site(target) as site:
+        built = paved(runtime, site)
+        built.write("lower.ae", roads["lower"], linked("lower", link, kind))
+        if first:
+            built.build()
+            again(built)
+        built.write("upper.ae", roads["upper"], linked("upper", link, kind))
+        built.build()
+        again(built)
+
+
+def shared_columns_taken_out(gone, runtime, target):
+    """A flared footing comes under one column of the road below, and either bridge goes first."""
+    roads = roads_that_share(6, 40)
+    spans = {name: linked(name, "upper", "std_flared") for name in BOTH}
+    with private_site(target) as site:
+        built = paved(runtime, site)
+        for name in BOTH:
+            built.write(name + ".ae", roads[name], spans[name])
+        built.build()
+        again(built)
+        take_out_first(runtime, target, built, roads, spans | {"kind": "std_flared"}, gone)
+
+
+def a_crossing_without_names(runtime, target):
+    """A deck at a right angle over a road that another bridge carries stops until `crosses`
+    names the road."""
+    with private_site(target) as site:
+        built = paved(runtime, site)
+        lower = lane("lower", ((4, DECK - 4, 40), (75, DECK - 4, 40)), 7)
+        built.write("lower.ae", lower, span("lower"))
+        built.build()
+        upper = lane("upper", ((35, HIGH, 4), (35, HIGH, 91)), 7)
+        built.write("upper.ae", upper, span("upper"))
+        summary = stopped(built)
+        assert UNLINKED in summary, summary
+        built.write("upper.ae", upper, span("upper", "crosses = [lower_road]"))
+        built.build()
+        again(built)
+
+
+def a_link_that_goes(runtime, target):
+    """The solve of a deck that passes over a carried road is stale once the other bridge no
+    longer names it, and once that bridge is taken out."""
+    roads = roads_that_share(6, 41)
+
+    def both(site):
+        built = paved(runtime, site)
+        for name in BOTH:
+            built.write(name + ".ae", roads[name], linked(name, "lower", "std_flared"))
+        built.build()
+        again(built)
+        return built
+
+    with private_site(target) as site:
+        built = both(site)
+        built.write("lower.ae", roads["lower"], span("lower", kind="std_flared"))
+        summary = stopped(built)
+        assert UNLINKED in summary, summary
+    with private_site(target) as site:
+        built = both(site)
+        built.write(
+            "lower.ae", roads["lower"], removed(linked("lower", "lower", "std_flared")))
+        events = run(built.ae, site, "solve", "--stale", *built.world())
+        solved_ = [one["element"] for one in events if one["event"] == "job"]
+        assert "upper_span" in solved_, events
+
+
+def a_carried_road_on_the_ground_under_a_deck(runtime, target):
+    """A road that lies on the ground where it passes under a deck still has to be named in
+    `crosses`, though a bridge carries it further on."""
+    with private_site(target) as site:
+        built = paved(runtime, site)
+        line = ((18, FLOOR + 1, 33), (44, FLOOR + 1, 33), (70, FLOOR + 5, 33))
+        built.write("lower.ae", lane("lower", line, 3), span("lower", "from = 32"))
+        built.build()
+        line = ((35, FLOOR + 5, 4), (35, FLOOR + 5, 56))
+        built.write("upper.ae", lane("upper", line, 7), span("upper", "beside = [lower_span]"))
+        events = run(built.ae, site, "solve", "--stale", *built.world(), expect=1)
+        summary = events[-1]["result"]["report"]["summary"]
+        told = "is a block of lower_road, which the bridge lower_span carries, and crosses does"
+        assert told in summary, summary
+
+
 def a_wrong_name_and_a_cycle(runtime, target):
     """A name in `beside` that is no bridge stops the solve, and so do names that go round."""
 
@@ -768,5 +990,20 @@ BESIDE_CHECKS = (
     a_named_bridge_goes_and_the_other_is_not_solved,
     a_support_with_no_place,
     a_road_beside_two_bridges,
+    a_carried_road_beside_under_a_deck,
+    a_carried_road_on_the_ground_under_a_deck,
+    # Each type at the sideways distances where a support comes under or round the road below.
+    *(functools.partial(shared_columns, "std_flared", apart, 40, link, first=apart == 6)
+      for apart, link in ((3, "upper"), (4, "lower"), (6, "upper"), (8, "lower"))),
+    *(functools.partial(shared_columns, "std_piers", apart, 39, link)
+      for apart, link in ((3, "upper"), (6, "lower"))),
+    functools.partial(shared_columns, "std_bents", 6, 42, "upper"),
+    *(functools.partial(shared_columns, kind, 6, x, link, slant=slant)
+      for kind, x, link, slant in (
+          ("std_piers", 40, "upper", 8), ("std_flared", 41, "lower", 2),
+          ("std_flared", 41, "upper", 4))),
+    *(functools.partial(shared_columns_taken_out, gone) for gone in BOTH),
+    a_crossing_without_names,
+    a_link_that_goes,
     a_wrong_name_and_a_cycle,
 )

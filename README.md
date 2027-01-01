@@ -2544,8 +2544,22 @@ of the other bridge that bears on soil (`bearing = ground` or `abutment_bearing 
 other bridge then stops at its next solve. Let that one bear on rock, or keep the footing clear of
 it. A bridge that had moved a support for this reason before moves it back at its next solve. A
 block that a person placed stops the solve as before, and so does a block of another element that is
-not a bridge. A bridge that found another bridge's built block where it builds is solved again when
-another bridge of the site is added, changed or taken away.
+not a bridge, with one exception below. A bridge that found another bridge's built block where it
+builds is solved again when another bridge of the site is added, changed or taken away.
+
+The road that another bridge carries is built by the road and not by that bridge, so `beside` does
+not read it, but the link still counts. Where one of the two bridges names the other there, either
+way round, a solve passes over a block of what the other one carries if it stands clear of the
+ground: below it, past more blocks of the same element, there is air or a bridge. The deck passes
+where this bridge sets nothing, and a support or its cap passes where it takes no cell of the block,
+so a footing can lie under such a road. A solve cannot know a road that is not built yet. Where a
+support takes cells of it, the next solve moves that support, or stops.
+
+Without the link the solve stops, because a deck over a road more often lacks `crosses`. Name the
+other bridge in `beside` if the two stand side by side, or its road in `crosses` if this deck goes
+over it. With or without the link, a road under the deck that lies on the ground, or on a built
+element that is not a bridge, has to be named in `crosses`. So a ramp that comes down to the ground
+under this deck can stop a second solve, and the message says to name it there.
 
 Two unbuilt bridges that do not name each other see nothing of each other, and only `ae plan`
 refuses where their parts meet. After you delete or rename a bridge, edit the lists that name it:

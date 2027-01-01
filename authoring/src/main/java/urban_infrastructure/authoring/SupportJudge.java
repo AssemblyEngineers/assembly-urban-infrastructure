@@ -438,9 +438,8 @@ final class SupportJudge {
   /// What is built under one column of a support or of its cap and is in its way. The column is
   /// looked at here because it may be beside the deck, in a gap of it or over a road that `crosses`
   /// names, where the look under the deck says nothing. A leg or a footing stands in its column, so
-  /// nothing built may be anywhere under the deck there, whatever height its own blocks end at. A
-  /// bridge at a crossing is the exception, whether it carries a road which this one crosses or
-  /// crosses the road which this one carries: the two pass each other, so its blocks bar only the
+  /// nothing built may be anywhere under the deck there, whatever height its own blocks end at. The
+  /// exception is what [SupportPlacement.Underground#passedUnder] gives: such a block bars only the
   /// heights the support fills, where `claim` looks. Under a cap, natural ground has to lie between
   /// what is built and the cap's lowest block, and a cap over something that `crosses` names passes
   /// over it as the deck does. A cap that reaches past the deck passes over what stands in the open
@@ -470,7 +469,7 @@ final class SupportJudge {
         met.add(new Position(block.x(), y, block.z()));
       }
     }
-    met.removeAll(underground.atCrossing().apply(met));
+    met.removeAll(underground.passedUnder().apply(met));
     trial.unnamed.addAll(met);
   }
 

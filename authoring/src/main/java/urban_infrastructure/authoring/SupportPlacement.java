@@ -63,15 +63,16 @@ final class SupportPlacement {
   ///   passes over though nothing names it
   /// @param walls the full blocks of the bridges beside, which an end of the bridge can leave to
   ///   them
-  /// @param atCrossing those of some cells under the deck that a bridge at a crossing built, which
-  ///   do not stand in the way of a support's column
+  /// @param passedUnder those of some cells under the deck that do not stand in the way of a
+  ///   support's column: what a bridge at a crossing built, and what a bridge linked by `beside`
+  ///   carries clear of the ground
   record Underground(
       Predicate<Position> ground,
       Set<Position> abutments,
       Set<Name> structures,
       Function<List<Position>, Set<Position>> otherBridges,
       Set<Position> walls,
-      Function<List<Position>, Set<Position>> atCrossing) {
+      Function<List<Position>, Set<Position>> passedUnder) {
     static final Underground UNKNOWN =
         new Underground(_ -> false, Set.of(), Set.of(), _ -> Set.of(), Set.of(), _ -> Set.of());
 

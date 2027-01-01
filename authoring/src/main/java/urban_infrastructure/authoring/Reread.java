@@ -96,6 +96,11 @@ record Reread(Problem problem, Map<Position, BlockState> shown, boolean drained)
   }
 
   @Override
+  public List<Name> peerNames(Name kind) {
+    return problem.peerNames(kind);
+  }
+
+  @Override
   public List<Element> peers(Name kind) {
     return problem.peers(kind);
   }

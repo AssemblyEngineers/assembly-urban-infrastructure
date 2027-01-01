@@ -411,6 +411,7 @@ final class BridgeSite {
                   default -> peerElements().toList();
                 };
               }
+              case "peerNames" -> peerElements().map(Element::name).toList();
               case "bounds" -> bounds;
               case "stranded" ->
                   stranded.apply(

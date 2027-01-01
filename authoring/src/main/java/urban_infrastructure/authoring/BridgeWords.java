@@ -119,10 +119,36 @@ final class BridgeWords {
           String block = "the " + blockAt(design, at);
           Builder builder = design.bridgeBlocks(List.of(at)).get(at);
           if (builder == null) {
-            return block + " is neither known natural ground nor named in crosses";
+            return carried(design, at)
+                .map(words -> block + words)
+                .orElse(block + " is neither known natural ground nor named in crosses");
           }
           String other = builder.element().text();
           return block + " is a block of the bridge " + other + ". Name " + other + " in beside";
+        });
+  }
+
+  /// What follows a block of an element that another bridge carries. `beside` reads only that
+  /// bridge's own blocks, but its link is what lets a solve pass over the rest.
+  private static Optional<String> carried(BridgeDesign design, Position at) {
+    Builder builder = design.problem().builders(List.of(at)).get(at);
+    if (builder == null) {
+      return Optional.empty();
+    }
+    String element = builder.element().text();
+    boolean linked = design.carriedBeside(builder.element());
+    return design
+        .carrier(builder.element())
+        .map(bridge -> {
+          String words = " is a block of " + element + ", which the bridge " + bridge.text();
+          return linked
+              ? words + " carries, and crosses does not name " + element
+              : words
+                  + " carries. Name "
+                  + bridge.text()
+                  + " in beside if the two stand side by side, or "
+                  + element
+                  + " in crosses if this deck goes over it";
         });
   }
 

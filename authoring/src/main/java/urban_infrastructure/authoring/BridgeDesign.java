@@ -1,11 +1,14 @@
 package urban_infrastructure.authoring;
 
+import static java.util.Objects.requireNonNull;
+
 import earthworks.authoring.Formation;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -13,8 +16,11 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -335,6 +341,138 @@ record BridgeDesign(
       }
     });
     return blocks;
+  }
+
+  /// Those of the cells that the deck may pass over where the bridge sets nothing: the blocks of
+  /// another bridge, and the carried ones of [#carriedPassable].
+  static Set<Position> passable(
+      Problem problem,
+      Collection<Position> cells,
+      Map<Position, BlockState> theirs,
+      Function<Position, Optional<BlockState>> ground) {
+    Set<Position> passable = carriedPassable(problem, cells, theirs, ground);
+    passable.addAll(bridgeBlocks(problem, cells, theirs).keySet());
+    return passable;
+  }
+
+  /// Those of the cells under the deck that do not stand in the way of a support's column: the
+  /// blocks of a bridge at a crossing, and the carried ones of [#carriedPassable]. A support that
+  /// would go into one of them is still barred where it claims the column.
+  static Set<Position> passedUnder(
+      Problem problem,
+      List<Supports.Below> below,
+      Collection<Position> cells,
+      Map<Position, BlockState> theirs,
+      Function<Position, Optional<BlockState>> ground) {
+    Set<Position> passed = carriedPassable(problem, cells, theirs, ground);
+    passed.addAll(atCrossing(problem, below, cells, theirs));
+    return passed;
+  }
+
+  /// Those of the cells that hold what a bridge linked to this one by `beside` carries, where it
+  /// stands clear of the ground. Without the link it is more likely a road that `crosses` forgot.
+  /// The stretch that the other bridge takes cannot be read here, and the rest of what it carries
+  /// is crossed like any other element.
+  static Set<Position> carriedPassable(
+      Problem problem,
+      Collection<Position> cells,
+      Map<Position, BlockState> theirs,
+      Function<Position, Optional<BlockState>> ground) {
+    List<Position> open = cells.stream().filter(at -> !theirs.containsKey(at)).toList();
+    Map<Position, Builder> built = open.isEmpty() ? Map.of() : problem.builders(open);
+    var others = new TreeMap<Position, Builder>(SupportJudge.FIRST);
+    others.putAll(built);
+    var bridges = new HashSet<Name>();
+    if (!others.isEmpty()) {
+      // A bridge carries no bridge, and asking for the names alone leaves the solve current when
+      // another bridge moves and only blocks of bridges stand here.
+      bridges.addAll(problem.peerNames(Bridge.KIND));
+      bridges.add(problem.element().name());
+      others.values().removeIf(builder -> bridges.contains(builder.element()));
+    }
+    if (!others.isEmpty()) {
+      Set<Name> carried = carriers(problem, true).keySet();
+      others.values().removeIf(builder -> !carried.contains(builder.element()));
+    }
+    var resting = new TreeMap<Position, Position>(SupportJudge.FIRST);
+    others.keySet().forEach(at -> resting.put(at, at));
+    return clearOfGround(problem, resting, bridges, ground);
+  }
+
+  /// Each element that another bridge carries, with the first bridge that carries it, but for what
+  /// this bridge carries itself.
+  ///
+  /// @param linkedOnly whether only the bridges linked to this one by `beside` count
+  private static Map<Name, Name> carriers(Problem problem, boolean linkedOnly) {
+    Element self = problem.element();
+    Name carries = StructureMembers.CARRIES.name();
+    var carriers = new HashMap<Name, Name>();
+    for (Element peer : problem.peers(Bridge.KIND)) {
+      if (peer.has(carries)
+          && !peer.name().equals(self.name())
+          && (!linkedOnly || namesBeside(self, peer.name()) || namesBeside(peer, self.name()))) {
+        carriers.putIfAbsent(peer.element(carries), peer.name());
+      }
+    }
+    if (self.has(carries)) {
+      carriers.remove(self.element(carries));
+    }
+    return carriers;
+  }
+
+  private static boolean namesBeside(Element bridge, Name other) {
+    Name member = Bridge.BESIDE.name();
+    int count = bridge.has(member) ? bridge.count(member) : 0;
+    return IntStream.range(0, count).anyMatch(i -> bridge.element(member, i).equals(other));
+  }
+
+  /// The other bridge that carries an element.
+  Optional<Name> carrier(Name element) {
+    return Optional.ofNullable(carriers(problem, false).get(element));
+  }
+
+  /// Whether a bridge linked to this one by `beside` carries an element.
+  boolean carriedBeside(Name element) {
+    return carriers(problem, true).containsKey(element);
+  }
+
+  /// Those of some carried blocks under which, below any more of the same element, there is air or
+  /// a bridge. Each block is mapped to the lowest of its element found so far in its column.
+  private static Set<Position> clearOfGround(
+      Problem problem,
+      Map<Position, Position> carried,
+      Set<Name> bridges,
+      Function<Position, Optional<BlockState>> ground) {
+    var clear = new TreeSet<Position>(SupportJudge.FIRST);
+    Map<Position, Position> resting = carried;
+    while (!resting.isEmpty()) {
+      var asked = new TreeSet<Position>(SupportJudge.FIRST);
+      for (Position low : resting.values()) {
+        asked.add(low);
+        asked.add(new Position(low.x(), low.y() - 1, low.z()));
+      }
+      Map<Position, Builder> built = problem.builders(List.copyOf(asked));
+      var deeper = new TreeMap<Position, Position>(SupportJudge.FIRST);
+      for (Map.Entry<Position, Position> one : resting.entrySet()) {
+        Position low = one.getValue();
+        var under = new Position(low.x(), low.y() - 1, low.z());
+        Builder builder = built.get(under);
+        if (builder == null) {
+          if (ground
+              .apply(under)
+              .filter(at -> SupportBlocks.AIR.contains(at.block()))
+              .isPresent()) {
+            clear.add(one.getKey());
+          }
+        } else if (builder.element().equals(requireNonNull(built.get(low)).element())) {
+          deeper.put(one.getKey(), under);
+        } else if (bridges.contains(builder.element())) {
+          clear.add(one.getKey());
+        }
+      }
+      resting = deeper;
+    }
+    return clear;
   }
 
   /// Only a roadway has a clear height or a band in the drawing.

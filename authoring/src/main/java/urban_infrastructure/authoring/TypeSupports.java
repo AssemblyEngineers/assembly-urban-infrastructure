@@ -558,8 +558,7 @@ public final class TypeSupports {
       return new Placement(
           SupportRounds.refused(first, rejection), SupportPlacement.Underground.UNKNOWN);
     }
-    var underground =
-        underground(trial, problem, walk, crossings, at -> buries(natural, ground.apply(at)));
+    var underground = underground(trial, problem, walk, crossings, natural, ground);
 
     if (trial.isPresent()) {
       StructureLine line = request.line();
@@ -589,10 +588,11 @@ public final class TypeSupports {
       Problem problem,
       Supports.Walked walk,
       StructureCrossings.TrialCrossings crossings,
-      Predicate<Position> buried) {
+      NaturalGround natural,
+      Function<Position, Optional<BlockState>> ground) {
     List<Supports.Below> below = crossings.below();
     return new SupportPlacement.Underground(
-        buried,
+        at -> buries(natural, ground.apply(at)),
         abutted(walk),
         below.stream()
             .filter(crossing -> crossing.kind() == Supports.Below.Kind.BUILT)
@@ -601,12 +601,12 @@ public final class TypeSupports {
         cells ->
             trial.isPresent()
                 ? trial.get().otherBridges(cells)
-                : BridgeDesign.bridgeBlocks(problem, cells, crossings.shown()).keySet(),
+                : BridgeDesign.passable(problem, cells, crossings.shown(), ground),
         crossings.walls(),
         cells ->
             trial.isPresent()
                 ? trial.get().atCrossing(below, cells)
-                : BridgeDesign.atCrossing(problem, below, cells, crossings.shown()));
+                : BridgeDesign.passedUnder(problem, below, cells, crossings.shown(), ground));
   }
 
   /// Rock, soil and bedrock can bury something built under the deck.
