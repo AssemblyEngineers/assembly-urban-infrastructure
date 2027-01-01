@@ -361,6 +361,7 @@ final class WeirSite {
               case "bounds" -> bounds;
               case "stranded" -> stranded;
               case "builders" -> builtBy((List<?>) arguments[0]);
+              case "firstBlocks" -> asMade((List<?>) arguments[0]);
               case "storeFile" -> storeFile(subject, (StoreName) arguments[0]);
               case "defaultBlockState" -> throw new UnsupportedOperationException(name);
               case "protections" -> protections;
@@ -406,6 +407,13 @@ final class WeirSite {
         .map(Position.class::cast)
         .filter(builders::containsKey)
         .forEach(at -> answered.put(at, builders.get(at)));
+    return answered;
+  }
+
+  /// The first block of a cell is the one that the site makes there.
+  private Map<Position, BlockState> asMade(List<?> positions) {
+    var answered = new LinkedHashMap<Position, BlockState>();
+    positions.stream().map(Position.class::cast).forEach(at -> answered.put(at, made(at)));
     return answered;
   }
 

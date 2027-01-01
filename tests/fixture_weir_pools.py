@@ -497,6 +497,62 @@ def a_weir_over_a_shallow_pool_is_taken_out(runtime, target):
                 take_out_the_rest(label, case, design, bare_ground)
 
 
+def a_weir_added_to_a_dam_over_a_shallow_pool(runtime, target):
+    """A dam that stands without its weir has its footing where the side walls belong. The weir
+    builds there in one plan, whether it is added or put back, also after a plan that was dropped or
+    rolled back, or with water running from the weir that left. It can be taken out again, and
+    taking all out gives the first ground back.
+    """
+    capture, box = shaped((4, 4), ground)
+    shallow = earth(pool(-2, 1))
+    gone = removed(DESIGN, "spill")
+    dam_and_pool = grade(AREA, ("dam", "lake", "pool")) + LAKE + pool(-2, 1)
+    for label, put_back, wet, roll_back in (
+        ("added", False, False, None),
+        ("put back", True, False, None),
+        ("added after a dropped plan", False, False, False),
+        ("put back after a rolled back plan", True, False, True),
+        ("put back under running water", True, True, None),
+    ):
+        with private_site(target) as site:
+            case = Wet(runtime / "ae", site, capture, box)
+            bare_ground = case.now()
+            declare(case, *((DESIGN, shallow) if put_back else (DAM, dam_and_pool)))
+            settle(case)
+            if wet:
+                let_water_run(case, label)
+            if put_back:
+                declare(case, gone, shallow)
+                settle(case)
+            declare(case, DESIGN, shallow)
+            if roll_back is not None:
+                dropped(case, roll_back)
+            solved, wrote = settle(case)
+            print(f"{label}: solved {solved} and wrote {wrote} cells in one plan")
+            walls = [case.now()[at] for at in WALL_CELLS]
+            assert walls == [block("stone_bricks")] * len(WALL_CELLS), (label, walls)
+            # A dropped plan leaves solves that are still current, which are not solved again.
+            assert roll_back is not None or "spill" in solved, (label, solved)
+            under_the_bed(label, case.now(), -2, 1)
+            declare(case, gone, shallow)
+            settle(case)
+            closed = [case.now()[at] for at in WALL_CELLS]
+            assert closed == [FOOTING] * len(WALL_CELLS), (label, closed)
+            declare(case, DESIGN, shallow)
+            settle(case)
+            take_out_the_rest(label, case, DESIGN, bare_ground, wet)
+
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, capture, box)
+        declare(case, DAM, dam_and_pool)
+        settle(case)
+        case.inputs = with_hand_built(case.site, case.inputs, {WALL_CELLS[0]: block("oak_planks")})
+        declare(case, DESIGN, shallow)
+        reason = reasons(case)
+        print("a block that the dam did not build:", reason)
+        assert "captured minecraft:oak_planks" in reason, reason
+
+
 def dropped(case, roll_back):
     """Solves the take-out and drops it: the plan is never applied, or is applied and rolled back,
     which gives back exactly what stood."""
@@ -632,6 +688,7 @@ POOL_CHECKS = (
     a_change_to_a_planned_pool_under_a_spillway,
     a_spillway_and_its_pool_taken_out_in_any_order,
     a_weir_over_a_shallow_pool_is_taken_out,
+    a_weir_added_to_a_dam_over_a_shallow_pool,
     a_dam_solves_again_over_a_take_out_that_was_dropped,
     a_pool_that_leaves_from_under_a_spillway,
 )
