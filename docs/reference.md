@@ -5093,9 +5093,10 @@ python3 -E -B tests/gate.py studio --studio-checkout ../assembly-studio
 ```
 
 The sandbox starts on the ground of `everything-together` with its road alone. `WholeSiteApplyTest`
-places, solves and plans the whole assembly there, applies it and rolls it back, and the harness
-compares the world from outside: after the apply it holds the planned cells and no other change,
-and after the rollback it is as at the start. As in the cases, a block beside a planned cell that
+places, solves and plans the whole assembly there, applies it and rolls it back, and does both once
+more with the records of the first round in place. The harness compares the world from outside:
+after the first apply it holds the planned cells and no other change, and after the last rollback it
+is as at the start. As in the cases, a block beside a planned cell that
 only changed how it connects isn't counted, and the result lists it as `connection_updates`.
 
 The assembly has a weir with its upper and lower channel, so water runs on after the apply. Over the

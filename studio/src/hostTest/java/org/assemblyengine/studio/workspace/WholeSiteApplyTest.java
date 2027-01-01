@@ -47,35 +47,58 @@ class WholeSiteApplyTest {
       WholeSiteByMouseTest.buildAndPlan(window, mouse);
       takeReviews(window);
 
-      var apply = opened(window, mouse.command("server.apply"), mouse);
-      press(apply, "mutationDryRun");
-      awaitSays(apply, "mutationDryResult", "Dry run passed.");
-      press(apply, "mutationSubmit");
-      awaitSays(
-          apply,
-          "mutationSummary",
-          "The world was read again after the command and the applied change matches it.");
+      apply(window, mouse);
 
       // The harness reads the world while the plan stands in it, and then hands it back.
       Files.createFile(sandbox.resolve("applied"));
       await(
           () -> Files.exists(sandbox.resolve("captured")), () -> "no capture of the applied site");
 
-      mouse.menu("plan.show-history");
-      var changes = history(window, "Applied to gate");
-      mouse.pointer.choose(changes, 0);
-      var rollback = opened(window, mouse.named("receiptRollback"), mouse);
-      press(rollback, "mutationSubmit");
-      awaitSays(
-          rollback,
-          "mutationSummary",
-          "The world was read again after the rollback and the compared positions match their"
-              + " original block states.");
-
-      mouse.menu("plan.show-history");
+      rollBack(window, mouse, "Applied to gate");
       history(window, "Rolled back on gate", "Applied to gate, then rolled back");
+
+      // The records and the ownership of the first round are there now, and the plan still holds.
+      apply(window, mouse);
+      rollBack(
+          window,
+          mouse,
+          "Applied to gate",
+          "Rolled back on gate",
+          "Applied to gate, then rolled back");
+      history(
+          window,
+          "Rolled back on gate",
+          "Applied to gate, then rolled back",
+          "Rolled back on gate",
+          "Applied to gate, then rolled back");
       Files.createFile(sandbox.resolve("rolled-back"));
     }
+  }
+
+  private static void apply(HostWindow window, MouseSite mouse) throws Exception {
+    var apply = opened(window, mouse.command("server.apply"), mouse);
+    press(apply, "mutationDryRun");
+    awaitSays(apply, "mutationDryResult", "Dry run passed.");
+    press(apply, "mutationSubmit");
+    awaitSays(
+        apply,
+        "mutationSummary",
+        "The world was read again after the command and the applied change matches it.");
+  }
+
+  /// Rolls back the newest applied change of a history that holds these, and shows it again.
+  private static void rollBack(HostWindow window, MouseSite mouse, String... applied)
+      throws Exception {
+    mouse.menu("plan.show-history");
+    mouse.pointer.choose(history(window, applied), 0);
+    var rollback = opened(window, mouse.named("receiptRollback"), mouse);
+    press(rollback, "mutationSubmit");
+    awaitSays(
+        rollback,
+        "mutationSummary",
+        "The world was read again after the rollback and the compared positions match their"
+            + " original block states.");
+    mouse.menu("plan.show-history");
   }
 
   /// Takes each review of a world change as built, the way the Create plan form is taken: Studio
