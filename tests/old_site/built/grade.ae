@@ -1,0 +1,19 @@
+earthwork grade {
+  areas = [{ box = { min = [9, -19, 3] max = [55, 26, 43] } }]
+  cut_slope = 1
+  fill_slope = 1
+  replant = none
+  fits = [dam, spill, lake, pool]
+}
+water_body lake {
+  shape = lake
+  points = [[20, 0, 7], [44, 0, 7], [44, 0, 28], [20, 0, 28]]
+  level = 4
+  depth = 4
+}
+water_body pool {
+  shape = lake
+  points = [[26, 0, 35], [38, 0, 35], [38, 0, 40], [26, 0, 40]]
+  level = 0
+  depth = 3
+}

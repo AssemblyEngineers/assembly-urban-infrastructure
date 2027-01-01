@@ -314,6 +314,16 @@ tasks.register('proofTest', Exec) {
     } as CommandLineArgumentProvider)
 }
 
+tasks.register('oldSiteTest', Exec) {
+    group = 'verification'
+    description = 'Converts a site from before worlds and checks its plan, repeat, next solve and rollback.'
+    dependsOn 'fixtureSite'
+    commandLine python + ['tests/old_site.py', runtime]
+    argumentProviders.add({
+        [fixtureDirectory.get().asFile.absolutePath]
+    } as CommandLineArgumentProvider)
+}
+
 def apiStaging = layout.buildDirectory.dir('api-repository')
 tasks.register('publicationTest', Exec) {
     group = 'verification'
@@ -327,6 +337,6 @@ tasks.register('publicationTest', Exec) {
 tasks.assemble { dependsOn urbanInfrastructureJar }
 tasks.check {
     dependsOn 'validateRuntimePin', 'fixtureTests', 'fixtureSite', 'planTest', 'proofTest',
-        'publicationTest'
+        'oldSiteTest', 'publicationTest'
     dependsOn subprojects.collect { it.tasks.named('check') }
 }

@@ -1,0 +1,12 @@
+wall dam {
+  path = [[11, 6, 32], [53, 6, 32]]
+  type = std_dam
+  water_level = 4
+}
+weir spill {
+  path = [[32, 4, 26], [32, -4, 38]]
+  dam = dam
+  upper = lake
+  lower = pool
+  clear_width = 5
+}

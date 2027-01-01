@@ -1,0 +1,4 @@
+bridge arch {
+  path = [[14, 7, 54], [50, 7, 54]]
+  width = 5
+}

@@ -1,0 +1,74 @@
+{
+  "added_by_the_second_solve": [],
+  "plan": "p-37daaf51b75eac62",
+  "receipt": "r-000000000001",
+  "repeat": "p-f9e2098c5ef7cc87",
+  "repeat_findings": [
+    [
+      "AE5007",
+      "arch"
+    ],
+    [
+      "AE5007",
+      "dam"
+    ],
+    [
+      "AE5007",
+      "grade"
+    ],
+    [
+      "AE5007",
+      "spill"
+    ],
+    [
+      "AE5008",
+      "grade"
+    ]
+  ],
+  "solved": {
+    "built": {
+      "arch": {
+        "arch.formation": "sha256:34bc8b993c34db07e66eff90c2bc205b852e56dd08fd57fdfbc296205299d77d",
+        "arch.solved": "sha256:e7233d060529a319b906105d8a0be8d85e9b95289b3fb0aabb415580d5df48fa",
+        "stores/arch/ground.aeground": "sha256:f6d606a03e87e6df2fa11b44bdd4bbd56bb7e9aeb43140b214e7eaef62b45e0f"
+      },
+      "dam": {
+        "dam.formation": "sha256:867b2ea9119325b3fe30d9175c63f2033dbe41146bc78dd68b0a43fc551723b1",
+        "dam.solved": "sha256:00f87b3708af15e7989833dfcd63245dc69dc1de27bce8eb6e988a19fb1d45b6",
+        "stores/dam/ground.aeground": "sha256:78f7cce5352874ed96f2faae77b18555e81c0cb78288e1b6d69b9c455bda49a6",
+        "stores/dam/pools.aeup": "sha256:5074cc232c9ccff7d918640d87574e6d1150a7d4dd135ccb705be59281f1e139"
+      },
+      "grade": {
+        "grade.solved": "sha256:39d1b825dc52e68c9d1b3cccd38cfa1ffcd858fdb40a3fa41655a543d9cb5b1c",
+        "stores/grade/ground.aeground": "sha256:bc1feaed71f50f952b013e9045a4c106515ed25ee83863ad4a0cf449d5b81cae"
+      },
+      "spill": {
+        "spill.formation": "sha256:3037d10d1c69fe182123de21390901bcfe0fc4fc8931d21d1bf4e6697a9a2f1a",
+        "spill.solved": "sha256:d166ff9482f37e939c9a5903dc23df0f58b4a1d325feb9910fd2a46b5798a61b",
+        "stores/spill/ground.aeground": "sha256:292d281d4ed591fba74a729d0e4f6d0386754687ff3e92fb6dc9711308d8faa4"
+      }
+    },
+    "unbuilt": {
+      "arch": {
+        "arch.formation": "sha256:c2aaec73fc2e099515ac24312ebc7fe29cc36274cf13174d65b91b4b75457736",
+        "arch.solved": "sha256:de074d2fa309b651878780e0685f983c49d3dd9b7816791764414352f2e51be2",
+        "stores/arch/ground.aeground": "sha256:0db3539db76bf5e2d62a1ff14e231d5e358e183a803cda7bd0a64888712681ae"
+      },
+      "dam": {
+        "dam.formation": "sha256:5b5ddffc518bb3216900bc66769491393092d0a0e218a41ad9614b14e4594e6c",
+        "dam.solved": "sha256:17d2c3eb4263d559e63f5cbad4c64cf6bc4dd56ed5438ad758858aafec83c632",
+        "stores/dam/ground.aeground": "sha256:414b5a4bf62471322f81e3582b68e437036d1b140ff02afe530cf884ef137f15",
+        "stores/dam/pools.aeup": "sha256:5074cc232c9ccff7d918640d87574e6d1150a7d4dd135ccb705be59281f1e139"
+      },
+      "grade": {
+        "grade.solved": "sha256:33fab4bef6469104ff6049b8fce6839c586cf269631e7cce0c662ed4bf854d95",
+        "stores/grade/ground.aeground": "sha256:a074232be3313758d6f014a93949bea814aed523bf4439143d10cb080ab23eba"
+      },
+      "spill": {
+        "spill.formation": "sha256:3802487715673791f318c3a89399a80eab237827accae44432acc32eda4e4c1a",
+        "spill.solved": "sha256:05472fc93280ec92a14f014a024123ecb8af5e167f3ec14f7d5c28f01ed1ed71",
+        "stores/spill/ground.aeground": "sha256:299fa132b38d6b676dadaafaa4c82423bf7da033db00fa51fbd064d6b965c8b1"
+      }
+    }
+  }
+}

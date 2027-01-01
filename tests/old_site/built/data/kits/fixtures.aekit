@@ -1,0 +1,21 @@
+# A pylon with an arm across the line, for the runs between pylons. The shipped kits have none.
+kit fixtures {
+  version = 1
+  roles = {
+    mast = "minecraft:dark_oak_fence"
+    cable = "minecraft:iron_bars"
+  }
+  legend = { m = mast c = cable }
+}
+
+part pylon {
+  cells = [
+    { at = [0, 0, 0] role = mast },
+    { at = [0, 1, 0] role = mast },
+    { at = [0, 2, 0] role = mast },
+    { at = [0, 3, 0] role = mast },
+    { at = [0, 4, -1] role = mast },
+    { at = [0, 4, 0] role = mast },
+    { at = [0, 4, 1] role = mast }
+  ]
+}

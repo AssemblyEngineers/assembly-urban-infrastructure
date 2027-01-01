@@ -1,0 +1,6 @@
+site wall_cases {
+  language = 1
+  uses = ["earthworks", "urban_infrastructure", "roadfixture"]
+  dimension = "minecraft:overworld"
+  bounds = { min = [0, -64, 0] max = [63, 31, 63] }
+}

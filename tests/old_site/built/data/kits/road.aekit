@@ -1,0 +1,28 @@
+# The kit of the stand-in road: a surface with an edge on each side.
+kit road {
+  version = 1
+  roles = {
+    deck = "minecraft:gray_concrete"
+    curb = "minecraft:smooth_stone"
+  }
+  legend = { d = deck c = curb }
+}
+
+# Nothing is built from it. The tests change one of its cells.
+section spare {
+  bay = 1
+  at = [0, 0]
+  rows = ["cc"]
+}
+
+section deck_3 {
+  bay = 1
+  at = [1, 0]
+  rows = ["cdc"]
+}
+
+section deck_5 {
+  bay = 1
+  at = [2, 0]
+  rows = ["cdddc"]
+}
