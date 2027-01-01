@@ -1,9 +1,11 @@
-"""The designs that README.md and docs/your-own-type.md tell a builder to write, as written there.
+"""The designs that docs/reference.md and docs/your-own-type.md tell a builder to write, as written
+there.
 
-Each is read out of the page, solved and planned on the practice valley that the README's commands
-make: the first bridge with its earthwork, the same bridge two blocks wider, the same bridge after the change that the README makes, each whole type of the page on
-it, with the stop that the page quotes for the first of them, and the page's bridges for the three
-structures nobody planned for.
+Each is read out of the page, solved and planned on the practice valley that the reference's
+commands make: the first bridge with its earthwork, the same bridge two blocks wider, the same
+bridge after the change that the reference makes, each whole type of the page on it, with the stop
+that the page quotes for the first of them, and the page's bridges for the three structures nobody
+planned for.
 """
 
 import functools
@@ -39,7 +41,7 @@ def blocks(page, start):
 
 
 def first_design():
-    return blocks("README.md", "bridge river_bridge {")[0]
+    return blocks("docs/reference.md", "bridge river_bridge {")[0]
 
 
 def with_type(name):
@@ -57,9 +59,9 @@ def unplanned(name, type_name):
 
 
 def changed_type():
-    """The type that the README's "Change it" step tells the reader to set."""
+    """The type that the reference's "Change it" step tells the reader to set."""
     name, = re.findall(
-        r"change `type = std_arch` to\s+`type = (\w+)`", (ROOT / "README.md").read_text())
+        r"change `type = std_arch` to\s+`type = (\w+)`", (ROOT / "docs/reference.md").read_text())
     return name
 
 
@@ -82,7 +84,7 @@ def cases():
 
 
 def practice_valley():
-    """A flat world after the README's commands: bedrock, two layers of dirt, one of grass, and
+    """A flat world after the reference's commands: bedrock, two layers of dirt, one of grass, and
     what each command fills."""
     land = terrain.Land(4, 2)
     for x, z in land.columns():
@@ -91,7 +93,7 @@ def practice_valley():
         land.column(x, z, -61, -61, terrain.GRASS)
     contents = {
         "stone": terrain.STONE, "grass_block": terrain.GRASS, "water": terrain.SOURCE}
-    commands = blocks("README.md", "/fill ")[0].splitlines()
+    commands = blocks("docs/reference.md", "/fill ")[0].splitlines()
     for command in commands:
         _, *numbers, block = command.split()
         x, y, z, to_x, to_y, to_z = map(int, numbers)
@@ -100,13 +102,13 @@ def practice_valley():
 
 
 def prepare(site, types, design):
-    """The README's site with one of the designs, on a valley with a river along z. Gives the
+    """The reference's site with one of the designs, on a valley with a river along z. Gives the
     arguments that name its capture."""
     for file in site.glob("*.ae"):
         if file.is_file():
             file.unlink()
     shutil.rmtree(site / "data/solved", ignore_errors=True)
-    (site / "site.ae").write_text(blocks("README.md", "site river_crossing {")[0])
+    (site / "site.ae").write_text(blocks("docs/reference.md", "site river_crossing {")[0])
     (site / "types.ae").write_text(types)
     (site / "bridge.ae").write_text(design)
     (site / "data/kits").mkdir(parents=True, exist_ok=True)

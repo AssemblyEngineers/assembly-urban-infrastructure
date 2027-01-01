@@ -20,7 +20,7 @@ import org.assemblyengine.extension.api.report.Report;
 import org.assemblyengine.extension.api.report.ReportContributor;
 
 /// The kind `fixtures`: a part of a kit, such as a lamp, a pylon or a bollard, placed along a line
-/// or at the places of a slot of a structure. The README's "Fixtures" says what it builds.
+/// or at the places of a slot of a structure. The reference's "Fixtures" says what it builds.
 ///
 /// Its solver does all the placing and saves it. The lowerer only lays the saved cells.
 public final class Fixtures {

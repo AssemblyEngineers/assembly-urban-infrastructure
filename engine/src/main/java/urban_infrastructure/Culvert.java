@@ -17,7 +17,7 @@ import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.read.Read;
 
 /// The kind `culvert`: a short lined passage that lets water through an embankment, with a headwall
-/// at each end. The README's "Culverts" says what it builds.
+/// at each end. The reference's "Culverts" says what it builds.
 ///
 /// Its path runs along the water. Its solver does all the layout and saves it, and the lowerer lays
 /// the saved cells. The line in the solved file is not laid.

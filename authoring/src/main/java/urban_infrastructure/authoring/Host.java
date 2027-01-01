@@ -12,8 +12,8 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.space.Position;
 
 /// An element that a structure can carry or cross, such as a road, as the structures of this
-/// component read it. It has the members of a host, which the README lists: `line`, `radius` and an
-/// odd `width`. A solver of another component reads one to work with its line, its own element
+/// component read it. It has the members of a host, which the reference lists: `line`, `radius` and
+/// an odd `width`. A solver of another component reads one to work with its line, its own element
 /// included:
 ///
 /// ```java
@@ -90,7 +90,7 @@ public final class Host {
   ///
   /// Where the line passes over itself at another height, a column can have a second block. A
   /// structure claims only one block of a column, so a host that asks to be carried refuses such a
-  /// line, as the README says of what a carried kind declares.
+  /// line, as the reference says of what a carried kind declares.
   public List<Position> deck() {
     var deck = new TreeSet<Position>(HostLine.ROADWAY_ORDER);
     deck.addAll(CarriedDeck.whole(line, width));

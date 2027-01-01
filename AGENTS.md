@@ -9,13 +9,13 @@ Run the repository's pinned Gradle 9.8.1 wrapper from this checkout. Do not use 
 ## Working
 
 Work directly in this repository: make the change, run the checks it touches and show the result.
-Follow [build and check](README.md#build-and-check) to resolve the APIs and build with Java 25. `check` and `build` also need Python 3.10 or newer and
+Follow [build and check](docs/reference.md#build-and-check) to resolve the APIs and build with Java 25. `check` and `build` also need Python 3.10 or newer and
 the pinned Engine runtime, which the same section explains how to provision.
 
 ## Studio tests
 
 The Studio module has three layers of tests. [Testing the Studio
-module](README.md#testing-the-studio-module) says what each needs and how to add a case.
+module](docs/reference.md#testing-the-studio-module) says what each needs and how to add a case.
 
 * Headless tests, `./gradlew :studio:check`. They run in `check` and CI, and include `TokenLint` and
   the color check of the resources. Every change under `studio/` needs them, with a case for each
@@ -61,7 +61,7 @@ validation and state changes distinct. Document the invariant, failure mode or o
 cannot infer from the code. Give changes a focused regression test.
 
 Run `./gradlew spotlessApply` from the Gradle build root, inspect the diff and run the affected
-tests. [Publish a release](README.md#publish-a-release) has the steps of a release.
+tests. [Publish a release](docs/reference.md#publish-a-release) has the steps of a release.
 Run `./gradlew check` before publishing. Spotless uses Google Java Format. Checkstyle
 checks imports, spacing, nesting, method length (80 nonblank lines) and cyclomatic complexity
 (15) across the source tree. Split work at a boundary that has a clear name and invariant.

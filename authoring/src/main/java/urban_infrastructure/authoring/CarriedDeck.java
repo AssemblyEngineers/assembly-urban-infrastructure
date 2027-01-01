@@ -13,8 +13,8 @@ import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.StructureMembers;
 
-/// The boxes in which a structure holds up the deck of the element it carries. The README's "What a
-/// carried kind declares" states the rule that the host's spans and these boxes share.
+/// The boxes in which a structure holds up the deck of the element it carries. The reference's
+/// "What a carried kind declares" states the rule that the host's spans and these boxes share.
 ///
 /// A column of the host's band belongs to the station of the whole line nearest to it in plan, the
 /// earlier one when two are as near, and has that station's height. The boxes hold the columns of

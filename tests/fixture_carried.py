@@ -1,6 +1,6 @@
 """The stand-in road where it hangs over nothing and the structures that carry it, all against the
-real runtime. The README's "What a carried kind declares" states the rule these cases hold the road
-and the structures to.
+real runtime. The reference's "What a carried kind declares" states the rule these cases hold the
+road and the structures to.
 
 The road of `fixture/road.ae` crosses the valley at x 24 to 26, which are its stations 31 to 33. A
 plan with a span that nothing carries is written and blocks.

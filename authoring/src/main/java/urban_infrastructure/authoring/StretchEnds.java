@@ -18,7 +18,7 @@ import urban_infrastructure.StructureMembers;
 /// The ends of a carried stretch that a design gives as positions, `from_at` in place of `from` and
 /// `to_at` in place of `to`. Each stands for the station of the line nearest to it, found again at
 /// every solve, so that the stretch stays over the same ground when the line before it grows or
-/// shrinks. The README's "A structure's line and stretch" states the rules.
+/// shrinks. The reference's "A structure's line and stretch" states the rules.
 final class StretchEnds {
   /// The farthest that a position may lie from the station nearest to it, in blocks along the
   /// ground. A position farther off names a place that the line does not pass any more, and the

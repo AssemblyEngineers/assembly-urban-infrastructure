@@ -22,8 +22,8 @@ import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SteppedHeights;
 
-/// The line a host element keeps, as a structure that carries or crosses it reads it. The README's
-/// "API for other extensions" states the rules this follows.
+/// The line a host element keeps, as a structure that carries or crosses it reads it. The
+/// reference's "API for other extensions" states the rules this follows.
 ///
 /// @param laid the host's corners laid in plan, with a height for every station
 /// @param roadway the cells of the deck's surface in order of x, then z, then y. A column under one

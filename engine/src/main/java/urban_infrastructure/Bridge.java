@@ -22,7 +22,7 @@ import org.assemblyengine.extension.api.report.Report;
 import org.assemblyengine.extension.api.report.ReportContributor;
 
 /// The kind `bridge`: a structure with a deck on supports, along a path of its own or under the
-/// line of an element it carries. The README's "Bridges" says what it builds.
+/// line of an element it carries. The reference's "Bridges" says what it builds.
 ///
 /// Its solver does all the layout and saves it. The lowerer only lays what was saved.
 public final class Bridge {

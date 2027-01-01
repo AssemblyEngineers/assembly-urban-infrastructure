@@ -2,7 +2,7 @@
 
 # The shipped kits
 
-These pictures are drawn from the files of the [two kits](../README.md#the-shipped-kits). Each
+These pictures are drawn from the files of the [two kits](reference.md#the-shipped-kits). Each
 is seen from above and to the right, looking along the path, as Studio's preview of a bay is.
 A section's picture shows one bay of it, and its walls and panes carry on into the bays on
 either side. The colors are flat and chosen to tell the blocks apart, so they are not the

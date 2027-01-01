@@ -1,4 +1,4 @@
-"""Stretches whose ends are given as positions, against the real runtime. The README's "A
+"""Stretches whose ends are given as positions, against the real runtime. The reference's "A
 structure's line and stretch" states the rules.
 
 A bridge is built under a road, the road before it grows, shrinks or gains a bend, and the bridge

@@ -1,6 +1,6 @@
 """What `ae solve --stale` solves, and in what order, for the stand-in road, a test structure that
 carries it and an earthwork that lists the structure in `fits`, all against the real runtime, and
-for the road and a bridge that carries it once they are built. The README's "How staleness flows"
+for the road and a bridge that carries it once they are built. The reference's "How staleness flows"
 states what this checks.
 
 The road draws its deck from `data/kits/road.aekit`, and the structure is built of

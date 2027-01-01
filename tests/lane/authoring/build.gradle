@@ -7,11 +7,11 @@ dependencies {
     compileOnly project(':laneEngine')
 }
 
-// The README's example of a road, compiled word for word against the published jars, in a method
+// The reference's example of a road, compiled word for word against the published jars, in a method
 // whose parameters are the names that the example leaves to its caller.
 def readmeSource = layout.buildDirectory.dir('readme-example')
 def writeReadmeExample = tasks.register('writeReadmeExample') {
-    def readme = rootProject.file('README.md')
+    def readme = rootProject.file('docs/reference.md')
     def frame = file('readme-example.txt')
     def written = readmeSource.map { it.file('readme/ReadmeExample.java') }
     inputs.files(readme, frame)

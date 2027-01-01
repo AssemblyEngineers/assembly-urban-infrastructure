@@ -103,8 +103,8 @@ def validate_runtime(runtime, pin=PIN):
     except (OSError, ValueError) as error:
         raise RuntimeRefused(
             f"No usable Engine runtime at {runtime}: {error}\n"
-            f"Provision Engine {pin['revision']} as \"Provision the Engine runtime\" in README.md "
-            "describes, or set AE_RUNTIME to an installation of that revision."
+            f"Provision Engine {pin['revision']} as \"Provision the Engine runtime\" in "
+            "docs/reference.md describes, or set AE_RUNTIME to an installation of that revision."
         ) from error
     return runtime / PACK
 

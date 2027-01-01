@@ -3,7 +3,7 @@ way a survey is run, and new bridges drawn with what they propose.
 
 The bents are the hand-built ones of the proof terrain `built_bridge`. A bridge of each shipped type
 is solved over wide water, built into the capture, surveyed and drawn again on the same line. The
-tolerances asserted here are the ones the README states.
+tolerances asserted here are the ones the reference states.
 """
 
 import json
@@ -689,7 +689,7 @@ ROUNDED = ("arch", "hung")
 
 
 def shipped_types_copy(ae, site, south=False):
-    """Hold the copies of the shipped types to what the README says of them."""
+    """Hold the copies of the shipped types to what the reference says of them."""
     _, found = shipped_copies(ae, site, south)
     for name, far in found.items():
         assert not far["deck"], (name, far["deck"][:8])

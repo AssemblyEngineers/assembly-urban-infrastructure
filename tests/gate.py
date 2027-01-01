@@ -1,5 +1,5 @@
 """The manual live gate: `python3 -E -B tests/gate.py run <case>`, or `studio` to have Studio drive
-it. README.md explains both.
+it. docs/reference.md explains both.
 
 It is not part of `check` or `build`, and CI does not run it.
 """

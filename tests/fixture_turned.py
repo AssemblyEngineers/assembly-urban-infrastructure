@@ -258,7 +258,7 @@ def a_culvert_through_mixed_soil(runtime, target):
 
 
 def a_weir_over_mixed_soil(runtime, target):
-    """Dig the canal first, each water level with its ground. The README says "A weir can move
+    """Dig the canal first, each water level with its ground. The reference says "A weir can move
     sideways between two dug channels", so the weir and both channels move one block aside and
     back. It does not move downstream, where "the first plan can leave ground across the channel".
     The take-out follows "Move one of them in the same solve" for the waters that only the weir
