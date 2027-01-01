@@ -402,7 +402,7 @@ class SolveWidgetHostTest {
   /// Draws the path of a bridge at this Z with the tool that is starting, and waits until the
   /// drawing is in the design.
   private static void draw(HostWindow window, int z) throws Exception {
-    window.await(() -> window.view.toolsForTest().session().tool() != null, "the drawing tool");
+    window.awaitTool();
     window.typePoint("2, -46, " + z);
     window.typePoint("29, -46, " + z);
     window.run("tools.commit");

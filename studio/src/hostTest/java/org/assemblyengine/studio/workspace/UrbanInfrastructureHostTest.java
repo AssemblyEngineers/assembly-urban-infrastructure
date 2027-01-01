@@ -493,7 +493,7 @@ class UrbanInfrastructureHostTest {
   }
 
   private static void opened(HostWindow window) throws Exception {
-    window.await(() -> window.view.toolsForTest().session().tool() != null, "the drawing tool");
+    window.awaitTool();
   }
 
   /// Starts the tool of the saved element `element`, which opens it.

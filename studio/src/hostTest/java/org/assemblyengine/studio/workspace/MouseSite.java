@@ -47,9 +47,11 @@ final class MouseSite {
 
   /// The button that runs the command of this id, once it can be pressed.
   AbstractButton command(String actionId) throws Exception {
-    return button(
-        "a button for " + actionId,
-        found -> actionId.equals(found.getClientProperty("studio.actionId")));
+    return button("a button for " + actionId, runs(actionId));
+  }
+
+  private static Predicate<AbstractButton> runs(String actionId) {
+    return found -> actionId.equals(found.getClientProperty("studio.actionId"));
   }
 
   /// The button that says these words, once it can be pressed.
@@ -64,8 +66,10 @@ final class MouseSite {
 
   private AbstractButton button(String what, Predicate<AbstractButton> wanted) throws Exception {
     var ready = ready(wanted);
-    window.await(() -> !buttons(ready).isEmpty(), what);
-    return edt(() -> buttons(ready).getFirst());
+    var found = new ArrayList<AbstractButton>();
+    // Taken in the turn that sees it, since Studio puts its toolbars together anew between turns.
+    window.await(() -> found.addAll(buttons(ready)), what);
+    return found.getFirst();
   }
 
   private static Predicate<AbstractButton> ready(Predicate<AbstractButton> wanted) {
@@ -174,8 +178,17 @@ final class MouseSite {
         panel -> panel.getClass().getSimpleName().equals("SolvePreviewCard"));
   }
 
+  /// Presses the button that runs the command of this id, in the turn that finds it ready.
   void press(String actionId) throws Exception {
-    pointer.click(command(actionId));
+    var ready = ready(runs(actionId));
+    window.await(
+        () -> {
+          var found = buttons(ready);
+          if (found.isEmpty()) return false;
+          pointer.clickInThisTurn(found.getFirst());
+          return true;
+        },
+        "a button for " + actionId);
   }
 
   /// Presses a button that was looked up.
@@ -209,9 +222,17 @@ final class MouseSite {
         "the prompt to say " + words);
   }
 
-  /// Selects a design file's row, which opens it for the next tool to write into.
+  /// Selects a design file's row, which opens it for the next tool to write into, and waits until
+  /// the editor has read it. Studio 0.6.0 drops a tool that is pressed before then.
   void write(String file) throws Exception {
     select(file, file);
+    var editor = window.view.editorPanel();
+    window.await(
+        () ->
+            !editor.isBusy()
+                && window.inWorld(file).equals(editor.currentFile())
+                && editor.currentText() != null,
+        file + " to be open");
   }
 
   /// Selects an element's row in the Site tree, opening its design file's row first.

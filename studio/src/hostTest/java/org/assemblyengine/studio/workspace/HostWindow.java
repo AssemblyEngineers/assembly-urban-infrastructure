@@ -313,8 +313,8 @@ final class HostWindow implements AutoCloseable {
   }
 
   /// Presses the module's button on the toolbar, once Studio would run it. The check and the click
-  /// are one turn of the event thread: a design check that starts between two turns makes Studio
-  /// refuse the click, and nothing opens.
+  /// are one turn of the event thread, and the button is not held down for a while as it usually
+  /// is: a design check that starts in between makes Studio refuse the click, and nothing opens.
   void press(String id) throws Exception {
     try {
       await(() -> clickOffered(id), "an offered " + id + " button");
@@ -323,10 +323,22 @@ final class HostWindow implements AutoCloseable {
     }
   }
 
+  /// Waits until the pressed tool has started. Studio offers Retry for a tool that a design check
+  /// overtook, and this presses it as a person would.
+  void awaitTool() throws Exception {
+    await(
+        () -> {
+          if (view.toolsForTest().session().tool() != null) return true;
+          if (reason("tools.retry-drawing") == null) view.run("tools.retry-drawing");
+          return false;
+        },
+        "the drawing tool");
+  }
+
   private boolean clickOffered(String id) {
     var button = button(id);
     if (button == null || reason(action(id)) != null) return false;
-    button.doClick();
+    button.doClick(0);
     return true;
   }
 
