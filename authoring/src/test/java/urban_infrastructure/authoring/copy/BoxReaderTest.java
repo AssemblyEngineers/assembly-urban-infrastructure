@@ -55,6 +55,7 @@ class BoxReaderTest {
     var read = read(site);
 
     assertEquals(4, read.scene().built().size());
-    assertTrue(read.notes().getFirst().contains("past the site's bounds"), read.notes().toString());
+    assertTrue(
+        read.notes().getFirst().contains("past the assembly's bounds"), read.notes().toString());
   }
 }

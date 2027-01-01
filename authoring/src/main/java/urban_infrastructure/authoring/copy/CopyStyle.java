@@ -51,7 +51,9 @@ public final class CopyStyle {
     String name = problem.settings().name(NAME).text();
     if (problem.hasElement(new Name(name)) || problem.hasDataFile("kits/" + name + ".aekit")) {
       return stopped(
-          "The name " + name + " is taken by an element or a kit of this site. Give another name.",
+          "The name "
+              + name
+              + " is taken by an element or a kit of this assembly. Give another name.",
           problem);
     }
     try {
@@ -154,7 +156,7 @@ public final class CopyStyle {
     return new SurveyProposal(List.of(file), List.of(type), summary.text(), summary.stops());
   }
 
-  /// A stop with a place for each block that the kit would write and that no kit of this site can
+  /// A stop with a place for each block that the kit would write and that no kit of this world can
   /// hold, or empty when it can hold them all. The Engine refuses a proposed kit that has one.
   ///
   /// @param blocks each block with the states the kit writes of it, which is what it is judged by
@@ -174,7 +176,7 @@ public final class CopyStyle {
               .orElseThrow();
       stops.add(
           new Stop(
-              "A kit of this site cannot hold the block "
+              "A kit of this world cannot hold the block "
                   + name
                   + " at "
                   + BoxReader.written(first)

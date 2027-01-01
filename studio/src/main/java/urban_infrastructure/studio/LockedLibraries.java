@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 import org.assemblyengine.studio.api.SiteFiles;
 
-/// The libraries that the site's lock names, by id, with the folder that holds each one's files. A
+/// The libraries that the world's lock names, by id, with the folder that holds each one's files. A
 /// library's types and kits are read there, as Studio reads them.
 final class LockedLibraries {
   /// The lock's object of libraries, whose values are fingerprints and no objects.
@@ -18,7 +18,7 @@ final class LockedLibraries {
 
   private LockedLibraries() {}
 
-  /// Each library's folder, relative to the site. None for a site whose lock can't be read.
+  /// Each library's folder, relative to the assembly. None when the lock can't be read.
   static Map<String, String> folders(SiteFiles files) {
     var folders = new LinkedHashMap<String, String>();
     String lock;
@@ -46,7 +46,8 @@ final class LockedLibraries {
   }
 
   /// Where the data file that a design names is: `library:path` under a locked library's `data`,
-  /// and otherwise a path under the site's own. Empty for a library that the site does not lock.
+  /// and otherwise a path under the assembly's own. Empty for a library that the world does not
+  /// lock.
   static Optional<String> dataFile(SiteFiles files, String named) {
     int colon = named.indexOf(':');
     if (colon < 0) return Optional.of("data/" + named);

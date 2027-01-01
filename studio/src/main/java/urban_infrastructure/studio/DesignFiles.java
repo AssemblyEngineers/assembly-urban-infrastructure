@@ -4,9 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import org.assemblyengine.studio.api.SiteFiles;
 
-/// The design files of the site, which the module reads for what Studio's API does not say.
+/// The design files of the assembly, which the module reads for what Studio's API does not say.
 final class DesignFiles {
-  /// How far below the site's root design files are looked for.
+  /// How far below the assembly's folder design files are looked for.
   private static final int DEPTH = 8;
 
   /// Name endings of files that stand beside designs. Studio has no question for what an entry is,
@@ -18,7 +18,7 @@ final class DesignFiles {
 
   private DesignFiles() {}
 
-  /// The site's own design files. A library's are not among them.
+  /// The assembly's own design files. A library's are not among them.
   static List<String> list(SiteFiles files) throws Exception {
     var found = new ArrayList<String>();
     // The root is asked for as "", which Studio reads as it does "." and the testkit's context

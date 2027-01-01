@@ -70,8 +70,8 @@ final class DrawingFile {
     this.data = data;
   }
 
-  /// The drawing of a solved file as Studio's site has it, the Engine's envelope included. Empty
-  /// for a structure with nothing to draw.
+  /// The drawing of a solved file as Studio gives it to a module, the Engine's envelope included.
+  /// Empty for a structure with nothing to draw.
   ///
   /// @throws Unreadable for a file that is damaged or of another version
   static Optional<Drawing> read(byte[] saved) throws Unreadable {

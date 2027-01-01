@@ -148,7 +148,7 @@ final class StyleOffer implements Registration {
   private static Reviewed reviewed(SiteFiles files, String style, Bridge bridge) throws Exception {
     if (read(files, path(style)).isEmpty()) {
       return new Reviewed(
-          Optional.empty(), "The site no longer has the kit file " + path(style) + ".");
+          Optional.empty(), "The assembly no longer has the kit file " + path(style) + ".");
     }
     String text = files.readDesignText(bridge.file());
     var change =
@@ -173,7 +173,7 @@ final class StyleOffer implements Registration {
     return "kits/" + style + ".aekit";
   }
 
-  /// The kit's file in the site.
+  /// The kit's file in the assembly.
   private static String path(String style) {
     return "data/" + kit(style);
   }

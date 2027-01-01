@@ -334,7 +334,7 @@ final class SlotChoiceTest {
             FILE, design("arch", "parapet").replace("bridge arch", "bridge gone")));
     settle();
 
-    assertEquals(List.of("The site has no element named arch."), shown());
+    assertEquals(List.of("The assembly has no element named arch."), shown());
   }
 
   @Test

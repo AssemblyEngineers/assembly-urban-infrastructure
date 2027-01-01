@@ -10,8 +10,8 @@ import org.assemblyengine.studio.api.StudioContext;
 import org.jspecify.annotations.Nullable;
 
 /// The picture of each bridge type, which Studio shows as tiles where a bridge picks its `type`:
-/// the site's own types and those of its locked libraries. They are drawn off the event thread and
-/// registered when they change, since Studio asks for one while it builds the form. Used on the
+/// the assembly's own types and those of its locked libraries. They are drawn off the event thread
+/// and registered when they change, since Studio asks for one while it builds the form. Used on the
 /// event thread.
 final class TypePictures implements Registration {
   private static final String TYPE = "bridge_type";
@@ -32,9 +32,9 @@ final class TypePictures implements Registration {
     read = context.background().submit(() -> draw(files), this::publish, _ -> {});
   }
 
-  /// The picture of every type, or null when the site's files can't be listed or read. Studio tells
-  /// the person of every background task that throws, and this one runs at each design change, also
-  /// while files are being written, so it throws nothing and the last pictures stand.
+  /// The picture of every type, or null when the assembly's files can't be listed or read. Studio
+  /// tells the person of every background task that throws, and this one runs at each design
+  /// change, also while files are being written, so it throws nothing and the last pictures stand.
   private static @Nullable Map<String, Contributions.Picture> draw(SiteFiles files) {
     var pictures = new LinkedHashMap<String, Contributions.Picture>();
     try {

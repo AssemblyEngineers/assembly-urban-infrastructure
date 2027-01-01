@@ -96,9 +96,9 @@ class CopySiteTest {
 
     assertTrue(
         said.contains(
-            "The lowest block is 2 over the water, and this site keeps 6 clear: write"
+            "The lowest block is 2 over the water, and this assembly keeps 6 clear: write"
                 + " clear_over_water = 2 in settings urban_infrastructure, which holds for the whole"
-                + " site."),
+                + " assembly."),
         said);
     assertFalse(summary(site.clearance("clear_over_water", 2)).contains("over the water"));
   }
@@ -151,7 +151,7 @@ class CopySiteTest {
 
     assertTrue(
         said.contains(
-            "Named there, it has 3 clear blocks over it, and this site keeps 4 over a road: write"
+            "Named there, it has 3 clear blocks over it, and this assembly keeps 4 over a road: write"
                 + " clear_over_road = 3 in settings urban_infrastructure"),
         said);
   }

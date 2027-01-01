@@ -338,7 +338,8 @@ final class BoxReader {
     Box site = problem.bounds();
     List<Box> boxes = problem.boxes().stream().flatMap(box -> within(box, site).stream()).toList();
     if (boxes.isEmpty()) {
-      throw new Unreadable("The box lies outside the site's bounds.", problem.boxes().getFirst());
+      throw new Unreadable(
+          "The box lies outside the assembly's bounds.", problem.boxes().getFirst());
     }
     long cells = boxes.stream().mapToLong(BoxReader::cells).sum();
     if (cells > MOST_CELLS) {
@@ -516,7 +517,7 @@ final class BoxReader {
               + block
               + " at "
               + written(at)
-              + " is not in this site's block registry, so it cannot be described.",
+              + " is not in this world's block registry, so it cannot be described.",
           new Box(at, at));
     }
     // A track lies on a deck and is no part of what holds it.
@@ -598,7 +599,7 @@ final class BoxReader {
   private List<String> notes() {
     var notes = new java.util.ArrayList<String>();
     if (!drawn.equals(problem.boxes())) {
-      notes.add("A box reaches past the site's bounds. Only what lies within them is read.");
+      notes.add("A box reaches past the assembly's bounds. Only what lies within them is read.");
     }
     deeper().ifPresent(notes::add);
     if (rails > 0) {

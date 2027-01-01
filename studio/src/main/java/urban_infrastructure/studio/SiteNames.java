@@ -13,12 +13,12 @@ import java.util.stream.Collectors;
 import org.assemblyengine.studio.api.SiteFiles;
 import org.assemblyengine.studio.api.Workspace;
 
-/// What Copy style reads of the site before it asks for a name. Studio's API names only what is
+/// What Copy style reads of the assembly before it asks for a name. Studio's API names only what is
 /// selected, so the module reads the rest from the files.
 ///
-/// @param kinds the kind of each element of the site and of its locked libraries, by name
-/// @param kits the names of the site's own kit files, without `.aekit`
-/// @param designs the site's own design files
+/// @param kinds the kind of each element of the assembly and of its locked libraries, by name
+/// @param kits the names of the assembly's own kit files, without `.aekit`
+/// @param designs the assembly's own design files
 /// @param solved the names of the elements that have a solved file
 record SiteNames(
     Map<String, String> kinds, Set<String> kits, List<String> designs, Set<String> solved) {
@@ -30,13 +30,13 @@ record SiteNames(
   private static final String SOLVES = "data/solved/";
   private static final String SOLVE = ".solved";
 
-  /// The file for new elements on a site that has no design file to take them.
+  /// The file for new elements on an assembly that has no design file to take them.
   private static final String NEW_FILE = "styles.ae";
 
-  /// The one file whose elements Studio's survey does not add to.
+  /// The header as Studio offers it to a module. Studio's survey adds no elements to it.
   private static final String SITE_FILE = "site.ae";
 
-  /// Reads the site. A file that can't be read adds nothing: the survey stops on a name that is
+  /// Reads the assembly. A file that can't be read adds nothing: the survey stops on a name that is
   /// taken, so nothing is overwritten for want of it here.
   static SiteNames read(SiteFiles files) {
     var kinds = new LinkedHashMap<String, String>();
@@ -78,7 +78,7 @@ record SiteNames(
         }
       }
     } catch (Exception none) {
-      // A site with no file of this sort has no such folder.
+      // An assembly with no file of this sort has no such folder.
     }
     return names;
   }
@@ -121,7 +121,7 @@ record SiteNames(
     return kits.stream()
         .filter(name::equalsIgnoreCase)
         .findFirst()
-        .map(kit -> "The site already has the kit file " + KITS + kit + KIT + ".");
+        .map(kit -> "The assembly already has the kit file " + KITS + kit + KIT + ".");
   }
 
   /// Whether a survey can be asked to cover these elements: there are some, and none is a type,
@@ -144,8 +144,8 @@ record SiteNames(
   }
 
   /// The design file for the type that a survey proposes: that of the first selected element that
-  /// is in one of the site's own, or else the site's first. Studio's API does not say which file is
-  /// open, which is where the drawing tools put what they draw.
+  /// is in one of the assembly's own, or else the assembly's first. Studio's API does not say which
+  /// file is open, which is where the drawing tools put what they draw.
   String designFile(List<Workspace.Element> selected) {
     return selected.stream()
         .map(element -> element.file().orElse(null))

@@ -14,7 +14,7 @@ import org.assemblyengine.studio.api.SiteFiles;
 record ClearHeights(OptionalInt road, OptionalInt water) {
   static final ClearHeights UNWRITTEN = new ClearHeights(OptionalInt.empty(), OptionalInt.empty());
 
-  /// What the design has of the two settings, from every design file of the site.
+  /// What the design has of the two settings, from every design file of the assembly.
   static ClearHeights read(SiteFiles files) throws Exception {
     ClearHeights found = UNWRITTEN;
     for (String file : DesignFiles.list(files)) {

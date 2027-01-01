@@ -375,9 +375,9 @@ class StyleSurveyTest {
                         + " digits and underscores.",
                 "arch", "An element is already named arch.",
                 "heavy", "An element is already named heavy.",
-                "style_2", "The site already has the kit file data/kits/style_2.aekit.",
+                "style_2", "The assembly already has the kit file data/kits/style_2.aekit.",
                 "std_piers", "An element is already named std_piers.",
-                "viaduct", "The site already has the kit file data/kits/Viaduct.aekit.")
+                "viaduct", "The assembly already has the kit file data/kits/Viaduct.aekit.")
             .entrySet()) {
       type(refused.getKey());
 
@@ -630,7 +630,7 @@ class StyleSurveyTest {
     confirm();
 
     assertEquals(
-        Optional.of("The site no longer has the kit file data/kits/style_1.aekit."), refusal());
+        Optional.of("The assembly no longer has the kit file data/kits/style_1.aekit."), refusal());
     assertEquals(List.of(), changes());
   }
 

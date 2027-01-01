@@ -1,6 +1,6 @@
 package urban_infrastructure.studio;
 
-/// The drawing of the selected structure and what the site says of it now.
+/// The drawing of the selected structure and what the assembly says of it now.
 ///
 /// @param name the structure's element
 /// @param drawing what its last solve drew

@@ -57,7 +57,7 @@ record SolvedRecords(Optional<String> kit, Optional<Line> line) {
   record Support(
       int entry, int station, int side, int outcome, String reason, int from, int covers) {}
 
-  /// @param saved a solved file as Studio's site has it, the Engine's envelope included
+  /// @param saved a solved file as Studio gives it to a module, the Engine's envelope included
   /// @throws DrawingFile.Unreadable for a file that is damaged or of another version
   static SolvedRecords read(byte[] saved) throws DrawingFile.Unreadable {
     ByteBuffer data = DrawingFile.checked(saved);

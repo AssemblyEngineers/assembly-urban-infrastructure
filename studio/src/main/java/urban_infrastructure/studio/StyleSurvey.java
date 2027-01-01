@@ -44,8 +44,8 @@ final class StyleSurvey implements Registration {
   private Registration read = () -> {};
   private Registration question = () -> {};
 
-  /// What was last read of the site, and the fields of the open question, or null before a question
-  /// was asked.
+  /// What was last read of the assembly, and the fields of the open question, or null before a
+  /// question was asked.
   private @Nullable SiteNames names;
 
   private Controls.@Nullable TextField name;
@@ -69,7 +69,7 @@ final class StyleSurvey implements Registration {
     return running == null && !held.isEmpty();
   }
 
-  /// Reads the site and then asks. The elements selected now are the ones that the result is
+  /// Reads the assembly and then asks. The elements selected now are the ones that the result is
   /// offered to, whatever is selected by then.
   void ask() {
     var selected = context.selection().current().elements();

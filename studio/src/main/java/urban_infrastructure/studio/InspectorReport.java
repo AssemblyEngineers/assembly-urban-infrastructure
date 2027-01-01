@@ -51,7 +51,7 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<Fi
   /// @param point the middle of its column, which the camera looks at
   record Place(int station, Workspace.Point point) {}
 
-  /// What the site and the last solve say of the selected structure.
+  /// What the assembly and the last solve say of the selected structure.
   ///
   /// @param kind the structure's element kind
   /// @param carries the element that it carries, as the design writes it

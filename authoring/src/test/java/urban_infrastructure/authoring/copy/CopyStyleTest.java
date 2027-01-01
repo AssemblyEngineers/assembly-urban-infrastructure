@@ -99,7 +99,7 @@ class CopyStyleTest {
             .stops()
             .getFirst()
             .reason()
-            .startsWith("A kit of this site cannot hold the block minecraft:brick_stairs at"),
+            .startsWith("A kit of this world cannot hold the block minecraft:brick_stairs at"),
         stopped.summary());
     assertTrue(stopped.summary().contains("minecraft:mossy_stairs"), stopped.summary());
   }

@@ -19,9 +19,9 @@ import org.assemblyengine.studio.api.Viewport;
 import org.assemblyengine.studio.api.Workspace;
 import org.jspecify.annotations.Nullable;
 
-/// The entry Studio loads for each open site. It offers the drawing tools of the structures, kits
+/// The entry Studio loads for each open world. It offers the drawing tools of the structures, kits
 /// and sections, Copy style and solves, and draws the last solve of the selected structure. Only
-/// the host accepts edits to the site.
+/// the host accepts edits to the world.
 public final class UrbanInfrastructureStudio implements StudioModule {
   private static final Set<String> KINDS =
       StructureTool.ALL.stream().map(StructureTool::kind).collect(Collectors.toUnmodifiableSet());

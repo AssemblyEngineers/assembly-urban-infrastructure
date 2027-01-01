@@ -105,11 +105,11 @@ final class Siting {
     return Optional.of(
         "The lowest block is "
             + room.getAsLong()
-            + " over the water, and this site keeps "
+            + " over the water, and this assembly keeps "
             + keep
             + " clear: write clear_over_water = "
             + room.getAsLong()
-            + " in settings urban_infrastructure, which holds for the whole site.");
+            + " in settings urban_infrastructure, which holds for the whole assembly.");
   }
 
   /// The clear blocks between water and the lowest block of a column, where they are fewer than are
@@ -161,11 +161,11 @@ final class Siting {
     if (room.isPresent() && room.getAsLong() < keep) {
       line.append(" Named there, it has ")
           .append(room.getAsLong())
-          .append(" clear blocks over it, and this site keeps ")
+          .append(" clear blocks over it, and this assembly keeps ")
           .append(keep)
           .append(" over a road: write clear_over_road = ")
           .append(room.getAsLong())
-          .append(" in settings urban_infrastructure, which holds for the whole site.");
+          .append(" in settings urban_infrastructure, which holds for the whole assembly.");
     }
     return Optional.of(line.toString());
   }

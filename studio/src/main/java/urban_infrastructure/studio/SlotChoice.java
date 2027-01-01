@@ -83,7 +83,8 @@ final class SlotChoice implements Registration {
     var offered = host.offered();
     switch (host.state()) {
       case UNKNOWN -> {}
-      case MISSING -> column.line("The site has no element named " + name + ".", "warning-text");
+      case MISSING ->
+          column.line("The assembly has no element named " + name + ".", "warning-text");
       case UNSOLVED ->
           column.line(
               "Solve " + name + " to choose a slot. These fixtures name " + slot + ".",

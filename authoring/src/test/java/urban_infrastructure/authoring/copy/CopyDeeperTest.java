@@ -254,7 +254,7 @@ class CopyDeeperTest {
 
     String stop = stop(site.surveyed(box(0, 4, -8, 40, 16, 8)));
 
-    assertTrue(stop.contains("is not in this site's block registry"), stop);
+    assertTrue(stop.contains("is not in this world's block registry"), stop);
     assertTrue(stop.contains("down to y = 1."), stop);
   }
 
