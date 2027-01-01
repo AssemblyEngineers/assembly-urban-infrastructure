@@ -4656,10 +4656,9 @@ Run the discovery test after a change to [`component.json`](../component.json), 
 component jar, to the module's entry class, to what the fixture world installs or to a Studio pin. It
 builds the jar and checks that Studio finds the module in it and loads it after Earthworks.
 
-The fixture world under `build/fixture` is the one Studio's own tests load. Studio's helper finds it
-in a checkout named `assembly-urban-infrastructure` beside its own, or in the directory that
-`AE_URBAN_INFRASTRUCTURE_FIXTURE` names. The runs here set that variable to this checkout's world,
-and the discovery test copies it with the same helper.
+The discovery test copies the fixture world under `build/fixture`, which the run names in
+`AE_URBAN_INFRASTRUCTURE_FIXTURE`. Studio's own tests read the same variable, but the pinned Studio's
+tests expect a site in the form from before worlds there. Give them one that version 0.2.0 built.
 
 `studioHostTest` runs every host test. Besides the two above, those place bridges and fixtures from
 the toolbar and from the keyboard, open them again, solve a bridge of each form, a wall on a path of

@@ -63,21 +63,8 @@ def hostLibraries = fileTree(hostLib) {
     exclude 'assembly-studio.jar', 'app.jar', 'studio-api*.jar'
 }
 
-// Studio's own helper for a copy of this repository's fixture site with both modules, which is in
-// its test sources and so not in the installed build.
-def helperSources = new File(studioCheckout, 'app/src/test/java')
-def helperClasses = ['FixtureSite', 'TestEngine', 'UrbanInfrastructureSite'].collect { name ->
-    "org/assemblyengine/studio/${name}.java".toString()
-}
-def studioFixtureSources = tasks.register('studioFixtureSources', Sync) {
-    from(helperSources) { include helperClasses }
-    into layout.buildDirectory.dir('studio-fixture')
-}
-
 sourceSets {
-    hostTest {
-        java.srcDir studioFixtureSources
-    }
+    hostTest
 }
 // The host loads the module from the installed component jar, so this set has none of its classes.
 dependencies {
@@ -91,8 +78,7 @@ dependencies {
 
 // What Studio lacks to be compiled against and opened, as sentences. Empty when nothing does.
 def missingStudio = {
-    def needed = hostApplication.files + helperClasses.collect { new File(helperSources, it) }
-    def missing = needed.find { !it.isFile() }
+    def missing = hostApplication.files.find { !it.isFile() }
     if (missing == null) {
         return []
     }
@@ -155,7 +141,6 @@ def againstStudio = { Test task ->
     task.systemProperty 'urban_infrastructure.jar',
         rootProject.componentJar.get().asFile.absolutePath
     task.systemProperty 'urban_infrastructure.screenshots', screenshots.get().asFile.absolutePath
-    // Studio's helper reads the fixture site from here, and from a sibling checkout without it.
     task.environment 'AE_URBAN_INFRASTRUCTURE_FIXTURE',
         rootProject.layout.buildDirectory.dir('fixture').get().asFile.absolutePath
     task.outputs.upToDateWhen { false }
