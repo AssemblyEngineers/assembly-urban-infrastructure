@@ -74,7 +74,7 @@ You need:
 
 * a Minecraft 1.20.1 server on your own computer, with Fabric Loader 0.16.10 or newer
 * a new flat world on it, which this section digs a practice valley in
-* [Assembly Studio](https://github.com/AssemblyEngineers/assembly-studio), 0.6.0, to accept what
+* [Assembly Studio](https://github.com/AssemblyEngineers/assembly-studio), 0.6.1, to accept what
   the solver proposes. It has an app for Macs with Apple silicon. On other computers you run it from
   its source
 

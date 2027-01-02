@@ -6,7 +6,7 @@ plugins {
 
 // The one version of both published packages. Staging an unreleased commit passes its own with
 // -Pversion, so that its packages can't be taken for the released ones.
-ext.releaseVersion = '0.2.0'
+ext.releaseVersion = '0.2.1'
 version = providers.gradleProperty('version').getOrElse(releaseVersion)
 
 def apiRepository = providers.gradleProperty('apiRepository')
