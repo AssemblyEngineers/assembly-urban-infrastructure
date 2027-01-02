@@ -48,7 +48,21 @@ def orderedSources = tasks.register('orderedSources', Checkstyle) {
     configFile = file('gradle/ordered-sources.xml')
     maxWarnings = 0
 }
-javaQuality.configure { dependsOn orderedSources }
+
+// Other programs read what ae prints, so a line an extension prints can break them or be lost.
+def strayPrinting = tasks.register('strayPrinting', Checkstyle) {
+    group = 'verification'
+    description = 'Refuses printing to the standard streams in product code.'
+    source allprojects.collect { it.file('src/main') }
+    source 'authoring/src/words'
+    // This fixture component keeps the class that differs between its two builds outside src/main.
+    source 'tests/post/engine/src/allowed', 'tests/post/engine/src/forbidden'
+    include '**/*.java'
+    classpath = files()
+    configFile = file('gradle/stray-printing.xml')
+    maxWarnings = 0
+}
+javaQuality.configure { dependsOn orderedSources, strayPrinting }
 tasks.named('check') { dependsOn javaQuality }
 
 // A quick local check for work in progress. The full check also runs in a source archive.
