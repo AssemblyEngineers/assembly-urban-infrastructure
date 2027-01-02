@@ -97,7 +97,7 @@ final class KitPictures {
     String told = Character.toUpperCase(name.charAt(0)) + name.substring(1).replace('_', ' ');
 
     page.append("\n## " + told + "\n\n");
-    page.append("A site writes `\"urban_infrastructure:kits/" + name + ".aekit\"`.\n");
+    page.append("A design writes `\"urban_infrastructure:kits/" + name + ".aekit\"`.\n");
     colors(kit);
     sections(kit, source);
     braces(kit, source);
