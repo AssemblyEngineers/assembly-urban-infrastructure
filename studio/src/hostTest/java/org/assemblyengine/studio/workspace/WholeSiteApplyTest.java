@@ -59,6 +59,7 @@ class WholeSiteApplyTest {
 
       // The records and the ownership of the first round are there now, and the plan still holds.
       mouse.press(mouse.named("planHistoryBack"));
+      mouse.press(mouse.labeled("Show current plan"));
       apply(window, mouse);
       rollBack(
           window,
