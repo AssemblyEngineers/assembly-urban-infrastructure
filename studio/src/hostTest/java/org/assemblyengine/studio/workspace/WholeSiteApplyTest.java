@@ -58,6 +58,7 @@ class WholeSiteApplyTest {
       history(window, "Rolled back on gate", "Applied to gate, then rolled back");
 
       // The records and the ownership of the first round are there now, and the plan still holds.
+      mouse.press(mouse.named("planHistoryBack"));
       apply(window, mouse);
       rollBack(
           window,
