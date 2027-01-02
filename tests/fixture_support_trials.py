@@ -149,7 +149,7 @@ def swing(ae, site, across, own):
     else:
         assert full["outcome"] == "stopped", full
         (stop,) = full["report"]["stops"]
-        cause = "a keep box" if own else "a box the site protects"
+        cause = "a keep box" if own else "a box the assembly protects"
         assert f"at station 40, {cause} is in the way" in stop["reason"]
         box = stop["box"]
         reason = "keep" if own else "protected"
@@ -281,7 +281,7 @@ def changed_inputs(runtime, target):
                     "type = swung", 'type = swung\n  crosses = [arch]\n  kit = "kits/trial.aekit"')
                 full = solve_bridge(ae, site, inputs, bridge, expect=1, name="arch_free")
                 (stop,) = full["report"]["stops"]
-                assert "at station 40, a box the site protects is in the way" in stop["reason"], stop
+                assert "at station 40, a box the assembly protects is in the way" in stop["reason"], stop
 
 
 SLANT = """support_trial causeway {

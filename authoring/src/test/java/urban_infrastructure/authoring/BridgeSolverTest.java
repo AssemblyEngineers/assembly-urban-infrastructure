@@ -93,7 +93,7 @@ final class BridgeSolverTest {
     Stopped stopped = site.stopped();
 
     assertTrue(
-        stopped.summary().contains("the site ends before any rock bears the bridge"),
+        stopped.summary().contains("the assembly ends before any rock bears the bridge"),
         stopped.summary());
   }
 
@@ -293,7 +293,7 @@ final class BridgeSolverTest {
     assertEquals("3 spans, the longest 12 stations.", layout(spaced));
     assertEquals(
         "3 spans, the longest 14 stations. The support wanted at station 14 stands at station 16:"
-            + " a box the site protects is in the way.",
+            + " a box the assembly protects is in the way.",
         layout(moved));
   }
 

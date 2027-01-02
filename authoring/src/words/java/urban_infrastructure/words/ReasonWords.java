@@ -18,7 +18,7 @@ public final class ReasonWords {
       case "over_water" -> overWater("a support");
       case "in_water" -> "a support would stand in water, and in_water is not yes";
       case "keep" -> "a keep box is in the way";
-      case "protected" -> "a box the site protects is in the way";
+      case "protected" -> "a box the assembly protects is in the way";
       case "built" -> built("something built");
       case "no_bearing" -> "nothing under a support bears it";
       // A guide that changes across takes a support with it as the others move.
@@ -34,8 +34,8 @@ public final class ReasonWords {
       case "spacing" -> "no layout keeps the least distance between supports";
       case "max_span" -> "no layout keeps every span within the type’s max_span";
       case "long" -> "a support is longer than the bridge";
-      // A column is read downward, so this is mostly the bottom of the site.
-      case "uncaptured" -> "the site ends before any rock bears the bridge";
+      // A column is read downward, so this is mostly the bottom of the assembly.
+      case "uncaptured" -> "the assembly ends before any rock bears the bridge";
       default -> reason;
     };
   }
@@ -46,7 +46,7 @@ public final class ReasonWords {
       case "tight_bend" -> "the line can’t be laid at the offset past a bend that tight";
       case "outside_site" -> "a block of the part would lie outside the assembly";
       case "keep_box" -> "it would lie in a keep box";
-      case "protected" -> "it would lie in a box the site protects";
+      case "protected" -> "it would lie in a box the assembly protects";
       case "in_roadway" -> "it would lie on the road, or in the clear height over it";
       case "no_roadway_there" -> "there is no road on each side that it faces";
       case "no_room" -> "what it stands on fills the place and the three blocks over it";

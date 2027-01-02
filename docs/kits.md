@@ -10,7 +10,7 @@ game's textures. Sizes are in blocks, and what follows a size is the kit's own c
 
 ## Modern concrete
 
-A site writes `"urban_infrastructure:kits/modern_concrete.aekit"`.
+A design writes `"urban_infrastructure:kits/modern_concrete.aekit"`.
 
 ### Colors
 
@@ -169,7 +169,7 @@ Closes the sloped lines of the web, under each step.
 
 ## Plain stone
 
-A site writes `"urban_infrastructure:kits/plain_stone.aekit"`.
+A design writes `"urban_infrastructure:kits/plain_stone.aekit"`.
 
 ### Colors
 

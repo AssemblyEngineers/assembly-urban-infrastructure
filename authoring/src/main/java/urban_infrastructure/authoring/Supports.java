@@ -87,7 +87,7 @@ import org.assemblyengine.extension.api.space.Side;
 /// | `over_water` | A cap, or a leg that ends in the air, that does not clear water. With `in_water` it leaves no support out for a cap |
 /// | `in_water` | A leg or footing in water, and the bridge does not set `in_water` |
 /// | `keep` | A `keep` box |
-/// | `protected` | A box the site protects |
+/// | `protected` | A box the assembly protects |
 /// | `built` | Something built that `crosses` names |
 /// | `no_bearing` | A column with nothing that bears under it |
 /// | `on_ground` | The ground takes every leg of a repeated support, or a cap over them is unheld. It leaves a support out where the deck lies on the ground at its stations |

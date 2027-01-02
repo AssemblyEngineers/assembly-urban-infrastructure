@@ -9,7 +9,7 @@ forms and decides nothing itself. This document is the contract for the bytes in
 | The formation | The structure's `formation` member, a second solved member | AEFM, which is Earthworks' |
 | The intact ground | This component's own store, `data/stores/urban_infrastructure/<element>/ground.aeground` | AEGS, which is Earthworks' |
 
-The Engine adds an envelope of its own to every solved file. It records the settings of the site,
+The Engine adds an envelope of its own to every solved file. It records the settings of the assembly,
 its bounds and its protections, the registry defaults the solver read and what it read of the world,
 and refuses the file when they change. AEUI does not repeat any of that.
 
@@ -171,7 +171,7 @@ and a silent solve would hide it.
 
 The checksum is compared first and the inputs next. Everything after them is checked before any of it
 is used. A reader never fails in another way: an exception in a lowerer would stop the plan of the
-whole site and not only of this structure.
+whole assembly and not only of this structure.
 
 The solved file and the formation are two halves of one answer. The checksum of the formation keeps
 somebody who restores only one of them from planning a bridge over ground that was shaped for
